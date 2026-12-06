@@ -83,7 +83,29 @@ try {
     await page.waitForFunction(() => window.__game.player.camp === 0);
     assert.equal(await game(page, () => localStorage.getItem('montanha.acampamento')), '0');
     step('acampamento salva o progresso');
-    await game(page, () => { const g = window.__game; g.player.camp = 3; g.player.s = g.level.summit - 0.5; });
+
+    // A cena: fogueira e jantar, barraca, noite com lua, amanhecer, e o controle volta.
+    await page.waitForFunction(() => window.__game.camping);
+    assert.ok(await page.evaluate(() => document.getElementById('hud').classList.contains('cine')));
+    const seen = new Set();
+    const wanted = { 'Hora do jantar': 'a-jantar', 'Zzz': 'b-noite', 'Bom dia': 'c-bom-dia' };
+    for (let i = 0; i < 120 && await game(page, () => !!window.__game.camping); i++) {
+      const text = await page.textContent('#banner');
+      for (const [key, name] of Object.entries(wanted)) {
+        if (text.includes(key) && !seen.has(key)) { seen.add(key); await page.waitForTimeout(1200); await shot(page, '5' + name); }
+      }
+      await page.waitForTimeout(200);
+    }
+    assert.deepEqual([...seen], Object.keys(wanted), 'fases da cena');
+    const after = await game(page, () => ({ s: window.__game.player.s, camp: window.__game.level.camps[0].s, cine: document.getElementById('hud').classList.contains('cine') }));
+    assert.ok(Math.abs(after.s - (after.camp + 0.6)) < 0.01 && !after.cine, 'volta para a trilha depois de acampar');
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('ArrowUp');
+    assert.ok(await game(page, () => window.__game.player.s) > after.s + 1, 'controle volta depois da cena');
+    assert.equal(await game(page, () => window.__game.camping), null, 'não acampa duas vezes no mesmo lugar');
+    step('cena do acampamento: jantar, noite, bom dia, e o jogo continua');
+    await game(page, () => { const g = window.__game; g.player.s = g.level.summit - 0.5; });
     await page.waitForSelector('#p-summit:not([hidden])');
     await page.waitForTimeout(600);
     await shot(page, '5-topo');
@@ -154,6 +176,23 @@ try {
     await b.waitForTimeout(500);
     await shot(b, '8-juntos');
     step('convidado vê o Papai andar e recebe o pug');
+
+    // Acampar em dupla: quem chega primeiro espera; a cena começa quando os dois chegam.
+    const toCamp = () => { const g = window.__game; g.player.s = g.level.camps[0].s - 0.5; };
+    await a.bringToFront();
+    await game(a, toCamp);
+    await a.waitForFunction(() => /Esperando o Filhinho/.test(document.getElementById('chip').textContent));
+    assert.equal(await game(a, () => window.__game.camping), null, 'Papai espera o Filhinho');
+    await b.bringToFront();
+    await game(b, toCamp);
+    await b.waitForFunction(() => window.__game.camping && window.__game.camping.withOther);
+    await a.waitForFunction(() => window.__game.camping && window.__game.camping.withOther);
+    await b.waitForFunction(() => /jantar/.test(document.getElementById('banner').textContent), null, { timeout: 8000 });
+    await b.waitForTimeout(1500);
+    await shot(b, '9-acampando-juntos');
+    await b.waitForFunction(() => !window.__game.camping, null, { timeout: 30000 });
+    await a.waitForFunction(() => !window.__game.camping, null, { timeout: 30000 });
+    step('em dupla: espera o outro e acampam juntos');
 
     await a.close();
     await b.waitForFunction(() => !window.__game.connected, null, { timeout: 8000 });

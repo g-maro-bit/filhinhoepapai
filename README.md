@@ -9,7 +9,7 @@ Jogo 3D de navegador para dois: papai, filhinho e o pug sobem uma montanha junto
 1. Os dois abrem o link acima.
 2. No tablet do Papai: **Criar sala**. Aparece um código de 4 letras.
 3. No tablet do Filhinho: **Entrar na sala** e digitar o código.
-4. Subam a trilha. Cada acampamento salva o progresso.
+4. Subam a trilha. Cada acampamento salva o progresso, e quando os dois chegam nele, acampam: jantar na fogueira, noite na barraca e bom dia.
 
 Também dá para **Jogar sozinho** como Papai ou Filhinho.
 

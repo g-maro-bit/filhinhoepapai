@@ -8,6 +8,7 @@ import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
 import { createNet } from './net.js';
+import { campPhase, campToPlay, CAMP_TOTAL } from './camp.js';
 import { unlockSound, play } from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -69,8 +70,11 @@ const game = {
   level,
   time: 0,
 };
+Object.defineProperty(game, 'camping', { get: () => camping });
 window.__game = game;
 let net = null, clockOffset = 0, lastHeard = 0, sendTimer = 0, synced = false, bannerTimer = 0, anim = 'idle';
+let campDone = -1; // último acampamento em que já acamparam
+let camping = null; // cena do acampamento em andamento: { index, s, t0, from, withOther, said }
 const other = () => (game.me === 'pai' ? 'filho' : 'pai');
 const input = createInput($('game'));
 const now = () => performance.now() / 1000;
@@ -120,6 +124,8 @@ function startPlaying(mode, me) {
   game.pug = newPug(level, game.player.s);
   game.remote = null;
   synced = false;
+  campDone = game.player.camp;
+  camping = null;
   $('dot-me').className = 'dot ' + me;
   $('dot-other').className = 'dot ' + other();
   $('hud').hidden = false;
@@ -191,6 +197,7 @@ function onNetMessage(raw) {
       if (msg.c !== game.player.camp) {
         game.player = newPlayer(level, msg.c);
         game.player.x = 0.8;
+        campDone = msg.c;
         saveCamp(msg.c);
         snapCamera();
       }
@@ -277,6 +284,7 @@ on('b-respawn', () => {
   const x = game.player.x;
   game.player = newPlayer(level, Math.min(game.player.camp, lastCamp - 1));
   game.player.x = x;
+  campDone = Math.max(campDone, game.player.camp);
   show(null);
   snapCamera();
 });
@@ -285,6 +293,7 @@ on('b-again', () => {
   saveCamp(-1);
   game.player = newPlayer(level);
   game.player.x = game.me === 'pai' ? -0.8 : 0.8;
+  campDone = -1;
   show(null);
   snapCamera();
 });
@@ -301,7 +310,6 @@ function handle(events) {
       saveCamp(game.player.camp);
       play('camp');
       setTimeout(() => play('bark'), 600);
-      banner(`Acampamento ${game.player.camp + 1}! 🏕️`, 3);
     } else if (e === 'summit') {
       saveCamp(-1);
       play('summit');
@@ -313,6 +321,18 @@ function handle(events) {
   }
 }
 
+let waitingChip = false;
+function sendState(dt) {
+  if (!game.connected || !net) return;
+  sendTimer += dt;
+  if (sendTimer < SEND_EVERY) return;
+  sendTimer = 0;
+  net.send(encodeState(game.player, anim));
+  if (game.mode === 'host') {
+    net.send(encodePug(game.pug));
+    net.send(encodeClock(game.time));
+  }
+}
 function place(actor, st, time, a) {
   actor.visible = true;
   actor.position.set(st.x, st.y, -st.s);
@@ -326,8 +346,8 @@ function cameraTargets() {
   const ground = world.heightAt(p.s);
   const y = ground + (p.y - ground) * 0.4;
   const portrait = camera.aspect < 1;
-  camPos.set(p.x * 0.6, y + (portrait ? 5.2 : 4.3), -p.s + (portrait ? 8.6 : 7.6));
-  camLook.set(p.x * 0.8, y + 1.3, -p.s - 5);
+  camPos.set(p.x * 0.5, y + (portrait ? 8.2 : 6.6), -p.s + (portrait ? 14 : 12));
+  camLook.set(p.x * 0.7, y + 1.2, -p.s - 6);
 }
 function snapCamera() {
   cameraTargets();
@@ -343,6 +363,91 @@ function smooth(view, target, k) {
   let d = target.ry - view.ry;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   view.ry += d * k;
+}
+
+// ---------- cena do acampamento ----------
+// [x, s relativo ao acampamento, direção]: sentados atrás da fogueira, virados para ela (e para a câmera)
+const SEATS = { pai: [4.1, 0.9, 2.3], filho: [6.3, 0.9, -2.3], pug: [6.9, -0.5, -1.2] };
+const DOORS = { pai: [-4.7, -1.0], filho: [-4.0, -1.3], pug: [-3.2, -1.7] };
+const EXITS = { pai: [-0.8, 0.6], filho: [0.8, 0.6], pug: [1.8, 0.2] };
+const ease = (k) => k * k * (3 - 2 * k);
+
+function startCamping(index) {
+  const withOther = game.connected && !!game.remote;
+  camping = {
+    index, s: level.camps[index].s, t0: now(), withOther, said: '',
+    from: { [game.me]: { ...game.player }, [other()]: withOther ? { ...game.remote.view } : null, pug: { ...game.pug } },
+  };
+  $('hud').classList.add('cine');
+  chip('');
+}
+function walkTo(actor, from, to, k, time) {
+  const e = ease(Math.min(Math.max(k, 0), 1));
+  const x = from.x + (to[0] - from.x) * e, s = from.s + (to[1] - from.s) * e;
+  const moving = k > 0 && k < 1;
+  place(actor, { x, s, y: world.heightAt(s), ry: Math.atan2(to[0] - from.x, to[1] - from.s) }, time, moving ? 'run' : 'idle');
+}
+function say(text) {
+  if (camping.said === text) return;
+  camping.said = text;
+  banner(text, 3);
+}
+// Desenha um quadro da cena; devolve false quando ela acabou.
+function campFrame(t, dt) {
+  const u = t - camping.t0;
+  const ph = campPhase(u);
+  const cs = camping.s;
+  const abs = (table, who) => [table[who][0], cs + table[who][1]];
+  const cast = ['pai', 'filho', 'pug'].filter((who) => camping.from[who]);
+  for (const who of ['pai', 'filho']) if (!camping.from[who]) actors[who].visible = false;
+
+  for (const who of cast) {
+    const actor = actors[who];
+    const seat = abs(SEATS, who), door = abs(DOORS, who), exit = abs(EXITS, who);
+    const seated = { x: seat[0], s: seat[1], y: world.heightAt(seat[1]), ry: SEATS[who][2] };
+    const atDoor = { x: door[0], s: door[1] };
+    if (ph.phase === 'walk') walkTo(actor, camping.from[who], seat, ph.k * 1.15, t);
+    else if (ph.phase === 'cook') place(actor, seated, t, who === 'pug' ? 'happy' : 'sit');
+    else if (ph.phase === 'tent') walkTo(actor, seated, door, ph.k * 1.15, t);
+    else if (ph.phase === 'night' || (ph.phase === 'dawn' && ph.k < 0.45)) {
+      if (who === 'pug') place(actor, { ...atDoor, y: world.heightAt(atDoor.s), ry: Math.PI }, t, 'sleep');
+      else actor.visible = false; // dentro da barraca
+    } else walkTo(actor, atDoor, exit, (ph.k - 0.45) / 0.5, t);
+  }
+  if (ph.phase === 'walk') say(`Acampamento ${camping.index + 1}! 🏕️`);
+  else if (ph.phase === 'cook') say('Hora do jantar! 🍲');
+  else if (ph.phase === 'tent') say('Hora de dormir… 🌙');
+  else if (ph.phase === 'night') say('Zzz… 💤');
+  else if (ph.phase === 'dawn' && ph.k > 0.45) say('Bom dia! ☀️');
+
+  // Câmera de cinema: vê a fogueira e a barraca.
+  const y = world.heightAt(cs), portrait = camera.aspect < 1;
+  const far = portrait ? 1.7 : 1;
+  if (ph.phase === 'walk' || ph.phase === 'cook') {
+    camPos.set(6.6, y + 2.6 * far, -cs + 6.5 * far); // perto da fogueira
+    camLook.set(5.2, y + 1.0, -cs);
+  } else {
+    camPos.set(-1.5, y + 3.2 * far, -cs + 9 * far); // barraca, com o céu aparecendo
+    camLook.set(-3.6, y + 2.2, -cs - 1);
+  }
+  const ck = 1 - Math.exp(-dt * 3);
+  camera.position.lerp(camPos, ck);
+  camLookNow.lerp(camLook, ck);
+  camera.lookAt(camLookNow);
+  world.update(game.time, cs, { s: cs, night: ph.night, sun: ph.sun, moon: ph.moon, cooking: ph.phase === 'cook' });
+
+  if (ph.phase !== 'done') return true;
+  // Acordaram: cada um volta para a trilha e o jogo continua.
+  const p = game.player, exit = abs(EXITS, game.me);
+  Object.assign(p, { x: exit[0], s: exit[1], y: world.heightAt(exit[1]), vy: 0, onGround: true, stun: 0, ry: 0 });
+  const pugExit = abs(EXITS, 'pug');
+  Object.assign(game.pug, { x: pugExit[0], s: pugExit[1], y: world.heightAt(pugExit[1]) });
+  if (game.remote) Object.assign(game.remote.view, { x: game.remote.x, s: game.remote.s, y: game.remote.y });
+  campDone = camping.index;
+  camping = null;
+  $('hud').classList.remove('cine');
+  play('bark');
+  return false;
 }
 
 let last = now();
@@ -369,6 +474,25 @@ function frame() {
   }
 
   const p = game.player;
+  // Acampar: sozinho ao chegar; em dupla, quando os dois chegaram.
+  const otherCamp = game.connected && game.remote ? game.remote.c : null;
+  if (!camping && !game.paused) {
+    const index = campToPlay(p.camp, otherCamp, campDone, lastCamp);
+    if (index >= 0) startCamping(index);
+    else if (p.camp > campDone && p.camp < lastCamp && otherCamp !== null && otherCamp < p.camp) {
+      chip('Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' para acampar…');
+      waitingChip = true;
+    } else if (waitingChip) { chip(''); waitingChip = false; }
+  }
+  if (camping) {
+    if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
+    sendState(dt);
+    $('dot-me').style.left = (p.s / level.length) * 100 + '%';
+    if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').hidden = true;
+    campFrame(t, dt);
+    renderer.render(scene, camera);
+    return;
+  }
   const inp = game.paused ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
@@ -398,17 +522,7 @@ function frame() {
   }
   place(actors.pug, game.pug, t, game.pug.anim);
 
-  if (game.connected && net) {
-    sendTimer += dt;
-    if (sendTimer >= SEND_EVERY) {
-      sendTimer = 0;
-      net.send(encodeState(p, anim));
-      if (game.mode === 'host') {
-        net.send(encodePug(game.pug));
-        net.send(encodeClock(game.time));
-      }
-    }
-  }
+  sendState(dt);
 
   // HUD
   $('dot-me').style.left = (p.s / level.length) * 100 + '%';

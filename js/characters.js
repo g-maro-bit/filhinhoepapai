@@ -111,13 +111,18 @@ export function makePerson(who) {
     } else if (anim === 'happy') {
       lift = 2.6 + Math.sin(time * 9) * 0.3;
       bob = Math.abs(Math.sin(time * 7)) * 0.25;
+    } else if (anim === 'sit') {
+      bob = -0.92 * o.scale;
+      tilt = 0.1;
     } else {
       bob = Math.sin(time * 2) * 0.02;
     }
-    legs[0].rotation.x = swing;
-    legs[1].rotation.x = anim === 'jump' ? -swing * 1.4 : -swing;
+    const sit = anim === 'sit';
+    legs[0].rotation.x = sit ? -1.45 : swing;
+    legs[1].rotation.x = sit ? -1.35 : anim === 'jump' ? -swing * 1.4 : -swing;
     for (const arm of arms) {
-      arm.rotation.x = lift ? -lift : -swing * arm.userData.side * -1 * 0.9;
+      // sentado: mãos para a frente, perto do fogo, mexendo de leve
+      arm.rotation.x = sit ? -1.0 + Math.sin(time * 3 + arm.userData.side) * 0.12 : lift ? -lift : swing * arm.userData.side * 0.9;
       arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
     }
     g.rotation.x = tilt;
@@ -166,15 +171,17 @@ export function makePug() {
   root.userData.shadow = shadow;
 
   root.userData.animate = (anim, time) => {
-    const run = anim === 'run', happy = anim === 'happy';
+    const run = anim === 'run', happy = anim === 'happy', sleep = anim === 'sleep';
     const sw = run ? Math.sin(time * 18) * 0.9 : 0;
     legs[0].rotation.x = sw; legs[3].rotation.x = sw;
     legs[1].rotation.x = -sw; legs[2].rotation.x = -sw;
     g.position.y = run ? Math.abs(Math.sin(time * 18)) * 0.05 : happy ? Math.abs(Math.sin(time * 8)) * 0.3 : 0;
     g.rotation.y = happy ? Math.sin(time * 4) * 0.6 : 0;
-    tail.rotation.z = Math.sin(time * (happy ? 25 : 8)) * 0.4;
+    tail.rotation.z = sleep ? 0 : Math.sin(time * (happy ? 25 : 8)) * 0.4;
     head.rotation.z = anim === 'idle' ? Math.sin(time * 1.3) * 0.18 : 0;
-    tongue.scale.y = 0.6 + Math.abs(Math.sin(time * 6)) * 0.5;
+    head.rotation.x = sleep ? 0.6 : 0;
+    g.scale.y = 0.62 * (sleep ? 0.8 + Math.sin(time * 1.5) * 0.03 : 1);
+    tongue.scale.y = sleep ? 0.3 : 0.6 + Math.abs(Math.sin(time * 6)) * 0.5;
   };
   return root;
 }

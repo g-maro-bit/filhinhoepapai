@@ -175,17 +175,52 @@ export function buildWorld(scene, level) {
   });
 
   // --- luz e céu ---
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x7a8f6a, 1.5));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x7a8f6a, 1.5);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.9);
   sun.position.set(6, 10, 8);
   scene.add(sun);
+
+  // Céu da cena do acampamento: sol, lua, estrelas, brilho da fogueira e a panela.
+  const skyMat = (color) => new THREE.MeshBasicMaterial({ color, fog: false });
+  const sunBall = new THREE.Mesh(new THREE.SphereGeometry(5, 16, 12), skyMat(0xffd54a));
+  const moonBall = new THREE.Mesh(new THREE.SphereGeometry(3.6, 16, 12), skyMat(0xf4f1de));
+  const starPos = [];
+  const starRand = mulberry32(99);
+  for (let i = 0; i < 90; i++) starPos.push((starRand() - 0.5) * 220, 12 + starRand() * 70, -90 - starRand() * 20);
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false }));
+  const fireLight = new THREE.PointLight(0xff9a3c, 0, 16, 1.6);
+  const pot = new THREE.Group();
+  const potBody = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.34, 8), new THREE.MeshLambertMaterial({ color: 0x3a3f47, flatShading: true }));
+  potBody.position.y = 1.05;
+  pot.add(potBody);
+  const soup = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 8), new THREE.MeshLambertMaterial({ color: 0xd9822b }));
+  soup.position.y = 1.2;
+  pot.add(soup);
+  for (const a of [0, 2.1, 4.2]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 4), new THREE.MeshLambertMaterial({ color: 0x4a3524 }));
+    leg.position.set(Math.cos(a) * 0.4, 0.7, Math.sin(a) * 0.4);
+    leg.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
+    pot.add(leg);
+  }
+  const steam = [0, 1, 2].map(() => {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+    pot.add(puff);
+    return puff;
+  });
+  for (const o of [sunBall, moonBall, stars, pot]) { o.visible = false; scene.add(o); }
+  scene.add(fireLight);
+  const DUSK = new THREE.Color(0xf2925a), NIGHT = new THREE.Color(0x0e1a3a);
   scene.background = new THREE.Color(BIOMES.grama.sky);
   scene.fog = new THREE.Fog(BIOMES.grama.sky, 45, 130);
   const sky = new THREE.Color();
 
   return {
     heightAt: H,
-    update(t, focusS) {
+    // camp = null no jogo normal; na cena do acampamento: { s, night, sun, moon, cooking }.
+    update(t, focusS, camp = null) {
       for (const { c, mesh } of critters) {
         if (Math.abs(c.s - focusS) > 70) { mesh.visible = false; continue; }
         mesh.visible = true;
@@ -201,7 +236,34 @@ export function buildWorld(scene, level) {
       for (let i = 0; i < fp.count; i++) fp.array[i * 3 + 2] = Math.sin(t * 6 + flagBase[i * 3] * 3) * 0.12 * (flagBase[i * 3] + 0.75);
       fp.needsUpdate = true;
       sky.set(biomeAt(focusS).sky);
-      scene.background.lerp(sky, 0.03);
+      const night = camp ? camp.night : 0;
+      if (camp) {
+        // Dia -> pôr do sol -> noite, direto (sem a troca lenta de bioma).
+        if (night < 0.55) scene.background.copy(sky).lerp(DUSK, night / 0.55);
+        else scene.background.copy(DUSK).lerp(NIGHT, (night - 0.55) / 0.45);
+        const y = H(camp.s), z = -camp.s;
+        sunBall.position.set(camp.sun > 0 || camp.night < 0.9 ? 2 : -2, y + 4 + camp.sun * 22, z - 95);
+        moonBall.position.set(-12, y + 4 + camp.moon * 20, z - 95);
+        stars.position.set(0, y, z);
+        fireLight.position.set(5.2, y + 1, z);
+        pot.position.set(5.2, y, z);
+        steam.forEach((puff, i) => {
+          const k = (t * 0.5 + i / 3) % 1;
+          puff.position.set(Math.sin(t * 2 + i * 2) * 0.12, 1.3 + k * 1.1, 0);
+          puff.material.opacity = 0.7 * (1 - k);
+          puff.scale.setScalar(0.7 + k);
+        });
+      } else {
+        scene.background.lerp(sky, 0.03);
+      }
+      sunBall.visible = !!camp && camp.sun > -0.95;
+      moonBall.visible = !!camp && camp.moon > -0.95;
+      stars.visible = night > 0.5;
+      stars.material.opacity = Math.max(0, (night - 0.5) * 2);
+      pot.visible = !!camp && camp.cooking;
+      fireLight.intensity = night * 40;
+      hemi.intensity = 1.5 - night * 1.15;
+      sun.intensity = 1.9 - night * 1.75;
       scene.fog.color.copy(scene.background);
     },
   };
