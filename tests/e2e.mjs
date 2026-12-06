@@ -70,7 +70,7 @@ try {
       const spots = await game(page, () => {
         const lv = window.__game.level;
         const stones = lv.streams.find((s) => s.stones.length), bridge = lv.streams.find((s) => s.bridge);
-        return { pedras: stones.s0 - 2, ponte: bridge.s0 - 2.5, bicho: lv.critters[0].s - 3.5, camp: lv.camps[0].s - 3, neve: lv.camps[2].s + 30, cume: lv.summit - 2.5 };
+        return { curva: 40, curva2: 215, pedras: stones.s0 - 2, ponte: bridge.s0 - 2.5, bicho: lv.critters[0].s - 3.5, camp: lv.camps[0].s - 3, neve: lv.camps[2].s + 30, cume: lv.summit - 2.5 };
       });
       for (const [name, s] of Object.entries(spots)) {
         await game(page, (target) => { const g = window.__game; g.player.s = target; g.player.x = 0; g.player.camp = 9; }, s);

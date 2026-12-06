@@ -33,6 +33,7 @@ Um jogo 3D simples no navegador para pai e filho jogarem juntos, cada um no seu 
 - **Acampamento:** barraca e fogueira; chegar nele salva o ponto de retorno. Guardado no próprio tablet.
 - **Cena do acampamento (pedido posterior do dono):** quando os dois chegam (ou o jogador, se estiver sozinho), eles sentam na fogueira e fazem a comida, vão para a barraca, o sol cai, a lua sobe, o sol volta e eles continuam. Quem chega primeiro espera o outro. No cume não há cena.
 - **Câmera:** mais afastada, a pedido do dono.
+- **Curvas (pedido posterior do dono):** a trilha serpenteia para os dois lados, sempre subindo; fica reta no início e nos acampamentos. O direcional vale na tela, então é preciso virar junto com a trilha; a beirada segura quem não vira, sem punição.
 - **Rede:** cada tablet simula o seu boneco e envia posição e animação várias vezes por segundo; o outro lado suaviza o movimento. O pug é calculado no tablet de quem criou a sala e enviado ao outro.
 - **Pug:** segue o jogador mais próximo, late e comemora nos acampamentos.
 

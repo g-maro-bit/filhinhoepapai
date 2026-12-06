@@ -1,6 +1,6 @@
 // Junta tudo: telas, laço do jogo, câmera e a conversa entre os dois tablets.
 import * as THREE from '../vendor/three.module.js';
-import { buildLevel } from './level.js';
+import { buildLevel, centerX, centerSlope } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, decode } from './protocol.js';
@@ -335,8 +335,9 @@ function sendState(dt) {
 }
 function place(actor, st, time, a) {
   actor.visible = true;
-  actor.position.set(st.x, st.y, -st.s);
-  actor.rotation.y = Math.PI - st.ry;
+  // A trilha faz curvas: o meio dela se desloca no mundo, e quem anda "para cima" vira junto.
+  actor.position.set(centerX(level, st.s) + st.x, st.y, -st.s);
+  actor.rotation.y = Math.PI - Math.atan2(Math.sin(st.ry) + centerSlope(level, st.s) * Math.cos(st.ry), Math.cos(st.ry));
   actor.userData.animate(a, time);
   if (actor.userData.shadow) actor.userData.shadow.position.y = Math.min(0, world.heightAt(st.s) - st.y) + 0.03;
 }
@@ -346,8 +347,11 @@ function cameraTargets() {
   const ground = world.heightAt(p.s);
   const y = ground + (p.y - ground) * 0.4;
   const portrait = camera.aspect < 1;
-  camPos.set(p.x * 0.5, y + (portrait ? 8.2 : 6.6), -p.s + (portrait ? 14 : 12));
-  camLook.set(p.x * 0.7, y + 1.2, -p.s - 6);
+  const back = portrait ? 14 : 12;
+  const here = centerX(level, p.s) + p.x * 0.6;
+  // A câmera fica atrás, sobre a trilha, e olha para onde a curva vai.
+  camPos.set(here * 0.6 + centerX(level, p.s - back) * 0.4, y + (portrait ? 8.2 : 6.6), -p.s + back);
+  camLook.set(here * 0.5 + centerX(level, p.s + 7) * 0.5, y + 1.2, -p.s - 6);
 }
 function snapCamera() {
   cameraTargets();
@@ -497,7 +501,10 @@ function frame() {
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
   for (let left = game.paused ? 0 : dt; left > 1e-6; left -= MAX_DT) {
-    events.push(...stepPlayer(p, inp, Math.min(left, MAX_DT), level, game.time));
+    // O direcional vale na tela: numa curva, quem só empurra para frente vai saindo para a beirada
+    // e precisa virar junto com a trilha (a beirada segura, sem punição).
+    const steer = { mx: inp.mx - centerSlope(level, p.s) * inp.my, my: inp.my, jump: inp.jump };
+    events.push(...stepPlayer(p, steer, Math.min(left, MAX_DT), level, game.time));
   }
   handle(events);
   anim = p.stun > 0 ? 'ouch' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';

@@ -119,3 +119,19 @@ export function isSafeInStream(stream, x, s) {
   if (stream.bridge) return Math.abs(x - stream.bridge.x) <= stream.bridge.half;
   return stream.stones.some((st) => Math.hypot(x - st.x, s - st.s) <= st.r);
 }
+
+// Curvas: deslocamento lateral do meio da trilha no mundo. A trilha serpenteia,
+// mas fica reta perto do início e dos acampamentos (onde ficam barraca e fogueira).
+const smooth = (v, a, b) => {
+  const k = Math.min(Math.max((v - a) / (b - a), 0), 1);
+  return k * k * (3 - 2 * k);
+};
+export function centerX(level, s) {
+  let w = smooth(s, 4, 30);
+  for (const c of level.camps) w *= smooth(Math.abs(s - c.s), 6, 30);
+  return w * (6 * Math.sin(s * 0.057) + 1.4 * Math.sin(s * 0.14 + 1.3)) || 0;
+}
+// Inclinação lateral da curva (quanto o meio da trilha anda para o lado a cada passo para cima).
+export function centerSlope(level, s) {
+  return (centerX(level, s + 0.25) - centerX(level, s - 0.25)) / 0.5;
+}

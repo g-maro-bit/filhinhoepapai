@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLevel, heightAt, critterX, campIndexAt, JUMP_REACH, TRAIL_HALF } from '../js/level.js';
+import { buildLevel, heightAt, critterX, campIndexAt, centerX, centerSlope, JUMP_REACH, TRAIL_HALF } from '../js/level.js';
 
 const level = buildLevel();
 const extents = (lv) => [
@@ -74,4 +74,25 @@ test('bichos se movem dentro da trilha e acampamentos são reconhecidos', () => 
   assert.equal(campIndexAt(level, 10), -1);
   assert.equal(campIndexAt(level, 79.5), 0);
   assert.equal(campIndexAt(level, 500), 4);
+});
+
+test('a trilha faz curvas de verdade, mas suaves e sempre subindo', () => {
+  let min = 0, max = 0, turns = 0, prevSign = 0;
+  for (let s = 0; s <= level.length; s += 0.5) {
+    const x = centerX(level, s), slope = centerSlope(level, s);
+    min = Math.min(min, x); max = Math.max(max, x);
+    assert.ok(Math.abs(slope) <= 0.6, `curva fechada demais em ${s}: ${slope}`);
+    const sign = Math.abs(slope) > 0.1 ? Math.sign(slope) : 0;
+    if (sign && sign !== prevSign) { turns++; prevSign = sign; }
+    assert.ok(heightAt(level, s + 0.5) >= heightAt(level, s), 'continua subindo');
+  }
+  assert.ok(max > 4 && min < -4, `curvas para os dois lados: ${min}..${max}`);
+  assert.ok(max < 8.5 && min > -8.5);
+  assert.ok(turns >= 10, `poucas curvas: ${turns}`);
+});
+
+test('a trilha é reta no início e nos acampamentos', () => {
+  for (let s = 0; s <= 4; s += 0.5) assert.equal(centerX(level, s), 0);
+  for (const c of level.camps) for (let d = -6; d <= 6; d += 0.5) assert.equal(centerX(level, c.s + d), 0);
+  assert.equal(centerX(level, 123.4), centerX(buildLevel(), 123.4));
 });

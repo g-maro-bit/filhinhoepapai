@@ -1,7 +1,7 @@
 // Cenário da montanha, montado a partir dos dados da trilha.
 // Jogo (x, s, y) vira mundo (x, y, -s).
 import * as THREE from '../vendor/three.module.js';
-import { TRAIL_HALF, heightAt, critterX, stageAt, mulberry32 } from './level.js';
+import { TRAIL_HALF, heightAt, critterX, stageAt, mulberry32, centerX } from './level.js';
 import { makeCritter } from './characters.js';
 
 const FLAT_HALF = 8; // faixa plana em volta da trilha, onde ficam água e acampamentos
@@ -53,6 +53,7 @@ function hash(a, b) {
 
 export function buildWorld(scene, level) {
   const H = (s) => heightAt(level, Math.min(Math.max(s, 0), level.length));
+  const C = (s) => centerX(level, s); // meio da trilha no mundo
   const biomeAt = (s) => BIOMES[stageAt(level, Math.min(Math.max(s, 0), level.length - 0.01)).biome];
   const sideY = (x, s) => {
     const ax = Math.abs(x);
@@ -64,7 +65,7 @@ export function buildWorld(scene, level) {
   // --- chão ---
   const land = new Batch();
   const xs = [-44, -26, -15, -FLAT_HALF, -TRAIL_HALF - 0.2, TRAIL_HALF + 0.2, FLAT_HALF, 15, 26, 44];
-  const STEP = 2;
+  const STEP = 1;
   for (let s = -24; s < level.length + 30; s += STEP) {
     const b = biomeAt(s + 1);
     for (let i = 0; i < xs.length - 1; i++) {
@@ -73,8 +74,8 @@ export function buildWorld(scene, level) {
       const shade = trail ? 1 : 0.92 + hash(i, s) * 0.16;
       const color = new THREE.Color(trail ? b.trail : b.ground).multiplyScalar(shade);
       land.quad(
-        [x0, H(s) + sideY(x0, s), -s], [x1, H(s) + sideY(x1, s), -s],
-        [x1, H(s + STEP) + sideY(x1, s + STEP), -(s + STEP)], [x0, H(s + STEP) + sideY(x0, s + STEP), -(s + STEP)], color,
+        [C(s) + x0, H(s) + sideY(x0, s), -s], [C(s) + x1, H(s) + sideY(x1, s), -s],
+        [C(s + STEP) + x1, H(s + STEP) + sideY(x1, s + STEP), -(s + STEP)], [C(s + STEP) + x0, H(s + STEP) + sideY(x0, s + STEP), -(s + STEP)], color,
       );
     }
   }
@@ -88,24 +89,30 @@ export function buildWorld(scene, level) {
   for (const log of level.logs) {
     const r = log.h / 2 + 0.05;
     const y = H(log.s) + r - 0.05;
-    props.add(new THREE.CylinderGeometry(r, r, TRAIL_HALF * 2 + 1.2, 7), 0x7a4e2a, 0, y, -log.s, { rz: Math.PI / 2, ry: (hash(log.s, 1) - 0.5) * 0.15 });
-    props.add(new THREE.CylinderGeometry(0.07, 0.1, 0.7, 5), 0x5d3b1f, 1.4, y + r + 0.1, -log.s, { rz: 0.6 });
-    props.add(new THREE.CylinderGeometry(0.06, 0.09, 0.6, 5), 0x5d3b1f, -1.8, y + r + 0.05, -log.s, { rz: -0.8 });
+    props.add(new THREE.CylinderGeometry(r, r, TRAIL_HALF * 2 + 1.2, 7), 0x7a4e2a, C(log.s), y, -log.s, { rz: Math.PI / 2 });
+    props.add(new THREE.CylinderGeometry(0.07, 0.1, 0.7, 5), 0x5d3b1f, C(log.s) + 1.4, y + r + 0.1, -log.s, { rz: 0.6 });
+    props.add(new THREE.CylinderGeometry(0.06, 0.09, 0.6, 5), 0x5d3b1f, C(log.s) - 1.8, y + r + 0.05, -log.s, { rz: -0.8 });
   }
 
   const water = new Batch();
   for (const st of level.streams) {
     const y0 = H(st.s0) + 0.05, y1 = H(st.s1) + 0.05;
-    water.quad([-15, y0 + 0.4, -st.s0], [FLAT_HALF + 6, y0 - 2.6, -st.s0], [FLAT_HALF + 6, y1 - 2.6, -st.s1], [-15, y1 + 0.4, -st.s1], 0x3d9be0);
-    water.quad([-FLAT_HALF, y0, -st.s0], [FLAT_HALF, y0, -st.s0], [FLAT_HALF, y1, -st.s1], [-FLAT_HALF, y1, -st.s1], 0x4aa8ea);
+    // em fatias, para a água acompanhar a curva da trilha
+    const slices = Math.ceil(st.s1 - st.s0);
+    for (let i = 0; i < slices; i++) {
+      const a = st.s0 + ((st.s1 - st.s0) * i) / slices, b = st.s0 + ((st.s1 - st.s0) * (i + 1)) / slices;
+      const ya = H(a) + 0.05, yb = H(b) + 0.05, ca = C(a), cb = C(b);
+      water.quad([ca - 15, ya + 0.4, -a], [ca + FLAT_HALF + 6, ya - 2.6, -a], [cb + FLAT_HALF + 6, yb - 2.6, -b], [cb - 15, yb + 0.4, -b], 0x3d9be0);
+      water.quad([ca - FLAT_HALF, ya, -a], [ca + FLAT_HALF, ya, -a], [cb + FLAT_HALF, yb, -b], [cb - FLAT_HALF, yb, -b], 0x4aa8ea);
+    }
     for (const stone of st.stones) {
-      props.add(new THREE.CylinderGeometry(stone.r * 0.98, stone.r * 1.05, 0.3, 7), 0x8f8f86, stone.x, H(stone.s) + 0.1, -stone.s, { ry: hash(stone.s, 3) * 3 });
+      props.add(new THREE.CylinderGeometry(stone.r * 0.98, stone.r * 1.05, 0.3, 7), 0x8f8f86, C(stone.s) + stone.x, H(stone.s) + 0.1, -stone.s, { ry: hash(stone.s, 3) * 3 });
     }
     if (st.bridge) {
-      const mid = (st.s0 + st.s1) / 2, len = st.s1 - st.s0 + 1.2;
+      // ponte de tábuas, uma a uma, acompanhando a curva
       const tilt = Math.atan2(y1 - y0, st.s1 - st.s0);
-      for (const dx of [-0.42, 0.42]) {
-        props.add(new THREE.CylinderGeometry(0.42, 0.42, len, 7), 0x8a5a2b, st.bridge.x + dx, H(mid) - 0.12, -mid, { rx: Math.PI / 2 + tilt });
+      for (let s = st.s0 - 0.5, i = 0; s <= st.s1 + 0.5; s += 0.62, i++) {
+        props.add(boxG(st.bridge.half * 2 + 0.3, 0.16, 0.5), i % 2 ? 0x8a5a2b : 0x7a4e2a, C(s) + st.bridge.x, H(s) + 0.1, -s, { rx: tilt });
       }
     }
   }
@@ -146,9 +153,10 @@ export function buildWorld(scene, level) {
     const nearCamp = level.camps.some((c) => Math.abs(c.s - s) < 4.5);
     for (const side of [-1, 1]) {
       const r = rand(), far = rand();
-      const x = side * (4.6 + far * far * 26);
-      if (nearCamp && Math.abs(x) < 9) continue;
-      const y = H(s) + sideY(x, s) - 0.1, z = -s - rand();
+      const off = side * (4.6 + far * far * 26);
+      const x = C(s) + off;
+      if (nearCamp && Math.abs(off) < 9) continue;
+      const y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       if (r < b.trees * 0.75) {
         const k = 0.8 + rand() * 0.9;
         props.add(boxG(0.3, 1, 0.3), 0x6b4423, x, y + 0.5 * k, z, { sx: k, sy: k, sz: k });
@@ -219,12 +227,13 @@ export function buildWorld(scene, level) {
 
   return {
     heightAt: H,
+    centerX: C,
     // camp = null no jogo normal; na cena do acampamento: { s, night, sun, moon, cooking }.
     update(t, focusS, camp = null) {
       for (const { c, mesh } of critters) {
         if (Math.abs(c.s - focusS) > 70) { mesh.visible = false; continue; }
         mesh.visible = true;
-        mesh.position.set(critterX(c, t), H(c.s), -c.s);
+        mesh.position.set(C(c.s) + critterX(c, t), H(c.s), -c.s);
         mesh.rotation.y = Math.cos(c.speed * t + c.phase) >= 0 ? Math.PI / 2 : -Math.PI / 2;
         mesh.userData.animate('run', t + c.phase);
       }
