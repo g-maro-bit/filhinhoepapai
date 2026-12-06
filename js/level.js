@@ -16,7 +16,7 @@ const WEIGHTS = [
   [3, 1, 3, 2, 3],
   [2, 1, 3, 2, 4],
 ];
-const BASE_GAP = [9, 7.2, 7.2, 6.8, 5];
+const BASE_GAP = [9, 6.2, 6.6, 5.4, 5];
 // Desafios de dupla em cada etapa, na ordem em que aparecem.
 const COOP = [
   ['botoes'],
@@ -64,7 +64,9 @@ function makeGate(kind, id, a, rand) {
   }
   if (kind === 'pug') {
     // o pug corre para um cantinho; só dá para seguir depois que todos vão buscá-lo
-    return { id, kind, s0: a, s1: round2(a + 6), wall: round2(a + 6), spot: { x: side * 2.3, s: round2(a + 1.5) } };
+    // esconde-esconde: ele foge de arbusto em arbusto (longe, depois volta) antes de se deixar pegar
+    const spots = [[side, 2], [-side, 11.5], [side, 6.5]].map(([sd, d]) => ({ x: sd * 2.3, s: round2(a + d) }));
+    return { id, kind, s0: a, s1: round2(a + 14), wall: round2(a + 14), spots };
   }
   if (kind === 'ponte') {
     // ponte levadiça: fica baixada enquanto alguém pisa numa das placas (uma de cada lado)
@@ -143,16 +145,28 @@ export function buildLevel() {
     ...level.critters.map((c) => [c.s - 1.2, c.s + 1.2]),
     ...level.camps.map((c) => [c.s - 7, c.s + 7]),
   ];
-  for (let s = 9; s < level.length - 8; s += 6 + rand() * 4) {
+  const KINDS = ['lenha', 'fruta', 'lenha', 'espeto'];
+  for (let s = 9; s < level.length - 8; s += 4.2 + rand() * 2.6) {
     const at = round2(s);
     if (busy.some(([a, b]) => at > a && at < b)) continue;
-    level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: level.items.length % 2 ? 'fruta' : 'lenha' });
+    level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: KINDS[level.items.length % 4] });
+  }
+  // Toda etapa com acampamento precisa de lenha sobrando para a fogueira.
+  const free = (at, gap) => !busy.some(([a, b]) => at > a && at < b) && !level.items.some((i) => Math.abs(i.s - at) < gap);
+  for (const st of level.stages.slice(0, -1)) {
+    let have = level.items.filter((i) => i.kind === 'lenha' && i.s >= st.start && i.s < st.end).length;
+    for (let s = st.start + 5 + rand() * 3; have < 6 && s < st.end - 8; s += 2.3 + rand() * 2) {
+      const at = round2(s);
+      if (!free(at, 1.6)) continue;
+      level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: 'lenha' });
+      have++;
+    }
   }
   // Marshmallows: quem come corre mais rápido por um tempinho.
-  for (let s = 16; s < level.length - 10; s += 17 + rand() * 9) {
+  for (let s = 16; s < level.length - 10; s += 12 + rand() * 6) {
     let at = round2(s);
-    for (let tries = 0; tries < 6 && busy.some(([a, b]) => at > a && at < b); tries++) at = round2(at + 1.5);
-    if (busy.some(([a, b]) => at > a && at < b) || level.items.some((i) => Math.abs(i.s - at) < 1.5)) continue;
+    for (let tries = 0; tries < 10 && !free(at, 1.2); tries++) at = round2(at + 1.1);
+    if (!free(at, 1.2)) continue;
     level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: 'marsh' });
   }
   return level;

@@ -158,9 +158,11 @@ export function buildWorld(scene, level) {
       scene.add(mesh);
       boulders.push({ g, mesh, x: C(g.wall + 1), y: y + 1.3, roll: 0 });
     } else if (g.kind === 'pug') {
-      const bx = C(g.spot.s) + Math.sign(g.spot.x) * (TRAIL_HALF + 0.7);
-      for (const [dx, dz, r] of [[0, 0, 0.8], [0.6, 0.4, 0.55], [-0.5, -0.5, 0.6]]) props.add(new THREE.IcosahedronGeometry(r, 0), 0x2f7d3b, bx + dx, H(g.spot.s) + r * 0.6, -g.spot.s + dz);
-      for (const [dx, dz] of [[0.3, 0.2], [-0.4, 0.5], [0.1, -0.4]]) props.add(new THREE.IcosahedronGeometry(0.12, 0), 0xe53935, bx + dx, H(g.spot.s) + 0.9, -g.spot.s + dz);
+      for (const spot of g.spots) {
+        const bx = C(spot.s) + Math.sign(spot.x) * (TRAIL_HALF + 0.7);
+        for (const [dx, dz, r] of [[0, 0, 0.8], [0.6, 0.4, 0.55], [-0.5, -0.5, 0.6]]) props.add(new THREE.IcosahedronGeometry(r, 0), 0x2f7d3b, bx + dx, H(spot.s) + r * 0.6, -spot.s + dz);
+        for (const [dx, dz] of [[0.3, 0.2], [-0.4, 0.5], [0.1, -0.4]]) props.add(new THREE.IcosahedronGeometry(0.12, 0), 0xe53935, bx + dx, H(spot.s) + 0.9, -spot.s + dz);
+      }
     } else if (g.kind === 'ponte') {
       addPlate(g, 0); addPlate(g, 1);
       const [g0, g1] = g.gap;
@@ -194,6 +196,14 @@ export function buildWorld(scene, level) {
   const itemGeo = {
     lenha: () => { const grp = new THREE.Group(); for (const [dx, dy, rz] of [[-0.14, 0, 0.1], [0.14, 0, -0.1], [0, 0.2, 0]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.7, 6), solid(0x8a5a2b)); m.rotation.set(Math.PI / 2, 0, rz); m.position.set(dx, dy, 0); grp.add(m); } return grp; },
     fruta: () => { const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), solid(0xe53935))); const leaf = new THREE.Mesh(boxG(0.2, 0.05, 0.1), solid(0x3ba55d)); leaf.position.set(0.08, 0.28, 0); leaf.rotation.z = 0.5; grp.add(leaf); return grp; },
+  };
+  itemGeo.espeto = () => {
+    const grp = new THREE.Group();
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5), solid(0xd9b98a));
+    grp.add(stick);
+    [0x9c4a2a, 0xe0b23a, 0x9c4a2a, 0xd9412f].forEach((color, i) => { const m = new THREE.Mesh(boxG(0.2, 0.15, 0.2), solid(color)); m.position.y = -0.22 + i * 0.19; m.rotation.y = i; grp.add(m); });
+    grp.rotation.z = 0.5;
+    return grp;
   };
   itemGeo.marsh = () => {
     const grp = new THREE.Group();

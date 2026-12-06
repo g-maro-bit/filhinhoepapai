@@ -72,11 +72,25 @@ test('pug fujão: só volta quando todos vão buscá-lo', () => {
   for (const it of level.items) co.items.add(it.id); // sem coleta no caminho deste teste
   const pug = { x: 0, s: g.s0 - 6 };
   assert.deepEqual(stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 8)], pug, DT, level), ['pugaway']);
-  assert.deepEqual(co.pugJob, g.spot);
-  Object.assign(pug, g.spot);
-  assert.deepEqual(stepCoop(co, [who(g.spot.x, g.spot.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'só um chegou');
-  assert.deepEqual(stepCoop(co, [who(g.spot.x, g.spot.s - 1), who(g.spot.x - 1, g.spot.s)], pug, DT, level), ['pugback']);
+  const [first, far, last] = g.spots;
+  assert.ok(far.s - first.s > 8 && last.s < far.s, 'foge para longe e depois volta');
+  assert.deepEqual(co.pugJob, first);
+  Object.assign(pug, first);
+  assert.deepEqual(stepCoop(co, [who(first.x, first.s - 1), who(0, g.s0 - 8)], pug, DT, level), ['pughop'], 'um chegou: foge de novo');
+  assert.deepEqual(co.pugJob, far);
+  assert.deepEqual(stepCoop(co, [who(first.x, first.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'ainda correndo');
+  Object.assign(pug, far);
+  assert.deepEqual(stepCoop(co, [who(far.x, far.s - 1), who(0, g.s0 - 8)], pug, DT, level), ['pughop']);
+  Object.assign(pug, last);
+  assert.deepEqual(stepCoop(co, [who(last.x, last.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'no último, só um não basta');
+  assert.deepEqual(stepCoop(co, [who(last.x, last.s - 1), who(last.x - 1, last.s)], pug, DT, level), ['pugback']);
   assert.ok(co.open.has(g.id) && co.pugAway === null);
+  // o outro tablet, atrasado, acompanha quando vê o pug num esconderijo adiante
+  const late = newCoop(level);
+  for (const it of level.items) late.items.add(it.id);
+  const pug2 = { ...far };
+  assert.deepEqual(stepCoop(late, [who(0, g.s0 - 2), who(0, g.s0 - 2)], pug2, DT, level), ['pugaway', 'pughop']);
+  assert.deepEqual(late.pugJob, far);
   assert.deepEqual(stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 2)], pug, DT, level), [], 'não foge de novo');
 });
 
@@ -87,9 +101,9 @@ test('coleta: qualquer um pega; quem está caído não pega', () => {
   assert.deepEqual(stepCoop(co, [who(0, 0), who(it.x, it.s)], farPug, DT, level), ['item']);
   assert.deepEqual(stepCoop(co, [who(it.x, it.s), who(it.x, it.s)], farPug, DT, level), []);
   const h = campHarvest(co, level, 0);
-  assert.equal(h.lenha + h.fruta, 1);
+  assert.equal(h.lenha + h.fruta + h.espeto, 1);
   assert.ok(h.total >= 2);
-  assert.deepEqual(campHarvest(co, level, 99), { lenha: 0, fruta: 0, total: 0 });
+  assert.deepEqual(campHarvest(co, level, 99), { lenha: 0, fruta: 0, espeto: 0, total: 0 });
 });
 
 test('quem caiu chama o pug, antes de qualquer outra tarefa', () => {

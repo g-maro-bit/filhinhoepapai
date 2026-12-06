@@ -11,9 +11,10 @@ const near = (a, b, r) => !!a && !!b && Math.hypot(a.x - b.x, a.s - b.s) < r;
 // fromS: de onde o jogo começa; o que ficou para trás conta como feito.
 export const FAST_TIME = 6; // segundos de corrida rápida por marshmallow
 export const FAST_SPEED = 1.5;
+export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugJob: null, fast: 0 };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0 };
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
   for (const it of level.items) if (it.s < fromS) co.items.add(it.id);
   return co;
@@ -21,7 +22,7 @@ export function newCoop(level, fromS = 0) {
 
 // people = jogadores presentes [{x, s, y, down}] (o primeiro é o deste tablet); pug = {x, s}.
 // Sozinho (people.length === 1), o pug faz o papel do parceiro.
-// Devolve eventos: 'item', 'gate', 'boulder', 'rope', 'pugaway', 'pugback'.
+// Devolve eventos: 'item', 'marsh', 'gate', 'boulder', 'rope', 'pugaway', 'pughop', 'pugback'.
 export function stepCoop(co, people, pug, dt, level) {
   const events = [];
   const crew = people.filter((p) => p && Number.isFinite(p.s));
@@ -74,15 +75,26 @@ export function stepCoop(co, people, pug, dt, level) {
     } else if (g.kind === 'pug') {
       if (co.pugAway !== g.id && crew.some((p) => p.s > g.s0 - 4 && p.s < g.wall + 1)) {
         co.pugAway = g.id;
+        co.pugHop = 0;
         events.push('pugaway');
       }
       if (co.pugAway === g.id) {
-        co.pugJob = g.spot;
-        if (near(pug, g.spot, 1) && crew.every((p) => near(p, g.spot, 2.4))) {
-          co.open.add(g.id);
-          co.pugAway = null;
-          co.pugJob = null;
-          events.push('pugback');
+        const last = g.spots.length - 1;
+        // se o pug já está num esconderijo mais adiante (o outro tablet viu antes), acompanha
+        for (let j = co.pugHop + 1; j <= last; j++) if (near(pug, g.spots[j], 1.2)) { co.pugHop = j; events.push('pughop'); }
+        const spot = g.spots[co.pugHop];
+        co.pugJob = spot;
+        if (near(pug, spot, 1)) {
+          if (co.pugHop < last) {
+            // alguém chegou perto: ele late e foge para o próximo arbusto
+            if (crew.some((p) => near(p, spot, 2.4))) { co.pugHop++; co.pugJob = g.spots[co.pugHop]; events.push('pughop'); }
+          } else if (crew.every((p) => near(p, spot, 2.4))) {
+            // no último, só se deixa pegar quando todos chegam
+            co.open.add(g.id);
+            co.pugAway = null;
+            co.pugJob = null;
+            events.push('pugback');
+          }
         }
       }
     }
@@ -108,7 +120,7 @@ export function mergeCoop(co, level, openIds, itemIds) {
 // Quantos itens de cada tipo foram coletados na etapa que termina no acampamento dado.
 export function campHarvest(co, level, campIndex) {
   const st = level.stages[campIndex];
-  const out = { lenha: 0, fruta: 0, total: 0 };
+  const out = { lenha: 0, fruta: 0, espeto: 0, total: 0 };
   if (!st) return out;
   for (const it of level.items) {
     if (it.kind === 'marsh' || it.s < st.start || it.s >= st.end) continue;

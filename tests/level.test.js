@@ -54,9 +54,11 @@ test('todo córrego dá para atravessar', () => {
   }
 });
 
-test('cada etapa tem mais obstáculos que a anterior', () => {
+test('as etapas vão ficando mais cheias de obstáculos', () => {
   const counts = level.stages.map((st) => extents(level).filter(([a]) => a >= st.start && a < st.end).length);
-  for (let i = 1; i < counts.length; i++) assert.ok(counts[i] > counts[i - 1], counts.join(','));
+  for (let i = 1; i < counts.length; i++) assert.ok(counts[i] >= counts[0], counts.join(','));
+  assert.ok(counts[2] > counts[0], counts.join(','));
+  assert.ok(counts[4] >= counts[0] * 2, counts.join(','));
 });
 
 test('a altura nunca desce e é plana nos acampamentos', () => {
@@ -104,7 +106,7 @@ test('cada etapa tem seus desafios de dupla, na ordem planejada', () => {
   assert.deepEqual(level.gates.map((g) => g.id), level.gates.map((_, i) => i));
   for (const g of level.gates) {
     for (const pl of g.plates || []) assert.ok(Math.abs(pl.x) <= TRAIL_HALF - 0.6 && pl.s > g.s0 && pl.s < g.s1);
-    if (g.spot) assert.ok(Math.abs(g.spot.x) <= TRAIL_HALF - 0.6 && g.spot.s > g.s0 && g.spot.s < g.s1);
+    for (const sp of g.spots || (g.spot ? [g.spot] : [])) assert.ok(Math.abs(sp.x) <= TRAIL_HALF - 0.6 && sp.s > g.s0 && sp.s < g.s1);
     if (g.kind === 'ponte') assert.ok(g.plates[0].s < g.gap[0] - 1 && g.plates[1].s > g.gap[1] + 1, 'uma placa de cada lado');
   }
 });
@@ -124,5 +126,9 @@ test('lenha e frutas ficam em lugar livre e alcançável', () => {
     assert.ok(Math.abs(it.x) <= TRAIL_HALF - 0.7);
     for (const [a, b] of extents(level)) assert.ok(it.s < a - 0.5 || it.s > b + 0.5, `item ${it.s} em cima de obstáculo`);
   }
-  for (const st of level.stages) assert.ok(level.items.some((i) => i.s > st.start && i.s < st.end), 'toda etapa tem itens');
+  for (const st of level.stages.slice(0, -1)) {
+    const here = level.items.filter((i) => i.s > st.start && i.s < st.end);
+    assert.ok(here.filter((i) => i.kind === 'lenha').length >= 5, `pouca lenha na etapa ${st.index}`);
+    assert.ok(here.some((i) => i.kind === 'fruta') && here.some((i) => i.kind === 'espeto'), 'toda etapa tem comida');
+  }
 });

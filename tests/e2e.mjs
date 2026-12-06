@@ -84,6 +84,12 @@ try {
     // Acampamento salva; cume mostra a tela final.
     await game(page, () => { const g = window.__game; g.player.camp = -1; g.player.s = g.level.camps[0].s - 0.5; });
     await page.waitForFunction(() => window.__game.player.camp === 0);
+    // sem lenha não tem fogueira: o acampamento só começa com 3 lenhas
+    await game(page, () => { const g = window.__game; for (const it of g.level.items) if (it.kind === 'lenha') g.co.items.delete(it.id); });
+    await page.waitForFunction(() => /Faltam 3 lenhas/.test(document.getElementById('chip').textContent));
+    assert.equal(await game(page, () => window.__game.camping), null, 'sem lenha não acampa');
+    await game(page, () => { const g = window.__game; for (const it of g.level.items) if (it.s < g.level.camps[0].s) g.co.items.add(it.id); });
+    await page.waitForFunction(() => window.__game.camping);
     assert.equal(await game(page, () => localStorage.getItem('montanha.acampamento')), '0');
     step('acampamento salva o progresso');
 
@@ -215,6 +221,7 @@ try {
 
     // Acampar em dupla: quem chega primeiro espera; a cena começa quando os dois chegam.
     const toCamp = () => { const g = window.__game; g.player.s = g.level.camps[0].s - 0.5; };
+    await game(a, () => { const g = window.__game; for (const it of g.level.items) if (it.kind === 'lenha' && it.s < g.level.camps[0].s) g.co.items.add(it.id); });
     await a.bringToFront();
     await game(a, toCamp);
     await a.waitForFunction(() => /Esperando o Filhinho/.test(document.getElementById('chip').textContent));
@@ -226,7 +233,7 @@ try {
     await game(b, toCamp);
     await b.waitForFunction(() => window.__game.camping && window.__game.camping.withOther);
     await a.waitForFunction(() => window.__game.camping && window.__game.camping.withOther);
-    await b.waitForFunction(() => /jantar/.test(document.getElementById('banner').textContent), null, { timeout: 8000 });
+    await b.waitForFunction(() => /jantar|chazinho/.test(document.getElementById('banner').textContent), null, { timeout: 8000 });
     await b.waitForTimeout(1500);
     await shot(b, '9-acampando-juntos');
     await b.waitForFunction(() => !window.__game.camping, null, { timeout: 30000 });

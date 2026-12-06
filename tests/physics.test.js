@@ -139,8 +139,9 @@ function botRun(seconds = 900) {
         const off = steer(pl.x);
         input.my = p.s < pl.s - 0.2 ? (off > 0.5 ? 0.3 : 1) : 0;
       } else if (g.kind === 'pug' && co.pugAway === g.id) {
-        const off = steer(g.spot.x * 0.6);
-        input.my = p.s < g.spot.s - 0.2 ? (off > 0.5 ? 0.3 : 1) : 0;
+        const spot = g.spots[co.pugHop];
+        const off = steer(spot.x * 0.6);
+        input.my = Math.abs(p.s - spot.s) < 0.3 ? 0 : (p.s < spot.s ? 1 : -1) * (off > 0.5 ? 0.3 : 1);
       }
     }
     const coop = { open: co.open, held: co.held, helpers: [pug], boost: false };

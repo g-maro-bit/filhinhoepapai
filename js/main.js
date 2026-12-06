@@ -4,7 +4,7 @@ import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED } from './coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -321,12 +321,13 @@ function handle(events) {
     else if (e === 'splash') { play('splash'); banner(helpText('Splash! 💦'), 2.5); }
     else if (e === 'hit') { play('hit'); banner(helpText('Ops! 🙈'), 2.5); }
     else if (e === 'rescued') { play('item'); banner('De pé! 🤝', 1.2); }
-    else if (e === 'item') { play('item'); }
+    else if (e === 'item') { play('item'); coopTimer = 1; }
     else if (e === 'marsh') { play('boost'); banner('Marshmallow! Super corrida ⚡', 1.6); coopTimer = 1; }
     else if (e === 'gate') { play('camp'); banner('Porteira aberta! 🎉'); }
     else if (e === 'boulder') { play('camp'); banner('A pedra rolou! 💪'); }
     else if (e === 'rope') { play('camp'); banner('Corda! Pode subir 🧗'); }
     else if (e === 'pugaway') { play('bark'); banner('O pug saiu correndo! Vão buscar 🐶', 3); }
+    else if (e === 'pughop') { play('bark'); banner('Quase! Ele fugiu de novo 🐶💨', 2.2); }
     else if (e === 'pugback') { play('bark'); banner('Achamos o pug! 🐶'); }
     else if (e === 'camp') {
       saveCamp(game.player.camp);
@@ -377,21 +378,17 @@ function gateHint() {
   banner(text, 3);
 }
 function updateBag() {
-  // conta só a etapa atual: é o que vai para o próximo jantar
+  // conta só a etapa atual: a fogueira queima a lenha e o jantar usa a comida; depois começa do zero
   const st = stageAt(level, Math.min(game.player.s, level.length - 0.01));
-  const n = { lenha: [0, 0], fruta: [0, 0] };
-  for (const it of level.items) {
-    if (!n[it.kind] || it.s < st.start || it.s >= st.end) continue;
-    n[it.kind][1]++;
-    if (game.co.items.has(it.id)) n[it.kind][0]++;
-  }
-  for (const kind of ['lenha', 'fruta']) {
-    const el = $('bag-' + kind), text = `${n[kind][0]}/${n[kind][1]}`;
-    const b = el.querySelector('b');
+  const n = { lenha: 0, fruta: 0, espeto: 0 };
+  for (const it of level.items) if (it.kind in n && it.s >= st.start && it.s < st.end && game.co.items.has(it.id)) n[it.kind]++;
+  for (const kind of ['lenha', 'fruta', 'espeto']) {
+    const el = $('bag-' + kind), b = el.querySelector('b');
+    const text = kind === 'lenha' ? `${Math.min(n.lenha, WOOD_NEED)}/${WOOD_NEED}` : String(n[kind]);
     if (b.textContent === text) continue;
-    const grew = parseInt(b.textContent, 10) < n[kind][0] && b.textContent.split('/')[1] === String(n[kind][1]);
+    const grew = parseInt(b.textContent, 10) < n[kind];
     b.textContent = text;
-    el.classList.toggle('full', n[kind][1] > 0 && n[kind][0] === n[kind][1]);
+    if (kind === 'lenha') el.classList.toggle('full', n.lenha >= WOOD_NEED);
     if (grew) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
   }
   const fast = game.co.fast > 0;
@@ -486,7 +483,7 @@ function campFrame(t, dt) {
   if (ph.phase === 'walk') say(`Acampamento ${camping.index + 1}! 🏕️`);
   else if (ph.phase === 'cook') {
     const h = camping.harvest;
-    say(h.lenha + h.fruta ? `Hora do jantar! 🍲  🍎 ${h.fruta}  🪵 ${h.lenha}` : 'Hora do jantar! 🍲');
+    say(h.fruta + h.espeto ? `Hora do jantar! 🔥${h.espeto ? `  🍢 ${h.espeto}` : ''}${h.fruta ? `  🍎 ${h.fruta}` : ''}` : 'Sem comida hoje… só um chazinho 🍵');
   }
   else if (ph.phase === 'tent') say('Hora de dormir… 🌙');
   else if (ph.phase === 'night') say('Zzz… 💤');
@@ -550,11 +547,19 @@ function frame() {
   const otherCamp = game.connected && game.remote ? game.remote.c : null;
   if (!camping && !game.paused) {
     const index = campToPlay(p.camp, otherCamp, campDone, lastCamp);
-    if (index >= 0) startCamping(index);
-    else if (p.camp > campDone && p.camp < lastCamp && otherCamp !== null && otherCamp < p.camp) {
-      if (!game.mismatch) chip('Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' para acampar…');
-      waitingChip = true;
-    } else if (waitingChip) { if (!game.mismatch) chip(''); waitingChip = false; }
+    let wait = '';
+    if (p.camp > campDone && p.camp < lastCamp) {
+      // Para acampar: lenha para a fogueira, e todo mundo no acampamento.
+      const missing = WOOD_NEED - campHarvest(game.co, level, p.camp).lenha;
+      const at = level.camps[p.camp].s - 3;
+      const mateS = game.connected && game.remote ? game.remote.view.s : Infinity;
+      if (missing > 0) wait = `Falta${missing > 1 ? 'm' : ''} ${missing} lenha${missing > 1 ? 's' : ''} para a fogueira 🪵 Voltem para buscar!`;
+      else if (index < 0) wait = 'Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' para acampar…';
+      else if (p.s < at || mateS < at) wait = 'Lenha completa! Todos para o acampamento 🏕️';
+      else startCamping(index);
+    }
+    if (wait) { if (!game.mismatch) chip(wait); waitingChip = true; }
+    else if (waitingChip) { if (!game.mismatch) chip(''); waitingChip = false; }
   }
   if (camping) {
     if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
@@ -574,7 +579,8 @@ function frame() {
     open: co.open, held: co.held,
     speed: co.fast > 0 ? FAST_SPEED : 1,
     limit: p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : undefined, // em dupla só o parceiro levanta quem caiu; sozinho, o pug
-    helpers: mate ? (mate.down > 0 ? [] : [mate]) : [game.pug],
+    // se os dois caíram, o pug vem socorrer
+    helpers: mate ? (mate.down > 0 ? [game.pug] : [mate]) : [game.pug],
     // escadinha: o Filhinho pula mais alto quando está pertinho do Papai
     boost: game.me === 'filho' && !!mate && mate.down <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 1.5 && Math.abs(mate.y - p.y) < 1,
   };
