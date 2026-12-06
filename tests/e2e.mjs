@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.argv[2];
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 const URL_BASE = 'http://jogo.local/index.html';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -43,6 +43,8 @@ try {
     const page = await newPage(context);
     await page.waitForTimeout(400);
     await shot(page, '1-menu');
+    assert.match(await page.textContent('#version'), /^versão \d+$/);
+    assert.ok(await page.isVisible('#version'), 'versão visível na página inicial');
     await page.click('#b-solo');
     await page.click('#b-solo-pai');
     assert.equal(await game(page, () => window.__game.mode), 'solo');

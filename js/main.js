@@ -552,6 +552,7 @@ function frame() {
 }
 
 $('version').textContent = 'versão ' + VERSION;
+$('version').classList.toggle('old', String(VERSION) !== document.documentElement.dataset.v);
 refreshMenu();
 show('p-main');
 frame();

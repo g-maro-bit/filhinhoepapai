@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-v="6">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -31,12 +31,12 @@
   <div id="overlay">
     <div class="panel" id="p-main">
       <h1>Filhinho e Papai<br><span>na Montanha</span></h1>
+      <div id="version">versão 6</div>
       <p id="saved" hidden></p>
       <button class="big" id="b-host">Criar sala <small>(Papai)</small></button>
       <button class="big" id="b-join">Entrar na sala <small>(Filhinho)</small></button>
       <button class="big ghost" id="b-solo">Jogar sozinho</button>
       <button class="link" id="b-reset" hidden>Recomeçar do início</button>
-      <small id="version"></small>
     </div>
 
     <div class="panel" id="p-solo" hidden>
@@ -81,6 +81,28 @@
   <div id="confetti"></div>
 </div>
 <script src="vendor/peerjs.min.js" defer></script>
-<script type="module" src="js/main.js"></script>
+<script>
+// Garante a versão mais nova: o navegador guarda os arquivos por alguns minutos, então
+// perguntamos ao servidor qual é a versão atual e, se mudou, buscamos tudo de novo.
+(async function () {
+  var mine = document.documentElement.dataset.v, latest = mine;
+  var FILES = ['index.html', 'css/style.css', 'js/main.js', 'js/level.js', 'js/physics.js', 'js/pug.js', 'js/protocol.js',
+    'js/camp.js', 'js/characters.js', 'js/world.js', 'js/input.js', 'js/net.js', 'js/sfx.js'];
+  try {
+    var res = await fetch('version.json', { cache: 'no-store' });
+    latest = String((await res.json()).v);
+    if (localStorage.getItem('montanha.arquivos') !== latest) {
+      await Promise.all(FILES.map(function (f) { return fetch(f, { cache: 'reload' }); }));
+      localStorage.setItem('montanha.arquivos', latest);
+      if (latest !== mine && sessionStorage.getItem('montanha.recarregou') !== latest) {
+        sessionStorage.setItem('montanha.recarregou', latest);
+        location.reload();
+        return;
+      }
+    }
+  } catch (e) { /* sem rede ou sem armazenamento: segue com o que tem */ }
+  import('./js/main.js');
+})();
+</script>
 </body>
 </html>

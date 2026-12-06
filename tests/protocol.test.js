@@ -34,3 +34,15 @@ test('lixo é descartado e exageros são limitados', () => {
   assert.deepEqual(d, { t: 's', x: 3, s: level.length, y: 0, ry: 0, a: 'idle', c: 4, v: 0 });
   assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, v: 'x' }, level).v, 0, 'tablet com versão antiga');
 });
+
+test('o número da versão é o mesmo em todo lugar', async () => {
+  const { readFileSync } = await import('node:fs');
+  const root = new URL('../', import.meta.url);
+  const html = readFileSync(new URL('index.html', root), 'utf8');
+  assert.equal(JSON.parse(readFileSync(new URL('version.json', root), 'utf8')).v, VERSION);
+  assert.ok(html.includes(`data-v="${VERSION}"`), 'data-v no index.html');
+  assert.ok(html.includes(`>versão ${VERSION}<`), 'texto da versão no index.html');
+  // todo arquivo do jogo precisa estar na lista de atualização
+  const { readdirSync } = await import('node:fs');
+  for (const f of readdirSync(new URL('js/', root))) assert.ok(html.includes(`'js/${f}'`), `js/${f} fora da lista`);
+});
