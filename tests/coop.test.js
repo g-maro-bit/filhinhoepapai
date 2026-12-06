@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildLevel, heightAt } from '../js/level.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest } from '../js/coop.js';
+
+const level = buildLevel();
+const DT = 1 / 60;
+const gate = (kind) => level.gates.find((g) => g.kind === kind);
+const who = (x, s, extra = {}) => ({ x, s, y: heightAt(level, s), down: 0, ...extra });
+const farPug = { x: 0, s: 0 };
+const run = (co, people, pug, seconds) => {
+  const events = [];
+  for (let t = 0; t < seconds; t += DT) events.push(...stepCoop(co, people, pug, DT, level));
+  return events;
+};
+
+test('porteira: precisa dos dois, cada um em uma placa', () => {
+  const g = gate('botoes'), [a, b] = g.plates;
+  const co = newCoop(level);
+  assert.deepEqual(stepCoop(co, [who(a.x, a.s), who(0, a.s - 3)], farPug, DT, level), []);
+  assert.deepEqual([...co.pressed], [g.id + ':0'], 'a placa pisada acende');
+  assert.deepEqual(stepCoop(co, [who(a.x, a.s), who(a.x + 0.3, a.s)], farPug, DT, level), [], 'os dois na mesma placa não vale');
+  assert.deepEqual(stepCoop(co, [who(a.x, a.s), who(b.x, b.s)], farPug, DT, level), ['gate']);
+  assert.ok(co.open.has(g.id));
+  assert.deepEqual(stepCoop(co, [who(a.x, a.s), who(b.x, b.s)], farPug, DT, level), [], 'abre uma vez só');
+});
+
+test('em dupla o pug não resolve o desafio no lugar do parceiro', () => {
+  const g = gate('botoes'), [a, b] = g.plates;
+  const co = newCoop(level);
+  stepCoop(co, [who(a.x, a.s), who(0, a.s - 8)], { x: b.x, s: b.s }, DT, level);
+  assert.ok(!co.open.has(g.id));
+  assert.equal(co.pugJob, null);
+  const solo = newCoop(level);
+  stepCoop(solo, [who(a.x, a.s)], farPug, DT, level);
+  assert.deepEqual(solo.pugJob, b, 'sozinho, o pug é chamado para a outra placa');
+  assert.deepEqual(stepCoop(solo, [who(a.x, a.s)], { x: b.x, s: b.s }, DT, level), ['gate']);
+});
+
+test('pedra: só rola com os dois empurrando por um tempo', () => {
+  const g = gate('pedra');
+  const co = newCoop(level);
+  assert.deepEqual(run(co, [who(0, g.wall - 0.5), who(1, g.wall - 8)], farPug, 3), []);
+  const ev = run(co, [who(-1, g.wall - 0.5), who(1, g.wall - 0.6)], farPug, 0.5);
+  assert.deepEqual(ev, [], 'ainda não deu tempo');
+  assert.deepEqual(run(co, [who(-1, g.wall - 0.5), who(1, g.wall - 0.6)], farPug, 1), ['boulder']);
+});
+
+test('ponte: baixada só enquanto alguém pisa numa placa', () => {
+  const g = gate('ponte');
+  const co = newCoop(level);
+  stepCoop(co, [who(g.plates[0].x, g.plates[0].s), who(0, g.gap[0] - 0.5)], farPug, DT, level);
+  assert.ok(co.held.has(g.id));
+  stepCoop(co, [who(0, g.plates[0].s - 3), who(0, g.gap[0] - 0.5)], farPug, DT, level);
+  assert.ok(!co.held.has(g.id), 'saiu da placa, a ponte levanta');
+  stepCoop(co, [who(0, g.gap[1] + 3), who(g.plates[1].x, g.plates[1].s)], farPug, DT, level);
+  assert.ok(co.held.has(g.id), 'a placa do outro lado também segura');
+  assert.ok(!co.open.has(g.id), 'ponte nunca fica aberta de vez');
+});
+
+test('degrau: a corda cai quando alguém chega lá em cima', () => {
+  const g = gate('degrau');
+  const co = newCoop(level);
+  const below = who(0, g.wall - 1);
+  assert.deepEqual(stepCoop(co, [below, who(g.spot.x, g.spot.s, { y: heightAt(level, g.wall - 1) })], farPug, DT, level), [], 'ainda no ar, embaixo');
+  assert.deepEqual(stepCoop(co, [below, who(g.spot.x, g.spot.s)], farPug, DT, level), ['rope']);
+});
+
+test('pug fujão: só volta quando todos vão buscá-lo', () => {
+  const g = gate('pug');
+  const co = newCoop(level);
+  const pug = { x: 0, s: g.s0 - 6 };
+  assert.deepEqual(stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 8)], pug, DT, level), ['pugaway']);
+  assert.deepEqual(co.pugJob, g.spot);
+  Object.assign(pug, g.spot);
+  assert.deepEqual(stepCoop(co, [who(g.spot.x, g.spot.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'só um chegou');
+  assert.deepEqual(stepCoop(co, [who(g.spot.x, g.spot.s - 1), who(g.spot.x - 1, g.spot.s)], pug, DT, level), ['pugback']);
+  assert.ok(co.open.has(g.id) && co.pugAway === null);
+  assert.deepEqual(stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 2)], pug, DT, level), [], 'não foge de novo');
+});
+
+test('coleta: qualquer um pega; quem está caído não pega', () => {
+  const it = level.items[0];
+  const co = newCoop(level);
+  assert.deepEqual(stepCoop(co, [who(it.x, it.s, { down: 3 }), who(0, 0)], farPug, DT, level), []);
+  assert.deepEqual(stepCoop(co, [who(0, 0), who(it.x, it.s)], farPug, DT, level), ['item']);
+  assert.deepEqual(stepCoop(co, [who(it.x, it.s), who(it.x, it.s)], farPug, DT, level), []);
+  const h = campHarvest(co, level, 0);
+  assert.equal(h.lenha + h.fruta, 1);
+  assert.ok(h.total >= 2);
+  assert.deepEqual(campHarvest(co, level, 99), { lenha: 0, fruta: 0, total: 0 });
+});
+
+test('quem caiu chama o pug, antes de qualquer outra tarefa', () => {
+  const co = newCoop(level);
+  stepCoop(co, [who(1, 30, { down: 5 }), who(0, 10)], farPug, DT, level);
+  assert.deepEqual(co.pugJob, { x: 1, s: 30 });
+});
+
+test('começar de um acampamento já conta o que ficou para trás', () => {
+  const camp = level.camps[1].s;
+  const co = newCoop(level, camp);
+  for (const g of level.gates) assert.equal(co.open.has(g.id), g.s1 < camp);
+  for (const it of level.items) assert.equal(co.items.has(it.id), it.s < camp);
+});
+
+test('juntar com o outro tablet aceita só ids válidos e só acrescenta', () => {
+  const co = newCoop(level);
+  const bridge = gate('ponte').id, door = gate('botoes').id;
+  mergeCoop(co, level, [door, bridge, -1, 999, 1.5, 'x', null], [0, 2, 99999, NaN, '1']);
+  assert.deepEqual([...co.open], [door]);
+  assert.deepEqual([...co.items], [0, 2]);
+  mergeCoop(co, level, undefined, null);
+  mergeCoop(co, level, [], []);
+  assert.deepEqual([...co.open], [door]);
+});
+
+test('entradas estranhas não quebram', () => {
+  const co = newCoop(level);
+  assert.deepEqual(stepCoop(co, [], farPug, DT, level), []);
+  assert.deepEqual(stepCoop(co, [null, { x: NaN, s: NaN }], null, DT, level), []);
+  assert.deepEqual(stepCoop(co, [who(0, 5)], null, DT, level), []);
+});

@@ -87,7 +87,7 @@
 (async function () {
   var mine = document.documentElement.dataset.v, latest = mine;
   var FILES = ['index.html', 'css/style.css', 'js/main.js', 'js/level.js', 'js/physics.js', 'js/pug.js', 'js/protocol.js',
-    'js/camp.js', 'js/characters.js', 'js/world.js', 'js/input.js', 'js/net.js', 'js/sfx.js'];
+    'js/camp.js', 'js/coop.js', 'js/characters.js', 'js/world.js', 'js/input.js', 'js/net.js', 'js/sfx.js'];
   try {
     var res = await fetch('version.json', { cache: 'no-store' });
     latest = String((await res.json()).v);

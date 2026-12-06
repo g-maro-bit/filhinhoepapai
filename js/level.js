@@ -16,7 +16,17 @@ const WEIGHTS = [
   [3, 1, 3, 2, 3],
   [2, 1, 3, 2, 4],
 ];
-const BASE_GAP = [9, 8, 7.5, 7, 5];
+const BASE_GAP = [9, 7.2, 7.2, 6.8, 5];
+// Desafios de dupla em cada etapa, na ordem em que aparecem.
+const COOP = [
+  ['botoes'],
+  ['pug', 'ponte'],
+  ['pedra', 'degrau'],
+  ['botoes', 'ponte', 'pug'],
+  ['degrau', 'pedra', 'botoes'],
+];
+export const LEDGE_H = 2.2; // altura do degrau: mais alto que um pulo normal
+export const BOOST_V = 13.2; // pulo do Filhinho com a escadinha do Papai
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -41,9 +51,33 @@ function pick(weights, r) {
   return weights.length - 1;
 }
 
+// Um desafio que só passa em dupla (sozinho, o pug ajuda). Todos têm id, kind e o trecho [s0, s1].
+function makeGate(kind, id, a, rand) {
+  const side = rand() < 0.5 ? -1 : 1;
+  if (kind === 'botoes') {
+    // duas placas no chão; a porteira abre quando as duas estão pisadas
+    return { id, kind, s0: a, s1: round2(a + 4), wall: round2(a + 3.6), plates: [{ x: -1.9, s: round2(a + 1.2) }, { x: 1.9, s: round2(a + 1.2) }] };
+  }
+  if (kind === 'pedra') {
+    // pedra grande: rola quando os dois empurram juntos
+    return { id, kind, s0: a, s1: round2(a + 3.4), wall: round2(a + 1.8) };
+  }
+  if (kind === 'pug') {
+    // o pug corre para um cantinho; só dá para seguir depois que todos vão buscá-lo
+    return { id, kind, s0: a, s1: round2(a + 6), wall: round2(a + 6), spot: { x: side * 2.3, s: round2(a + 1.5) } };
+  }
+  if (kind === 'ponte') {
+    // ponte levadiça: fica baixada enquanto alguém pisa numa das placas (uma de cada lado)
+    return { id, kind, s0: a, s1: round2(a + 10.4), gap: [round2(a + 2.6), round2(a + 7.6)], plates: [{ x: -2.1, s: round2(a + 1) }, { x: 2.1, s: round2(a + 9.3) }] };
+  }
+  // degrau alto: o Filhinho sobe com a escadinha do Papai e joga a corda lá de cima
+  const wall = Math.round(a + 1.5);
+  return { id, kind: 'degrau', s0: a, s1: wall + 3.2, wall, h: LEDGE_H, spot: { x: 0, s: wall + 1.8 } };
+}
+
 export function buildLevel() {
   const rand = mulberry32(20261206);
-  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], summit: 0 };
+  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], summit: 0 };
   let start = 0;
   STAGE_LENGTHS.forEach((len, index) => {
     const end = start + len;
@@ -52,8 +86,18 @@ export function buildLevel() {
     level.camps.push({ index, s: end });
     let cursor = start + 8;
     const limit = end - 8;
+    const coop = COOP[index];
+    let nextCoop = 0;
     for (;;) {
       const a = round2(cursor + BASE_GAP[index] + rand() * (2 - index * 0.3));
+      // Hora de um desafio de dupla? Eles ficam espalhados pela etapa.
+      if (nextCoop < coop.length && a >= start + 8 + ((nextCoop + 0.6) / (coop.length + 0.6)) * (len - 30)) {
+        const gate = makeGate(coop[nextCoop], level.gates.length, a, rand);
+        level.gates.push(gate);
+        nextCoop++;
+        cursor = gate.s1;
+        continue;
+      }
       const type = pick(WEIGHTS[index], rand());
       let b = a;
       if (type === 0) {
@@ -91,13 +135,28 @@ export function buildLevel() {
   });
   level.length = start;
   level.summit = start;
+  // Lenha e frutas para o jantar, nos espaços livres da trilha.
+  const busy = [
+    ...level.logs.map((l) => [l.s - 1.2, l.s + 1.2]),
+    ...level.streams.map((st) => [st.s0 - 1, st.s1 + 1]),
+    ...level.gates.map((g) => [g.s0 - 1, g.s1 + 1]),
+    ...level.critters.map((c) => [c.s - 1.2, c.s + 1.2]),
+    ...level.camps.map((c) => [c.s - 7, c.s + 7]),
+  ];
+  for (let s = 9; s < level.length - 8; s += 6 + rand() * 4) {
+    const at = round2(s);
+    if (busy.some(([a, b]) => at > a && at < b)) continue;
+    level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: level.items.length % 2 ? 'fruta' : 'lenha' });
+  }
   return level;
 }
 
 export function heightAt(level, s) {
   let flat = 0;
   for (const c of level.camps) flat += Math.min(Math.max(s - (c.s - CAMP_FLAT), 0), CAMP_FLAT * 2);
-  return SLOPE * (s - flat);
+  let steps = 0;
+  for (const g of level.gates) if (g.kind === 'degrau' && s >= g.wall) steps += g.h;
+  return SLOPE * (s - flat) + steps;
 }
 
 export function critterX(c, t) {

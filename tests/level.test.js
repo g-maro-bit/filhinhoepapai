@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLevel, heightAt, critterX, campIndexAt, centerX, centerSlope, JUMP_REACH, TRAIL_HALF } from '../js/level.js';
+import { buildLevel, heightAt, critterX, campIndexAt, centerX, centerSlope, JUMP_REACH, TRAIL_HALF, LEDGE_H, BOOST_V } from '../js/level.js';
 
 const level = buildLevel();
 const extents = (lv) => [
   ...lv.logs.map((l) => [l.s - 0.6, l.s + 0.6]),
   ...lv.streams.map((s) => [s.s0, s.s1]),
   ...lv.critters.map((c) => [c.s, c.s]),
+  ...lv.gates.map((g) => [g.s0, g.s1]),
 ].sort((a, b) => a[0] - b[0]);
 
 test('a trilha é sempre a mesma', () => {
@@ -95,4 +96,33 @@ test('a trilha é reta no início e nos acampamentos', () => {
   for (let s = 0; s <= 4; s += 0.5) assert.equal(centerX(level, s), 0);
   for (const c of level.camps) for (let d = -6; d <= 6; d += 0.5) assert.equal(centerX(level, c.s + d), 0);
   assert.equal(centerX(level, 123.4), centerX(buildLevel(), 123.4));
+});
+
+test('cada etapa tem seus desafios de dupla, na ordem planejada', () => {
+  const byStage = level.stages.map((st) => level.gates.filter((g) => g.s0 >= st.start && g.s1 <= st.end).map((g) => g.kind));
+  assert.deepEqual(byStage, [['botoes'], ['pug', 'ponte'], ['pedra', 'degrau'], ['botoes', 'ponte', 'pug'], ['degrau', 'pedra', 'botoes']]);
+  assert.deepEqual(level.gates.map((g) => g.id), level.gates.map((_, i) => i));
+  for (const g of level.gates) {
+    for (const pl of g.plates || []) assert.ok(Math.abs(pl.x) <= TRAIL_HALF - 0.6 && pl.s > g.s0 && pl.s < g.s1);
+    if (g.spot) assert.ok(Math.abs(g.spot.x) <= TRAIL_HALF - 0.6 && g.spot.s > g.s0 && g.spot.s < g.s1);
+    if (g.kind === 'ponte') assert.ok(g.plates[0].s < g.gap[0] - 1 && g.plates[1].s > g.gap[1] + 1, 'uma placa de cada lado');
+  }
+});
+
+test('o degrau é alto demais para um pulo normal, mas não para a escadinha', () => {
+  const apex = (v) => (v * v) / (2 * 22);
+  assert.ok(apex(9) < LEDGE_H - 0.2, 'pulo normal não alcança');
+  assert.ok(apex(BOOST_V) > LEDGE_H + 0.5, 'com a escadinha alcança');
+  const g = level.gates.find((x) => x.kind === 'degrau');
+  assert.ok(Math.abs(heightAt(level, g.wall) - heightAt(level, g.wall - 0.001) - LEDGE_H) < 0.01);
+});
+
+test('lenha e frutas ficam em lugar livre e alcançável', () => {
+  assert.ok(level.items.length >= 20, `poucos itens: ${level.items.length}`);
+  assert.deepEqual(level.items.map((i) => i.id), level.items.map((_, i) => i));
+  for (const it of level.items) {
+    assert.ok(Math.abs(it.x) <= TRAIL_HALF - 0.7);
+    for (const [a, b] of extents(level)) assert.ok(it.s < a - 0.5 || it.s > b + 0.5, `item ${it.s} em cima de obstáculo`);
+  }
+  for (const st of level.stages) assert.ok(level.items.some((i) => i.s > st.start && i.s < st.end), 'toda etapa tem itens');
 });

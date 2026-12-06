@@ -13,7 +13,8 @@ function overObstacle(level, s) {
   return level.logs.some((l) => Math.abs(s - l.s) < 0.9) || level.streams.some((st) => s > st.s0 - 0.3 && s < st.s1 + 0.3);
 }
 
-export function stepPug(pug, players, dt, level) {
+// job = {x, s}: um lugar para onde o pug precisa ir agora (placa, pedra, quem caiu). Tem prioridade sobre seguir.
+export function stepPug(pug, players, dt, level, job = null) {
   const live = players.filter((p) => p && Number.isFinite(p.s) && Number.isFinite(p.x));
   if (!live.length || !(dt > 0)) return;
   let target = live[0];
@@ -21,6 +22,21 @@ export function stepPug(pug, players, dt, level) {
   for (const p of live) {
     const d = Math.hypot(p.x - pug.x, p.s - pug.s);
     if (d < best) { best = d; target = p; }
+  }
+  if (job && Number.isFinite(job.x) && Number.isFinite(job.s)) {
+    const jx = job.x - pug.x, js = job.s - pug.s, jd = Math.hypot(jx, js);
+    if (jd > 0.15) {
+      const step = Math.min(MAX_SPEED * 1.3 * dt, jd);
+      pug.x += (jx / jd) * step;
+      pug.s += (js / jd) * step;
+      pug.ry = Math.atan2(jx, js);
+      pug.anim = 'run';
+    } else {
+      pug.anim = 'happy';
+    }
+    pug.hop += ((overObstacle(level, pug.s) ? 1 : 0) - pug.hop) * Math.min(1, dt * 10);
+    pug.y = heightAt(level, pug.s) + pug.hop * 1.1;
+    return;
   }
   const dx = target.x - pug.x;
   const ds = target.s - pug.s;

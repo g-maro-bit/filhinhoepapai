@@ -1,0 +1,111 @@
+// Dinâmica de dupla: coleta, porteira de dois botões, pedra, ponte levadiça, degrau com corda,
+// o pug fujão e o resgate. Puro, sem DOM. Cada tablet calcula o seu a partir das posições que vê;
+// o que é definitivo (abertos, coletados) é trocado entre os tablets e só cresce.
+import { heightAt } from './level.js';
+
+const PLATE_R = 0.9;
+const ITEM_R = 1.0;
+const PUSH_TIME = 1.2; // segundos empurrando a pedra juntos
+const near = (a, b, r) => !!a && !!b && Math.hypot(a.x - b.x, a.s - b.s) < r;
+
+// fromS: de onde o jogo começa; o que ficou para trás conta como feito.
+export function newCoop(level, fromS = 0) {
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugJob: null };
+  for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
+  for (const it of level.items) if (it.s < fromS) co.items.add(it.id);
+  return co;
+}
+
+// people = jogadores presentes [{x, s, y, down}] (o primeiro é o deste tablet); pug = {x, s}.
+// Sozinho (people.length === 1), o pug faz o papel do parceiro.
+// Devolve eventos: 'item', 'gate', 'boulder', 'rope', 'pugaway', 'pugback'.
+export function stepCoop(co, people, pug, dt, level) {
+  const events = [];
+  const crew = people.filter((p) => p && Number.isFinite(p.s));
+  if (!crew.length) return events;
+  const alone = crew.length === 1;
+  const me = crew[0];
+  const actors = alone ? [...crew, pug] : crew;
+  co.pressed.clear();
+  co.pugJob = null;
+
+  for (const it of level.items) {
+    if (!co.items.has(it.id) && crew.some((p) => p.down <= 0 && near(p, it, ITEM_R))) {
+      co.items.add(it.id);
+      events.push('item');
+    }
+  }
+
+  for (const g of level.gates) {
+    const close = Math.abs(me.s - (g.s0 + g.s1) / 2) < (g.s1 - g.s0) / 2 + 6;
+    if (g.kind === 'ponte') {
+      // baixada enquanto alguém pisa em uma das placas
+      const on = g.plates.map((pl) => actors.some((a) => near(a, pl, PLATE_R)));
+      on.forEach((v, i) => { if (v) co.pressed.add(g.id + ':' + i); });
+      if (on[0] || on[1]) co.held.add(g.id); else co.held.delete(g.id);
+      // sozinho: o pug segura a placa de cá até o jogador atravessar
+      if (alone && close && me.s < g.gap[1] + 0.3 && me.s > g.s0 - 5) co.pugJob = g.plates[0];
+      continue;
+    }
+    if (co.open.has(g.id)) continue;
+    if (g.kind === 'botoes') {
+      const by = g.plates.map((pl) => actors.findIndex((a) => near(a, pl, PLATE_R)));
+      by.forEach((v, i) => { if (v >= 0) co.pressed.add(g.id + ':' + i); });
+      if (by[0] >= 0 && by[1] >= 0 && by[0] !== by[1]) { co.open.add(g.id); events.push('gate'); }
+      else if (alone && close && me.s > g.s0 - 4) {
+        // o pug vai para a placa mais longe do jogador
+        co.pugJob = Math.abs(me.x - g.plates[0].x) > Math.abs(me.x - g.plates[1].x) ? g.plates[0] : g.plates[1];
+      }
+    } else if (g.kind === 'pedra') {
+      const at = (a) => !!a && a.s > g.wall - 2 && a.s <= g.wall;
+      const pushing = crew.filter(at).length + (alone && pug && Math.abs(pug.s - (g.wall - 1)) < 1.6 ? 1 : 0);
+      co.push[g.id] = pushing >= 2 ? (co.push[g.id] || 0) + dt : 0;
+      if (co.push[g.id] >= PUSH_TIME) { co.open.add(g.id); delete co.push[g.id]; events.push('boulder'); }
+      else if (alone && at(me)) co.pugJob = { x: me.x > 0 ? me.x - 1.2 : me.x + 1.2, s: g.wall - 0.9 };
+    } else if (g.kind === 'degrau') {
+      const top = heightAt(level, g.wall) - 0.1;
+      const up = (a) => !!a && a.s >= g.wall && near(a, g.spot, 1.3);
+      if (crew.some((p) => up(p) && p.y >= top) || (alone && up(pug))) { co.open.add(g.id); events.push('rope'); }
+      else if (alone && me.s > g.wall - 3 && me.s < g.wall) co.pugJob = g.spot; // o pug sobe e solta a corda
+    } else if (g.kind === 'pug') {
+      if (co.pugAway !== g.id && crew.some((p) => p.s > g.s0 - 4 && p.s < g.wall + 1)) {
+        co.pugAway = g.id;
+        events.push('pugaway');
+      }
+      if (co.pugAway === g.id) {
+        co.pugJob = g.spot;
+        if (near(pug, g.spot, 1) && crew.every((p) => near(p, g.spot, 2.4))) {
+          co.open.add(g.id);
+          co.pugAway = null;
+          co.pugJob = null;
+          events.push('pugback');
+        }
+      }
+    }
+  }
+  if (co.pugAway !== null && co.open.has(co.pugAway)) co.pugAway = null; // o outro tablet já resolveu
+
+  // Resgate tem prioridade: o pug corre até quem caiu.
+  const fallen = crew.find((p) => p.down > 0);
+  if (fallen) co.pugJob = { x: fallen.x, s: fallen.s };
+  return events;
+}
+
+// Junta o que o outro tablet já abriu/coletou. Aceita só ids válidos.
+export function mergeCoop(co, level, openIds, itemIds) {
+  for (const id of openIds || []) if (Number.isInteger(id) && id >= 0 && id < level.gates.length && level.gates[id].kind !== 'ponte') co.open.add(id);
+  for (const id of itemIds || []) if (Number.isInteger(id) && id >= 0 && id < level.items.length) co.items.add(id);
+}
+
+// Quantos itens de cada tipo foram coletados na etapa que termina no acampamento dado.
+export function campHarvest(co, level, campIndex) {
+  const st = level.stages[campIndex];
+  const out = { lenha: 0, fruta: 0, total: 0 };
+  if (!st) return out;
+  for (const it of level.items) {
+    if (it.s < st.start || it.s >= st.end) continue;
+    out.total++;
+    if (co.items.has(it.id)) out[it.kind]++;
+  }
+  return out;
+}

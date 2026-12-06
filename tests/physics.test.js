@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel, heightAt, critterX, campIndexAt, TRAIL_HALF } from '../js/level.js';
-import { newPlayer, stepPlayer, SPEED, MAX_DT, KNOCKBACK } from '../js/physics.js';
+import { newPlayer, stepPlayer, SPEED, MAX_DT, KNOCKBACK, DOWN_TIME } from '../js/physics.js';
+import { newPug, stepPug } from '../js/pug.js';
+import { newCoop, stepCoop } from '../js/coop.js';
 
 const level = buildLevel();
 const DT = 1 / 60;
@@ -107,31 +109,132 @@ test('chegar ao acampamento gera evento uma vez; nascer nele já conta', () => {
   assert.deepEqual(run(q, { mx: 0, my: 0, jump: false }, 0.2), []);
 });
 
-test('a trilha inteira é vencível por um robô simples', () => {
+// O robô joga sozinho: o pug faz o papel do parceiro em todos os desafios de dupla.
+function botRun(seconds = 900) {
   const p = newPlayer(level);
+  const pug = newPug(level);
+  const co = newCoop(level);
   const events = [];
   let t = 0;
-  for (; t < 600 && !events.includes('summit'); t += DT) {
+  for (; t < seconds && !events.includes('summit'); t += DT) {
     const input = { mx: 0, my: 1, jump: false };
+    const steer = (x) => { const dx = x - p.x; input.mx = Math.abs(dx) > 0.1 ? Math.sign(dx) : 0; return Math.abs(dx); };
     const ahead = (d) => d > 0 && d < 1.3;
     if (level.logs.some((l) => ahead(l.s - 0.6 - p.s))) input.jump = true;
     if (level.critters.some((c) => ahead(c.s - p.s - 0.3))) input.jump = true;
     for (const st of level.streams) {
       const d = st.s0 - p.s;
       if (st.bridge && d < 3 && p.s < st.s1) {
-        const dx = st.bridge.x - p.x;
-        input.mx = Math.abs(dx) > 0.1 ? Math.sign(dx) : 0;
-        if (Math.abs(dx) > 0.3 && d > 0 && d < 1) input.my = 0;
+        if (steer(st.bridge.x) > 0.3 && d > 0 && d < 1) input.my = 0;
       } else if (st.stones.length && d < 3 && p.s < st.s1) {
         const target = st.stones.find((s) => s.s > p.s - 0.2) || st.stones.at(-1);
-        const dx = target.x - p.x;
-        input.mx = Math.abs(dx) > 0.1 ? Math.sign(dx) : 0;
-        if (Math.abs(dx) > 0.4) input.my = d > 0 && d < 1 ? 0 : 0.25;
+        if (steer(target.x) > 0.4) input.my = d > 0 && d < 1 ? 0 : 0.25;
       } else if (!st.bridge && !st.stones.length && d > 0 && d < 0.5) input.jump = true;
     }
-    events.push(...stepPlayer(p, input, DT, level, t));
+    for (const g of level.gates) {
+      if (co.open.has(g.id) || p.s < g.s0 - 2 || p.s > g.s1) continue;
+      if (g.kind === 'botoes') {
+        // pisa numa placa e espera o pug pisar na outra
+        const pl = g.plates[0];
+        const off = steer(pl.x);
+        input.my = p.s < pl.s - 0.2 ? (off > 0.5 ? 0.3 : 1) : 0;
+      } else if (g.kind === 'pug' && co.pugAway === g.id) {
+        const off = steer(g.spot.x * 0.6);
+        input.my = p.s < g.spot.s - 0.2 ? (off > 0.5 ? 0.3 : 1) : 0;
+      }
+    }
+    const coop = { open: co.open, held: co.held, helpers: [pug], boost: false };
+    events.push(...stepPlayer(p, input, DT, level, t, coop));
+    events.push(...stepCoop(co, [p], pug, DT, level));
+    stepPug(pug, [p], DT, level, co.pugJob);
   }
+  return { p, co, events, t };
+}
+
+test('a trilha inteira é vencível sozinho, com o pug ajudando nos desafios de dupla', () => {
+  const { p, co, events, t } = botRun();
   assert.ok(events.includes('summit'), `parou em s=${p.s.toFixed(1)} após ${t.toFixed(0)}s`);
   assert.equal(events.filter((e) => e === 'camp').length, 4);
   assert.equal(events.filter((e) => e === 'splash' || e === 'hit').length, 0, 'o robô não deveria errar');
+  for (const [ev, kind] of [['gate', 'botoes'], ['boulder', 'pedra'], ['rope', 'degrau'], ['pugback', 'pug']]) {
+    assert.equal(events.filter((e) => e === ev).length, level.gates.filter((g) => g.kind === kind).length, ev);
+  }
+  assert.equal(events.filter((e) => e === 'climb').length, 2, 'sobe pelos dois degraus com a corda');
+  assert.ok(co.items.size > 0);
+});
+
+test('sem ajuda, os desafios de dupla seguram a passagem', () => {
+  for (const g of level.gates) {
+    const p = at(g.s0 - 1);
+    const stop = g.kind === 'ponte' ? g.gap[0] : g.wall;
+    for (let t = 0; t < 6; t += DT) {
+      const near = g.kind === 'degrau' && p.s > g.wall - 2;
+      stepPlayer(p, { mx: 0, my: 1, jump: near }, DT, level, t);
+    }
+    assert.ok(p.s < stop, `${g.kind} deixou passar: ${p.s} x ${stop}`);
+    assert.ok(p.s > stop - 1.5, `${g.kind} parou longe demais`);
+  }
+});
+
+test('quem cai fica esperando ajuda; o parceiro perto levanta', () => {
+  const st = level.streams.find((x) => !x.bridge && x.stones.length === 0);
+  const p = at(st.s0 - 1);
+  const ev = run(p, { mx: 0, my: 1, jump: false }, 0.6);
+  assert.ok(ev.includes('splash') && p.down > 0);
+  const s = p.s;
+  run(p, { mx: 0, my: 1, jump: true }, 2);
+  assert.equal(p.s, s, 'caído não anda');
+  const far = { open: new Set(), held: new Set(), helpers: [{ x: 0, s: s - 10 }], boost: false };
+  assert.deepEqual(stepPlayer(p, { mx: 0, my: 0, jump: false }, DT, level, 0, far), []);
+  const close = { ...far, helpers: [null, { x: 0.5, s: s - 1 }] };
+  assert.deepEqual(stepPlayer(p, { mx: 0, my: 0, jump: false }, DT, level, 0, close), ['rescued']);
+  assert.equal(p.down, 0);
+});
+
+test('sem ninguém para ajudar, levanta sozinho depois de um tempo', () => {
+  const c = level.critters[0];
+  const p = at(c.s - 0.3);
+  p.x = critterX(c, 0);
+  stepPlayer(p, { mx: 0, my: 0, jump: false }, DT, level, 0);
+  assert.ok(p.down > 0);
+  const p0 = p.s;
+  let events = [];
+  for (let t = 0; t < DOWN_TIME + 1; t += DT) events.push(...stepPlayer(p, { mx: 0, my: 0, jump: false }, DT, level, 100));
+  assert.equal(events.filter((e) => e === 'rescued').length, 1);
+  assert.equal(events.filter((e) => e === 'hit').length, 0, 'caído não leva outra pancada');
+  assert.equal(p.s, p0);
+});
+
+test('escadinha do Papai: o Filhinho pula mais alto e sobe o degrau', () => {
+  const g = level.gates.find((x) => x.kind === 'degrau');
+  const boost = { open: new Set(), held: new Set(), helpers: [], boost: true };
+  const p = at(g.wall - 1.2);
+  assert.deepEqual(stepPlayer(p, { mx: 0, my: 1, jump: true }, DT, level, 0, boost), ['boost']);
+  for (let t = 0; t < 1.5; t += DT) stepPlayer(p, { mx: 0, my: 1, jump: false }, DT, level, t, boost);
+  assert.ok(p.s > g.wall && p.onGround, `não subiu: ${p.s}`);
+  assert.ok(Math.abs(p.y - heightAt(level, p.s)) < 0.01);
+});
+
+test('com a corda, quem ficou embaixo sobe encostando no degrau', () => {
+  const g = level.gates.find((x) => x.kind === 'degrau');
+  const rope = { open: new Set([g.id]), held: new Set(), helpers: [], boost: false };
+  const p = at(g.wall - 1);
+  const events = [];
+  for (let t = 0; t < 3; t += DT) events.push(...stepPlayer(p, { mx: 0, my: 1, jump: false }, DT, level, t, rope));
+  assert.ok(events.includes('climb'));
+  assert.ok(p.s > g.wall + 1 && p.onGround, `não subiu: s=${p.s}`);
+});
+
+test('ponte levadiça: só passa enquanto alguém segura, dos dois lados', () => {
+  const g = level.gates.find((x) => x.kind === 'ponte');
+  const held = { open: new Set(), held: new Set([g.id]), helpers: [], boost: false };
+  const p = at(g.gap[0] - 1);
+  for (let t = 0; t < 3; t += DT) stepPlayer(p, { mx: 0, my: 1, jump: false }, DT, level, t, held);
+  assert.ok(p.s > g.gap[1], 'atravessa com a ponte baixada');
+  const back = at(g.gap[1] + 1);
+  for (let t = 0; t < 2; t += DT) stepPlayer(back, { mx: 0, my: -1, jump: false }, DT, level, t);
+  assert.ok(back.s >= g.gap[1], 'levantada, não volta por ela');
+  const mid = at((g.gap[0] + g.gap[1]) / 2);
+  for (let t = 0; t < 2; t += DT) stepPlayer(mid, { mx: 0, my: 1, jump: false }, DT, level, t);
+  assert.ok(mid.s > g.gap[1], 'quem já está em cima termina de atravessar');
 });
