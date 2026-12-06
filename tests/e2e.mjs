@@ -146,17 +146,17 @@ try {
     const b = await newPage(context, '?fakenet=1');
 
     await b.click('#b-join');
-    await b.fill('#code-in', 'ab1');
+    await b.fill('#code-in', 'a1');
     await b.click('#b-join-go');
-    assert.match(await b.textContent('#join-msg'), /4 letras/);
-    await b.fill('#code-in', 'zzzz');
+    assert.match(await b.textContent('#join-msg'), /3 letras/);
+    await b.fill('#code-in', 'zzz');
     await b.click('#b-join-go');
     await b.waitForFunction(() => /Não achei/.test(document.getElementById('join-msg').textContent), null, { timeout: 6000 });
     step('código errado ou inexistente dá mensagem clara');
 
     await a.click('#b-host');
     const code = (await a.textContent('#code')).trim();
-    assert.match(code, /^[A-HJ-NP-Z]{4}$/);
+    assert.match(code, /^[A-HJ-NP-Z]{3}$/);
     await shot(a, '7-sala');
     await a.click('#b-host-go');
     await b.fill('#code-in', code.toLowerCase());

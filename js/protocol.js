@@ -2,7 +2,8 @@
 import { TRAIL_HALF } from './level.js';
 
 // Sobe a cada mudança que altera a trilha ou as regras: os dois tablets precisam ter a mesma.
-export const VERSION = 4;
+export const VERSION = 5;
+export const CODE_LENGTH = 3;
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem I e O, que confundem
 const ANIMS = ['idle', 'run', 'jump', 'ouch', 'happy'];
@@ -12,13 +13,13 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
 export function makeCode(rand = Math.random) {
   let code = '';
-  for (let i = 0; i < 4; i++) code += ALPHABET[Math.min(Math.floor(rand() * ALPHABET.length), ALPHABET.length - 1)];
+  for (let i = 0; i < CODE_LENGTH; i++) code += ALPHABET[Math.min(Math.floor(rand() * ALPHABET.length), ALPHABET.length - 1)];
   return code;
 }
 
 export function normalizeCode(text) {
   const code = String(text ?? '').toUpperCase().replace(/\s+/g, '');
-  return code.length === 4 && [...code].every((ch) => ALPHABET.includes(ch)) ? code : null;
+  return code.length === CODE_LENGTH && [...code].every((ch) => ALPHABET.includes(ch)) ? code : null;
 }
 
 export const peerIdFor = (code) => 'filhinhoepapai-' + code;

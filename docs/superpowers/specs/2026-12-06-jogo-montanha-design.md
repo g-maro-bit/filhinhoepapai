@@ -25,7 +25,7 @@ Um jogo 3D simples no navegador para pai e filho jogarem juntos, cada um no seu 
 3. **Site estático com conexão direta entre os tablets (escolhido).** Sem servidor para manter e sem custo; um serviço público gratuito (PeerJS) só apresenta os tablets um ao outro. Risco: esse serviço pode ficar fora do ar por um tempo.
 
 ## Como funciona
-- **Entrada:** tela inicial com "Criar sala" (mostra um código de 4 letras), "Entrar" (digita o código) e "Jogar sozinho". Quem cria é o pai; quem entra é o filho. Sozinho, o jogador escolhe o boneco.
+- **Entrada:** tela inicial com "Criar sala" (mostra um código de 3 letras), "Entrar" (digita o código) e "Jogar sozinho". Quem cria é o pai; quem entra é o filho. Sozinho, o jogador escolhe o boneco.
 - **Controles (toque):** direcional virtual à esquerda, botão de pular à direita. Teclado também funciona (setas/WASD e espaço).
 - **Câmera:** atrás do próprio boneco, uma por tablet.
 - **Mundo:** gerado a partir de dados fixos, idêntico nos dois tablets. Trechos de trilha separados por acampamentos; a dificuldade cresce aos poucos (grama, floresta, pedra, neve).

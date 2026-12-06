@@ -5,16 +5,16 @@ import { makeCode, normalizeCode, peerIdFor, encodeState, encodePug, encodeClock
 
 const level = buildLevel();
 
-test('código da sala tem 4 letras sem I nem O', () => {
-  for (const r of [0, 0.37, 0.999999, 1]) assert.match(makeCode(() => r), /^[A-HJ-NP-Z]{4}$/);
-  for (let i = 0; i < 200; i++) assert.match(makeCode(), /^[A-HJ-NP-Z]{4}$/);
-  assert.equal(peerIdFor('ABCD'), 'filhinhoepapai-ABCD');
+test('código da sala tem 3 letras sem I nem O', () => {
+  for (const r of [0, 0.37, 0.999999, 1]) assert.match(makeCode(() => r), /^[A-HJ-NP-Z]{3}$/);
+  for (let i = 0; i < 200; i++) assert.match(makeCode(), /^[A-HJ-NP-Z]{3}$/);
+  assert.equal(peerIdFor('ABC'), 'filhinhoepapai-ABC');
 });
 
 test('código digitado é normalizado ou recusado', () => {
-  assert.equal(normalizeCode(' ab cd '), 'ABCD');
-  assert.equal(normalizeCode('wxyz'), 'WXYZ');
-  for (const bad of ['AB1D', 'ABIO', 'ABC', 'ABCDE', '', null, undefined, 42]) assert.equal(normalizeCode(bad), null);
+  assert.equal(normalizeCode(' a bc '), 'ABC');
+  assert.equal(normalizeCode('xyz'), 'XYZ');
+  for (const bad of ['A1D', 'AIO', 'AB', 'ABCD', '', null, undefined, 42]) assert.equal(normalizeCode(bad), null);
 });
 
 test('estado vai e volta', () => {

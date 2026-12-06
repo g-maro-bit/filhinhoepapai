@@ -233,7 +233,7 @@ function joinRoom() {
   const code = normalizeCode($('code-in').value);
   const msg = $('join-msg');
   if (!code) {
-    msg.textContent = 'O código tem 4 letras, sem números.';
+    msg.textContent = 'O código tem 3 letras, sem números.';
     msg.className = 'err';
     return;
   }
@@ -271,7 +271,7 @@ on('b-host-go', () => {
   if (net && !game.connected) chip('Sala ' + game.code + ' · esperando o Filhinho');
   $('dot-other').hidden = !game.connected;
 });
-on('b-join', () => { show('p-join'); $('code-in').value = ''; $('join-msg').className = ''; $('join-msg').textContent = 'São as 4 letras que aparecem no tablet do Papai.'; });
+on('b-join', () => { show('p-join'); $('code-in').value = ''; $('join-msg').className = ''; $('join-msg').textContent = 'São as 3 letras que aparecem no tablet do Papai.'; });
 on('b-join-go', joinRoom);
 $('code-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
 on('b-reset', () => { saveCamp(-1); refreshMenu(); });
