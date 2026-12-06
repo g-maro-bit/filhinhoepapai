@@ -551,7 +551,8 @@ function frame() {
   const co = game.co;
   const mate = duo() ? { x: game.remote.view.x, s: game.remote.view.s, y: game.remote.view.y, down: game.remote.a === 'sit' ? 1 : 0 } : null;
   const coopCtx = {
-    open: co.open, held: co.held, // em dupla só o parceiro levanta quem caiu; sozinho, o pug
+    open: co.open, held: co.held,
+    limit: p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : undefined, // em dupla só o parceiro levanta quem caiu; sozinho, o pug
     helpers: mate ? (mate.down > 0 ? [] : [mate]) : [game.pug],
     // escadinha: o Filhinho pula mais alto quando está pertinho do Papai
     boost: game.me === 'filho' && !!mate && mate.down <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 1.5 && Math.abs(mate.y - p.y) < 1,

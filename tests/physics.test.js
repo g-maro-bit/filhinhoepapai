@@ -238,3 +238,12 @@ test('ponte levadiça: só passa enquanto alguém segura, dos dois lados', () =>
   for (let t = 0; t < 2; t += DT) stepPlayer(mid, { mx: 0, my: 1, jump: false }, DT, level, t);
   assert.ok(mid.s > g.gap[1], 'quem já está em cima termina de atravessar');
 });
+
+test('acampamento obrigatório: o limite segura o jogador', () => {
+  const level = buildLevel();
+  const p = newPlayer(level, 0);
+  const limit = level.camps[0].s + 4;
+  for (let i = 0; i < 200; i++) stepPlayer(p, { mx: 0, my: 1, jump: false }, 0.05, level, i * 0.05, { open: new Set(), held: new Set(), helpers: [], boost: false, limit });
+  assert.ok(p.s <= limit);
+  assert.ok(p.s > limit - 0.5);
+});

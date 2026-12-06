@@ -219,6 +219,9 @@ try {
     await game(a, toCamp);
     await a.waitForFunction(() => /Esperando o Filhinho/.test(document.getElementById('chip').textContent));
     assert.equal(await game(a, () => window.__game.camping), null, 'Papai espera o Filhinho');
+    await game(a, () => { window.__game.player.s += 30; });
+    await a.waitForTimeout(300);
+    assert.ok(await game(a, () => { const g = window.__game; return g.player.s <= g.level.camps[0].s + 4.01; }), 'não passa do acampamento sem acampar');
     await b.bringToFront();
     await game(b, toCamp);
     await b.waitForFunction(() => window.__game.camping && window.__game.camping.withOther);

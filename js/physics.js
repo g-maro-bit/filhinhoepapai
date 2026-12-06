@@ -162,6 +162,9 @@ export function stepPlayer(p, input, dtRaw, level, t, coop = NO_COOP) {
     }
   }
 
+  // acampamento obrigatório: não passa dele enquanto não acampar
+  if (coop.limit !== undefined && p.s > coop.limit) p.s = coop.limit;
+
   const camp = campIndexAt(level, p.s);
   if (camp > p.camp) {
     p.camp = camp;
