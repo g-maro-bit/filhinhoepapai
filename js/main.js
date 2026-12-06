@@ -375,7 +375,7 @@ function smooth(view, target, k) {
 // ---------- cena do acampamento ----------
 // [x, s relativo ao acampamento, direção]: sentados atrás da fogueira, virados para ela (e para a câmera)
 const SEATS = { pai: [4.1, 0.9, 2.3], filho: [6.3, 0.9, -2.3], pug: [6.9, -0.5, -1.2] };
-const DOORS = { pai: [-4.7, -1.0], filho: [-4.0, -1.3], pug: [-3.2, -1.7] };
+const DOORS = { pai: [-4.7, -1.0], filho: [-4.0, -1.3], pug: [-4.4, -0.8] };
 const EXITS = { pai: [-0.8, 0.6], filho: [0.8, 0.6], pug: [1.8, 0.2] };
 const ease = (k) => k * k * (3 - 2 * k);
 
@@ -417,8 +417,7 @@ function campFrame(t, dt) {
     else if (ph.phase === 'cook') place(actor, seated, t, who === 'pug' ? 'happy' : 'sit');
     else if (ph.phase === 'tent') walkTo(actor, seated, door, ph.k * 1.15, t);
     else if (ph.phase === 'night' || (ph.phase === 'dawn' && ph.k < 0.45)) {
-      if (who === 'pug') place(actor, { ...atDoor, y: world.heightAt(atDoor.s), ry: Math.PI }, t, 'sleep');
-      else actor.visible = false; // dentro da barraca
+      actor.visible = false; // todos dentro da barraca, o pug também
     } else walkTo(actor, atDoor, exit, (ph.k - 0.45) / 0.5, t);
   }
   if (ph.phase === 'walk') say(`Acampamento ${camping.index + 1}! 🏕️`);

@@ -252,7 +252,7 @@ export function buildWorld(scene, level) {
         else scene.background.copy(DUSK).lerp(NIGHT, (night - 0.55) / 0.45);
         const y = H(camp.s), z = -camp.s;
         sunBall.position.set(camp.sun > 0 || camp.night < 0.9 ? 2 : -2, y + 4 + camp.sun * 22, z - 95);
-        moonBall.position.set(-12, y + 4 + camp.moon * 20, z - 95);
+        moonBall.position.set(-16, y + 12 + camp.moon * 20, z - 95);
         stars.position.set(0, y, z);
         fireLight.position.set(5.2, y + 1, z);
         pot.position.set(5.2, y, z);
