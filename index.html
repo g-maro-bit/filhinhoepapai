@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#9fd3f5">
+<title>Filhinho e Papai na Montanha</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="game">
+  <canvas id="view"></canvas>
+
+  <div id="hud" hidden>
+    <div id="progress" aria-label="Progresso na montanha">
+      <div id="track"></div>
+      <div class="dot" id="dot-other" hidden></div>
+      <div class="dot" id="dot-me"></div>
+      <span id="peak">🚩</span>
+    </div>
+    <div id="chip" hidden></div>
+    <button id="pause-btn" aria-label="Pausa">☰</button>
+    <div id="banner" hidden></div>
+    <div id="stick"><div id="knob"></div></div>
+    <div id="jump">PULAR</div>
+    <div id="hint">Arraste aqui para andar</div>
+  </div>
+
+  <div id="overlay">
+    <div class="panel" id="p-main">
+      <h1>Filhinho e Papai<br><span>na Montanha</span></h1>
+      <p id="saved" hidden></p>
+      <button class="big" id="b-host">Criar sala <small>(Papai)</small></button>
+      <button class="big" id="b-join">Entrar na sala <small>(Filhinho)</small></button>
+      <button class="big ghost" id="b-solo">Jogar sozinho</button>
+      <button class="link" id="b-reset" hidden>Recomeçar do início</button>
+    </div>
+
+    <div class="panel" id="p-solo" hidden>
+      <h2>Quem vai subir?</h2>
+      <div class="row">
+        <button class="big" id="b-solo-pai">Papai</button>
+        <button class="big" id="b-solo-filho">Filhinho</button>
+      </div>
+      <button class="link back">Voltar</button>
+    </div>
+
+    <div class="panel" id="p-host" hidden>
+      <h2>Código da sala</h2>
+      <div id="code">----</div>
+      <p id="host-msg">Abra o jogo no outro tablet, toque em “Entrar na sala” e digite este código.</p>
+      <button class="big" id="b-host-go">Começar a subir</button>
+      <button class="link back">Voltar</button>
+    </div>
+
+    <div class="panel" id="p-join" hidden>
+      <h2>Digite o código</h2>
+      <input id="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" placeholder="ABCD" aria-label="Código da sala">
+      <p id="join-msg">São as 4 letras que aparecem no tablet do Papai.</p>
+      <button class="big" id="b-join-go">Entrar</button>
+      <button class="link back">Voltar</button>
+    </div>
+
+    <div class="panel" id="p-pause" hidden>
+      <h2>Pausa</h2>
+      <button class="big" id="b-resume">Continuar</button>
+      <button class="big ghost" id="b-respawn">Voltar ao último acampamento</button>
+      <button class="link" id="b-quit">Sair para o início</button>
+    </div>
+
+    <div class="panel" id="p-summit" hidden>
+      <h1>🏔️<br><span>Vocês chegaram ao topo!</span></h1>
+      <p>Que subida! O pug está muito orgulhoso.</p>
+      <button class="big" id="b-again">Subir de novo</button>
+      <button class="link" id="b-stay">Ficar no topo</button>
+    </div>
+  </div>
+  <div id="confetti"></div>
+</div>
+<script src="vendor/peerjs.min.js" defer></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

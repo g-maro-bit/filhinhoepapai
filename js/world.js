@@ -1,0 +1,208 @@
+// Cenário da montanha, montado a partir dos dados da trilha.
+// Jogo (x, s, y) vira mundo (x, y, -s).
+import * as THREE from '../vendor/three.module.js';
+import { TRAIL_HALF, heightAt, critterX, stageAt, mulberry32 } from './level.js';
+import { makeCritter } from './characters.js';
+
+const FLAT_HALF = 8; // faixa plana em volta da trilha, onde ficam água e acampamentos
+
+const BIOMES = {
+  grama: { ground: 0x6fae4f, trail: 0xc9a36b, sky: 0x9fd3f5, tree: 0x2f7d3b, trees: 0.5, rocks: 0.1 },
+  floresta: { ground: 0x4c8f45, trail: 0xb08a5a, sky: 0x8fcbe8, tree: 0x1f6a34, trees: 1, rocks: 0.1 },
+  pedra: { ground: 0x9a9a8c, trail: 0xb9a98a, sky: 0xa9cfe6, tree: 0x4d7a4a, trees: 0.2, rocks: 0.8 },
+  neve: { ground: 0xeef3f7, trail: 0xcfd8dc, sky: 0xc9e2f2, tree: 0xdfeee6, trees: 0.35, rocks: 0.4 },
+  cume: { ground: 0xffffff, trail: 0xd9e2e8, sky: 0xd8ecf8, tree: 0xe6f2ee, trees: 0.08, rocks: 0.6 },
+};
+
+// Junta muitas formas em uma malha só (uma chamada de desenho), com cor por vértice.
+class Batch {
+  constructor() { this.pos = []; this.col = []; this.m = new THREE.Matrix4(); this.c = new THREE.Color(); }
+  add(geo, color, x, y, z, { ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    this.m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+    g.applyMatrix4(this.m);
+    const p = g.getAttribute('position').array;
+    this.c.set(color);
+    for (let i = 0; i < p.length; i += 3) {
+      this.pos.push(p[i], p[i + 1], p[i + 2]);
+      this.col.push(this.c.r, this.c.g, this.c.b);
+    }
+    g.dispose();
+  }
+  quad(a, b, c, d, color) {
+    this.c.set(color);
+    for (const v of [a, b, c, a, c, d]) {
+      this.pos.push(v[0], v[1], v[2]);
+      this.col.push(this.c.r, this.c.g, this.c.b);
+    }
+  }
+  mesh(material) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.computeVertexNormals();
+    return new THREE.Mesh(g, material || new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  }
+}
+
+function hash(a, b) {
+  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+export function buildWorld(scene, level) {
+  const H = (s) => heightAt(level, Math.min(Math.max(s, 0), level.length));
+  const biomeAt = (s) => BIOMES[stageAt(level, Math.min(Math.max(s, 0), level.length - 0.01)).biome];
+  const sideY = (x, s) => {
+    const ax = Math.abs(x);
+    if (ax <= FLAT_HALF) return 0;
+    const n = hash(Math.round(x), Math.round(s)) * 1.6;
+    return x < 0 ? (ax - FLAT_HALF) * 0.85 + n : -(ax - FLAT_HALF) * 0.45 + n * 0.6;
+  };
+
+  // --- chão ---
+  const land = new Batch();
+  const xs = [-44, -26, -15, -FLAT_HALF, -TRAIL_HALF - 0.2, TRAIL_HALF + 0.2, FLAT_HALF, 15, 26, 44];
+  const STEP = 2;
+  for (let s = -24; s < level.length + 30; s += STEP) {
+    const b = biomeAt(s + 1);
+    for (let i = 0; i < xs.length - 1; i++) {
+      const x0 = xs[i], x1 = xs[i + 1];
+      const trail = i === 4;
+      const shade = trail ? 1 : 0.92 + hash(i, s) * 0.16;
+      const color = new THREE.Color(trail ? b.trail : b.ground).multiplyScalar(shade);
+      land.quad(
+        [x0, H(s) + sideY(x0, s), -s], [x1, H(s) + sideY(x1, s), -s],
+        [x1, H(s + STEP) + sideY(x1, s + STEP), -(s + STEP)], [x0, H(s + STEP) + sideY(x0, s + STEP), -(s + STEP)], color,
+      );
+    }
+  }
+  scene.add(land.mesh());
+
+  // --- objetos parados ---
+  const props = new Batch();
+  const cone = (r, h, seg) => new THREE.ConeGeometry(r, h, seg);
+  const boxG = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+  for (const log of level.logs) {
+    const r = log.h / 2 + 0.05;
+    const y = H(log.s) + r - 0.05;
+    props.add(new THREE.CylinderGeometry(r, r, TRAIL_HALF * 2 + 1.2, 7), 0x7a4e2a, 0, y, -log.s, { rz: Math.PI / 2, ry: (hash(log.s, 1) - 0.5) * 0.15 });
+    props.add(new THREE.CylinderGeometry(0.07, 0.1, 0.7, 5), 0x5d3b1f, 1.4, y + r + 0.1, -log.s, { rz: 0.6 });
+    props.add(new THREE.CylinderGeometry(0.06, 0.09, 0.6, 5), 0x5d3b1f, -1.8, y + r + 0.05, -log.s, { rz: -0.8 });
+  }
+
+  const water = new Batch();
+  for (const st of level.streams) {
+    const y0 = H(st.s0) + 0.05, y1 = H(st.s1) + 0.05;
+    water.quad([-15, y0 + 0.4, -st.s0], [FLAT_HALF + 6, y0 - 2.6, -st.s0], [FLAT_HALF + 6, y1 - 2.6, -st.s1], [-15, y1 + 0.4, -st.s1], 0x3d9be0);
+    water.quad([-FLAT_HALF, y0, -st.s0], [FLAT_HALF, y0, -st.s0], [FLAT_HALF, y1, -st.s1], [-FLAT_HALF, y1, -st.s1], 0x4aa8ea);
+    for (const stone of st.stones) {
+      props.add(new THREE.CylinderGeometry(stone.r * 0.98, stone.r * 1.05, 0.3, 7), 0x8f8f86, stone.x, H(stone.s) + 0.1, -stone.s, { ry: hash(stone.s, 3) * 3 });
+    }
+    if (st.bridge) {
+      const mid = (st.s0 + st.s1) / 2, len = st.s1 - st.s0 + 1.2;
+      const tilt = Math.atan2(y1 - y0, st.s1 - st.s0);
+      for (const dx of [-0.42, 0.42]) {
+        props.add(new THREE.CylinderGeometry(0.42, 0.42, len, 7), 0x8a5a2b, st.bridge.x + dx, H(mid) - 0.12, -mid, { rx: Math.PI / 2 + tilt });
+      }
+    }
+  }
+  const waterMesh = water.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
+  scene.add(waterMesh);
+
+  // --- acampamentos ---
+  const flames = [];
+  const tentColors = [0xe2572b, 0x2b8fe2, 0xe2b12b, 0x8e44ad, 0xd23b3b];
+  for (const camp of level.camps) {
+    const y = H(camp.s), z = -camp.s;
+    const last = camp.index === level.camps.length - 1;
+    props.add(cone(1.6, 1.8, 4), tentColors[camp.index], -5.6, y + 0.9, z - 0.5, { ry: Math.PI / 4 });
+    props.add(cone(0.6, 1.0, 3), 0x2a211c, -5.0, y + 0.5, z + 0.35, { ry: 0.2 });
+    for (const a of [0.4, 2.0, 3.6]) props.add(boxG(0.9, 0.14, 0.16), 0x6b4423, 5.2, y + 0.1, z, { ry: a });
+    for (let k = 0; k < 6; k++) props.add(new THREE.IcosahedronGeometry(0.16, 0), 0x8f8f86, 5.2 + Math.cos(k) * 0.65, y + 0.08, z + Math.sin(k) * 0.65);
+    const flame = new THREE.Mesh(cone(0.28, 0.8, 5), new THREE.MeshBasicMaterial({ color: 0xffa726 }));
+    flame.position.set(5.2, y + 0.55, z);
+    scene.add(flame);
+    flames.push(flame);
+    props.add(boxG(0.14, 1.5, 0.14), 0x6b4423, TRAIL_HALF + 0.8, y + 0.75, z + 1);
+    props.add(boxG(1.1, 0.5, 0.1), 0xf3e2b3, TRAIL_HALF + 0.8, y + 1.4, z + 1.06);
+    for (const side of [-1, 1]) props.add(boxG(1.6, 0.35, 0.4), 0x7a4e2a, 5.2 + side * 1.7, y + 0.18, z + side * 0.8, { ry: side * 0.5 });
+    if (last) {
+      props.add(new THREE.CylinderGeometry(0.07, 0.07, 4.2, 6), 0xdddddd, 0, y + 2.1, z - 4);
+      props.add(cone(2.6, 0.5, 8), 0xf7fbff, 0, y + 0.2, z - 4);
+    }
+  }
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.9, 6, 1), new THREE.MeshBasicMaterial({ color: 0xe53935, side: THREE.DoubleSide }));
+  flag.position.set(0.82, H(level.summit) + 3.7, -level.summit - 4);
+  scene.add(flag);
+  const flagBase = flag.geometry.getAttribute('position').array.slice();
+
+  // --- decoração: árvores e pedras, sempre fora da trilha ---
+  const rand = mulberry32(777);
+  for (let s = -18; s < level.length + 24; s += 1.6) {
+    const b = biomeAt(s);
+    const nearCamp = level.camps.some((c) => Math.abs(c.s - s) < 4.5);
+    for (const side of [-1, 1]) {
+      const r = rand(), far = rand();
+      const x = side * (4.6 + far * far * 26);
+      if (nearCamp && Math.abs(x) < 9) continue;
+      const y = H(s) + sideY(x, s) - 0.1, z = -s - rand();
+      if (r < b.trees * 0.75) {
+        const k = 0.8 + rand() * 0.9;
+        props.add(boxG(0.3, 1, 0.3), 0x6b4423, x, y + 0.5 * k, z, { sx: k, sy: k, sz: k });
+        for (let i = 0; i < 3; i++) props.add(cone(1.1 - i * 0.25, 1.3, 6), b.tree, x, y + (1.5 + i * 0.75) * k, z, { sx: k, sy: k, sz: k, ry: rand() * 3 });
+      } else if (r > 1 - b.rocks * 0.5) {
+        const k = 0.4 + rand() * 1.3;
+        props.add(new THREE.IcosahedronGeometry(1, 0), 0x8a8a84, x, y + k * 0.4, z, { sx: k, sy: k * 0.8, sz: k, ry: rand() * 3 });
+      } else if (r > 0.45 && r < 0.5 && b.trees > 0.3) {
+        props.add(new THREE.IcosahedronGeometry(0.5, 0), b.tree, x, y + 0.3, z, { sy: 0.7 });
+      }
+    }
+  }
+  // pico ao fundo, para dar um alvo
+  props.add(cone(70, 80, 6), 0x8c97a6, -30, H(level.length) - 8, -level.length - 150);
+  props.add(cone(22, 26, 6), 0xffffff, -30, H(level.length) + 45.2, -level.length - 150);
+  props.add(cone(50, 55, 5), 0x7c8a99, 60, H(level.length) - 30, -level.length - 110);
+  scene.add(props.mesh());
+
+  // --- bichos ---
+  const critters = level.critters.map((c) => {
+    const mesh = makeCritter(c.kind);
+    scene.add(mesh);
+    return { c, mesh };
+  });
+
+  // --- luz e céu ---
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x7a8f6a, 1.5));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 1.9);
+  sun.position.set(6, 10, 8);
+  scene.add(sun);
+  scene.background = new THREE.Color(BIOMES.grama.sky);
+  scene.fog = new THREE.Fog(BIOMES.grama.sky, 45, 130);
+  const sky = new THREE.Color();
+
+  return {
+    heightAt: H,
+    update(t, focusS) {
+      for (const { c, mesh } of critters) {
+        if (Math.abs(c.s - focusS) > 70) { mesh.visible = false; continue; }
+        mesh.visible = true;
+        mesh.position.set(critterX(c, t), H(c.s), -c.s);
+        mesh.rotation.y = Math.cos(c.speed * t + c.phase) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        mesh.userData.animate('run', t + c.phase);
+      }
+      flames.forEach((f, i) => {
+        f.scale.set(1 + Math.sin(t * 13 + i) * 0.15, 1 + Math.sin(t * 9 + i * 2) * 0.25, 1);
+        f.rotation.y = t * 3;
+      });
+      const fp = flag.geometry.getAttribute('position');
+      for (let i = 0; i < fp.count; i++) fp.array[i * 3 + 2] = Math.sin(t * 6 + flagBase[i * 3] * 3) * 0.12 * (flagBase[i * 3] + 0.75);
+      fp.needsUpdate = true;
+      sky.set(biomeAt(focusS).sky);
+      scene.background.lerp(sky, 0.03);
+      scene.fog.color.copy(scene.background);
+    },
+  };
+}

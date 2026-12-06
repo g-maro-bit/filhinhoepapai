@@ -1,0 +1,432 @@
+// Junta tudo: telas, laço do jogo, câmera e a conversa entre os dois tablets.
+import * as THREE from '../vendor/three.module.js';
+import { buildLevel } from './level.js';
+import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
+import { newPug, stepPug } from './pug.js';
+import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, decode } from './protocol.js';
+import { makePerson, makePug } from './characters.js';
+import { buildWorld } from './world.js';
+import { createInput } from './input.js';
+import { createNet } from './net.js';
+import { unlockSound, play } from './sfx.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const FAKE_NET = params.get('fakenet') === '1';
+const SAVE_KEY = 'montanha.acampamento';
+const SEND_EVERY = 1 / 15;
+const SILENCE_LIMIT = 5; // segundos sem notícia do outro tablet = caiu
+
+const level = buildLevel();
+const lastCamp = level.camps.length - 1;
+
+// ---------- progresso salvo (pode faltar: navegação privada etc.) ----------
+function loadCamp() {
+  try {
+    const n = Number.parseInt(localStorage.getItem(SAVE_KEY), 10);
+    return Number.isInteger(n) && n >= 0 && n < lastCamp ? n : -1;
+  } catch { return -1; }
+}
+function saveCamp(n) {
+  try {
+    if (n >= 0 && n < lastCamp) localStorage.setItem(SAVE_KEY, String(n));
+    else localStorage.removeItem(SAVE_KEY);
+  } catch { /* sem armazenamento: só não salva */ }
+}
+
+// ---------- cena ----------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+const world = buildWorld(scene, level);
+const actors = { pai: makePerson('pai'), filho: makePerson('filho'), pug: makePug() };
+Object.values(actors).forEach((a) => scene.add(a));
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w < h ? 70 : 52;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+resize();
+
+// ---------- estado ----------
+const game = {
+  mode: 'menu', // menu | solo | host | guest
+  me: 'pai',
+  player: newPlayer(level),
+  remote: null, // { x, s, y, ry, a } alvo recebido + posição suavizada em .view
+  pug: newPug(level),
+  pugTarget: null,
+  connected: false,
+  paused: false,
+  code: null,
+  level,
+  time: 0,
+};
+window.__game = game;
+let net = null, clockOffset = 0, lastHeard = 0, sendTimer = 0, synced = false, bannerTimer = 0, anim = 'idle';
+const other = () => (game.me === 'pai' ? 'filho' : 'pai');
+const input = createInput($('game'));
+const now = () => performance.now() / 1000;
+
+// ---------- telas ----------
+const panels = ['p-main', 'p-solo', 'p-host', 'p-join', 'p-pause', 'p-summit'];
+function show(panel) {
+  $('overlay').classList.toggle('clear', !panel);
+  $('overlay').classList.toggle('menu', $('hud').hidden);
+  panels.forEach((id) => { $(id).hidden = id !== panel; });
+  game.paused = !!panel && game.mode !== 'menu' && panel !== 'p-summit' ? game.mode === 'solo' : false;
+}
+function banner(text, seconds = 2.2) {
+  const el = $('banner');
+  el.textContent = text;
+  el.hidden = false;
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
+  bannerTimer = seconds;
+}
+function chip(text, warn = false) {
+  $('chip').hidden = !text;
+  $('chip').textContent = text || '';
+  $('chip').classList.toggle('warn', warn);
+}
+function refreshMenu() {
+  const camp = loadCamp();
+  $('saved').hidden = camp < 0;
+  $('b-reset').hidden = camp < 0;
+  $('saved').textContent = camp >= 0 ? `Progresso salvo: acampamento ${camp + 1} de ${lastCamp}.` : '';
+}
+
+const track = $('track');
+level.camps.slice(0, -1).forEach((c) => {
+  const tick = document.createElement('i');
+  tick.style.left = (c.s / level.length) * 100 + '%';
+  track.appendChild(tick);
+});
+
+function startPlaying(mode, me) {
+  unlockSound();
+  game.mode = mode;
+  game.me = me;
+  game.player = newPlayer(level, loadCamp());
+  game.player.x = me === 'pai' ? -0.8 : 0.8;
+  game.pug = newPug(level, game.player.s);
+  game.remote = null;
+  synced = false;
+  $('dot-me').className = 'dot ' + me;
+  $('dot-other').className = 'dot ' + other();
+  $('hud').hidden = false;
+  show(null);
+  snapCamera();
+}
+
+function confetti() {
+  const box = $('confetti');
+  box.textContent = '';
+  const colors = ['#e2572b', '#2b8fe2', '#e2b12b', '#2f7d3b', '#8e44ad', '#ffffff'];
+  for (let i = 0; i < 70; i++) {
+    const bit = document.createElement('i');
+    bit.style.left = Math.random() * 100 + '%';
+    bit.style.background = colors[i % colors.length];
+    bit.style.animationDuration = 2 + Math.random() * 2.5 + 's';
+    bit.style.animationDelay = Math.random() * 1.5 + 's';
+    box.appendChild(bit);
+  }
+  setTimeout(() => { box.textContent = ''; }, 6500);
+}
+
+// ---------- rede ----------
+const NET_ERRORS = {
+  'sala-nao-encontrada': 'Não achei essa sala. Confira o código no tablet do Papai.',
+  'codigo-em-uso': null, // tenta outro código sozinho
+  'sem-rede': 'Não consegui conectar agora. Veja a internet e tente de novo.',
+};
+function closeNet() {
+  net?.close();
+  net = null;
+  game.connected = false;
+}
+function onNetOpen() {
+  game.connected = true;
+  lastHeard = now();
+  chip('Juntos! 🎉');
+  setTimeout(() => { if (game.connected) chip(''); }, 2500);
+  play('camp');
+  if (game.mode === 'guest') {
+    startPlaying('guest', 'filho');
+  } else if (!$('p-host').hidden) {
+    $('host-msg').textContent = 'O Filhinho entrou! Podem subir.';
+  }
+  $('dot-other').hidden = false;
+}
+function onNetClose() {
+  if (!game.connected) return;
+  game.connected = false;
+  game.remote = null;
+  $('dot-other').hidden = true;
+  actors[other()].visible = false;
+  chip((other() === 'pai' ? 'Papai' : 'Filhinho') + ' desconectou', true);
+  // O pug passa a ser cuidado aqui mesmo.
+  game.pugTarget = null;
+}
+function onNetMessage(raw) {
+  const msg = decode(raw, level);
+  if (!msg) return;
+  lastHeard = now();
+  if (msg.t === 'c') {
+    clockOffset = msg.time - now();
+  } else if (msg.t === 's') {
+    if (!game.remote) game.remote = { ...msg, view: { ...msg } };
+    else Object.assign(game.remote, msg);
+    if (game.mode === 'guest' && !synced) {
+      // Começa do mesmo acampamento que o Papai.
+      synced = true;
+      if (msg.c !== game.player.camp) {
+        game.player = newPlayer(level, msg.c);
+        game.player.x = 0.8;
+        saveCamp(msg.c);
+        snapCamera();
+      }
+    }
+  } else if (msg.t === 'p' && game.mode === 'guest') {
+    game.pugTarget = msg;
+  }
+}
+function openRoom(tries = 0) {
+  closeNet();
+  game.code = makeCode();
+  $('code').textContent = game.code;
+  $('host-msg').textContent = 'Abra o jogo no outro tablet, toque em “Entrar na sala” e digite este código.';
+  $('host-msg').className = '';
+  net = createNet({
+    fake: FAKE_NET,
+    onOpen: onNetOpen,
+    onMessage: onNetMessage,
+    onClose: onNetClose,
+    onError: (kind) => {
+      if (kind === 'codigo-em-uso' && tries < 5) return openRoom(tries + 1);
+      $('host-msg').textContent = 'Não consegui abrir a sala agora. Dá para jogar sozinho e tentar de novo depois.';
+      $('host-msg').className = 'err';
+      closeNet();
+    },
+  });
+  net.host(game.code);
+}
+function joinRoom() {
+  const code = normalizeCode($('code-in').value);
+  const msg = $('join-msg');
+  if (!code) {
+    msg.textContent = 'O código tem 4 letras, sem números.';
+    msg.className = 'err';
+    return;
+  }
+  unlockSound();
+  closeNet();
+  msg.textContent = 'Procurando a sala…';
+  msg.className = '';
+  $('b-join-go').disabled = true;
+  game.mode = 'guest';
+  game.code = code;
+  net = createNet({
+    fake: FAKE_NET,
+    onOpen: () => { $('b-join-go').disabled = false; onNetOpen(); },
+    onMessage: onNetMessage,
+    onClose: onNetClose,
+    onError: (kind) => {
+      closeNet();
+      $('b-join-go').disabled = false;
+      if (game.mode === 'guest' && $('hud').hidden) game.mode = 'menu';
+      msg.textContent = NET_ERRORS[kind] || NET_ERRORS['sem-rede'];
+      msg.className = 'err';
+    },
+  });
+  net.join(code);
+}
+
+// ---------- botões ----------
+const on = (id, fn) => $(id).addEventListener('click', fn);
+on('b-solo', () => show('p-solo'));
+on('b-solo-pai', () => startPlaying('solo', 'pai'));
+on('b-solo-filho', () => startPlaying('solo', 'filho'));
+on('b-host', () => { unlockSound(); show('p-host'); openRoom(); });
+on('b-host-go', () => {
+  startPlaying('host', 'pai');
+  if (net && !game.connected) chip('Sala ' + game.code + ' · esperando o Filhinho');
+  $('dot-other').hidden = !game.connected;
+});
+on('b-join', () => { show('p-join'); $('code-in').value = ''; $('join-msg').className = ''; $('join-msg').textContent = 'São as 4 letras que aparecem no tablet do Papai.'; });
+on('b-join-go', joinRoom);
+$('code-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
+on('b-reset', () => { saveCamp(-1); refreshMenu(); });
+document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => {
+  closeNet();
+  game.mode = 'menu';
+  show('p-main');
+  refreshMenu();
+}));
+on('pause-btn', () => show('p-pause'));
+on('b-resume', () => show(null));
+on('b-respawn', () => {
+  const x = game.player.x;
+  game.player = newPlayer(level, Math.min(game.player.camp, lastCamp - 1));
+  game.player.x = x;
+  show(null);
+  snapCamera();
+});
+on('b-quit', () => location.reload());
+on('b-again', () => {
+  saveCamp(-1);
+  game.player = newPlayer(level);
+  game.player.x = game.me === 'pai' ? -0.8 : 0.8;
+  show(null);
+  snapCamera();
+});
+on('b-stay', () => show(null));
+window.addEventListener('pagehide', () => net?.close());
+
+// ---------- laço ----------
+function handle(events) {
+  for (const e of events) {
+    if (e === 'jump' || e === 'bump') play(e);
+    else if (e === 'splash') { play('splash'); banner('Splash! 💦', 1.2); }
+    else if (e === 'hit') { play('hit'); banner('Ops! 🙈', 1.2); }
+    else if (e === 'camp') {
+      saveCamp(game.player.camp);
+      play('camp');
+      setTimeout(() => play('bark'), 600);
+      banner(`Acampamento ${game.player.camp + 1}! 🏕️`, 3);
+    } else if (e === 'summit') {
+      saveCamp(-1);
+      play('summit');
+      $('banner').hidden = true;
+      bannerTimer = 0;
+      confetti();
+      show('p-summit');
+    }
+  }
+}
+
+function place(actor, st, time, a) {
+  actor.visible = true;
+  actor.position.set(st.x, st.y, -st.s);
+  actor.rotation.y = Math.PI - st.ry;
+  actor.userData.animate(a, time);
+  if (actor.userData.shadow) actor.userData.shadow.position.y = Math.min(0, world.heightAt(st.s) - st.y) + 0.03;
+}
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camLookNow = new THREE.Vector3();
+function cameraTargets() {
+  const p = game.player;
+  const ground = world.heightAt(p.s);
+  const y = ground + (p.y - ground) * 0.4;
+  const portrait = camera.aspect < 1;
+  camPos.set(p.x * 0.6, y + (portrait ? 5.2 : 4.3), -p.s + (portrait ? 8.6 : 7.6));
+  camLook.set(p.x * 0.8, y + 1.3, -p.s - 5);
+}
+function snapCamera() {
+  cameraTargets();
+  camera.position.copy(camPos);
+  camLookNow.copy(camLook);
+  camera.lookAt(camLookNow);
+}
+const approach = (from, to, k) => from + (to - from) * k;
+function smooth(view, target, k) {
+  view.x = approach(view.x, target.x, k);
+  view.s = approach(view.s, target.s, k);
+  view.y = approach(view.y, target.y, k);
+  let d = target.ry - view.ry;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  view.ry += d * k;
+}
+
+let last = now();
+function frame() {
+  requestAnimationFrame(frame);
+  const t = now();
+  let dt = Math.min(Math.max(t - last, 0), 0.25);
+  last = t;
+  game.time = game.mode === 'guest' && game.connected ? Math.max(0, t + clockOffset) : t;
+
+  if (game.mode === 'menu' || $('hud').hidden) {
+    // Vitrine: os três parados no começo da trilha.
+    const y = world.heightAt(2);
+    place(actors.pai, { x: -1, s: 2, y, ry: Math.PI }, t, 'idle');
+    place(actors.filho, { x: 0.3, s: 2.2, y: world.heightAt(2.2), ry: Math.PI }, t, 'happy');
+    place(actors.pug, { x: 1.5, s: 2.6, y: world.heightAt(2.6), ry: Math.PI + 0.4 }, t, 'idle');
+    const portrait = camera.aspect < 1;
+    // O painel fica à direita (deitado) ou em cima (em pé); os bonecos aparecem no espaço livre.
+    camera.position.set((portrait ? 0.2 : 1.6) + Math.sin(t * 0.3) * 0.5, y + 1.7, portrait ? 6.5 : 3.6);
+    camera.lookAt(portrait ? 0.2 : 2.3, y + (portrait ? 2.6 : 1.0), -2);
+    world.update(game.time, 0);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  const p = game.player;
+  const inp = game.paused ? { mx: 0, my: 0, jump: false } : input.read();
+  if (inp.mx || inp.my) $('hint').classList.add('gone');
+  const events = [];
+  for (let left = game.paused ? 0 : dt; left > 1e-6; left -= MAX_DT) {
+    events.push(...stepPlayer(p, inp, Math.min(left, MAX_DT), level, game.time));
+  }
+  handle(events);
+  anim = p.stun > 0 ? 'ouch' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  place(actors[game.me], p, t, anim);
+
+  // O outro jogador.
+  const k = 1 - Math.exp(-dt * 12);
+  if (game.connected && game.remote) {
+    smooth(game.remote.view, game.remote, k);
+    place(actors[other()], game.remote.view, t, game.remote.a);
+  } else {
+    actors[other()].visible = false;
+  }
+  if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
+
+  // O pug: quem criou a sala cuida dele; o convidado só mostra.
+  if (game.mode === 'guest' && game.connected && game.pugTarget) {
+    smooth(game.pug, game.pugTarget, k);
+    game.pug.anim = game.pugTarget.a;
+  } else if (!game.paused) {
+    stepPug(game.pug, [p, game.connected ? game.remote : null], dt, level);
+  }
+  place(actors.pug, game.pug, t, game.pug.anim);
+
+  if (game.connected && net) {
+    sendTimer += dt;
+    if (sendTimer >= SEND_EVERY) {
+      sendTimer = 0;
+      net.send(encodeState(p, anim));
+      if (game.mode === 'host') {
+        net.send(encodePug(game.pug));
+        net.send(encodeClock(game.time));
+      }
+    }
+  }
+
+  // HUD
+  $('dot-me').style.left = (p.s / level.length) * 100 + '%';
+  if (game.connected && game.remote) $('dot-other').style.left = (game.remote.s / level.length) * 100 + '%';
+  if (bannerTimer > 0) {
+    bannerTimer -= dt;
+    if (bannerTimer <= 0) $('banner').hidden = true;
+  }
+
+  cameraTargets();
+  const ck = 1 - Math.exp(-dt * 6);
+  camera.position.lerp(camPos, ck);
+  camLookNow.lerp(camLook, ck);
+  camera.lookAt(camLookNow);
+  world.update(game.time, p.s);
+  renderer.render(scene, camera);
+}
+
+refreshMenu();
+show('p-main');
+frame();

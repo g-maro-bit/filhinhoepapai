@@ -1,0 +1,225 @@
+// Bonecos em low-poly: papai, filhinho, pug e os bichos da trilha.
+// Todo modelo olha para +z e tem userData.animate(anim, time).
+import * as THREE from '../vendor/three.module.js';
+
+const mat = (color, flat = true) => new THREE.MeshLambertMaterial({ color, flatShading: flat });
+const mats = new Map();
+const M = (color) => {
+  if (!mats.has(color)) mats.set(color, mat(color));
+  return mats.get(color);
+};
+
+function add(geo, color, x, y, z, parent) {
+  const mesh = new THREE.Mesh(geo, typeof color === 'number' ? M(color) : color);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+const box = (w, h, d, c, x, y, z, p) => add(new THREE.BoxGeometry(w, h, d), c, x, y, z, p);
+const ball = (r, c, x, y, z, p, seg = 6) => add(new THREE.SphereGeometry(r, seg, Math.max(4, (seg * 0.75) | 0)), c, x, y, z, p);
+const cyl = (rt, rb, h, c, x, y, z, p, seg = 7) => add(new THREE.CylinderGeometry(rt, rb, h, seg), c, x, y, z, p);
+
+function pivot(x, y, z, parent) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+
+export function blobShadow(radius) {
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 16),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
+
+const LOOKS = {
+  pai: { skin: 0xb9825e, hair: 0x241a14, shirt: 0x1f3a34, pants: 0x3b4a6b, shoes: 0x3a2a20, scale: 0.62, beard: true },
+  filho: { skin: 0xd9a784, hair: 0x3a2a1e, shirt: 0x8fc5ea, pants: 0x4f9d5b, shoes: 0xf2f2f2, scale: 0.43, beard: false },
+};
+
+export function makePerson(who) {
+  const o = LOOKS[who] || LOOKS.pai;
+  const root = new THREE.Group();
+  const g = new THREE.Group(); // corpo, para inclinar/pular sem mexer na posição
+  root.add(g);
+  g.scale.setScalar(o.scale);
+
+  const legs = [], arms = [];
+  for (const side of [-1, 1]) {
+    const leg = pivot(side * 0.19, 1.08, 0, g);
+    cyl(0.17, 0.13, 0.95, o.pants, 0, -0.48, 0, leg);
+    box(0.24, 0.14, 0.44, o.shoes, 0, -1.01, 0.06, leg);
+    legs.push(leg);
+    const arm = pivot(side * 0.5, 1.9, 0, g);
+    cyl(0.12, 0.1, 0.85, o.shirt, 0, -0.4, 0, arm);
+    ball(0.11, o.skin, 0, -0.86, 0, arm);
+    arm.rotation.z = side * 0.16;
+    arm.userData.side = side;
+    arms.push(arm);
+  }
+  const torso = cyl(0.4, 0.3, 0.9, o.shirt, 0, 1.5, 0, g, 8);
+  torso.scale.z = 0.62;
+  box(0.5, 0.5, 0.24, 0x8a5a2b, 0, 1.5, -0.32, g); // mochila
+  cyl(0.11, 0.12, 0.14, o.skin, 0, 2.0, 0, g);
+
+  const head = pivot(0, 2.4, 0, g);
+  const skull = add(new THREE.IcosahedronGeometry(0.4, 1), o.skin, 0, 0, 0, head);
+  skull.scale.set(0.95, 1.08, 0.98);
+  const cap = add(new THREE.SphereGeometry(0.43, 9, 5, 0, Math.PI * 2, 0, Math.PI * 0.45), o.hair, 0, 0.06, -0.03, head);
+  cap.rotation.x = -0.25;
+  if (o.beard) {
+    for (const [x, y, z] of [[-0.2, 0.5, 0.1], [0, 0.55, 0.12], [0.2, 0.5, 0.1], [-0.1, 0.52, -0.1], [0.14, 0.54, -0.08]]) {
+      add(new THREE.IcosahedronGeometry(0.13, 0), o.hair, x, y - 0.12, z, head);
+    }
+    const beard = add(new THREE.SphereGeometry(0.42, 9, 5, 0, Math.PI * 2, Math.PI * 0.6, Math.PI * 0.4), o.hair, 0, -0.02, 0.03, head);
+    beard.scale.set(0.98, 1.1, 1);
+    box(0.3, 0.06, 0.06, o.hair, 0, -0.1, 0.39, head);
+  } else {
+    box(0.5, 0.12, 0.1, o.hair, 0, 0.25, 0.33, head).rotation.x = -0.3; // franja
+  }
+  for (const side of [-1, 1]) {
+    ball(0.07, 0xffffff, side * 0.15, 0.06, 0.33, head, 8);
+    ball(0.04, 0x2a1a10, side * 0.15, 0.06, 0.39, head, 6);
+    box(0.16, 0.035, 0.04, o.hair, side * 0.15, 0.17, 0.36, head).rotation.z = side * -0.12;
+    ball(0.07, o.skin, side * 0.39, 0.02, 0, head);
+  }
+  add(new THREE.ConeGeometry(0.06, 0.14, 4), o.skin, 0, -0.02, 0.41, head).rotation.x = Math.PI / 2;
+  const mouth = add(new THREE.TorusGeometry(o.beard ? 0.12 : 0.07, 0.025, 5, 10, Math.PI), o.beard ? 0xffffff : 0x9c4a3c, 0, -0.15, 0.36, head);
+  mouth.rotation.z = Math.PI;
+
+  const shadow = blobShadow(0.55 * o.scale + 0.12);
+  shadow.position.y = 0.03;
+  root.add(shadow);
+  root.userData.shadow = shadow;
+
+  root.userData.animate = (anim, time) => {
+    let swing = 0, lift = 0, tilt = 0, bob = 0, spin = 0;
+    if (anim === 'run') {
+      swing = Math.sin(time * 11) * 0.8;
+      bob = Math.abs(Math.sin(time * 11)) * 0.08;
+      tilt = 0.12;
+    } else if (anim === 'jump') {
+      lift = 2.4;
+      swing = 0.5;
+    } else if (anim === 'ouch') {
+      spin = Math.sin(time * 30) * 0.3;
+      tilt = -0.35;
+      lift = 1.2;
+    } else if (anim === 'happy') {
+      lift = 2.6 + Math.sin(time * 9) * 0.3;
+      bob = Math.abs(Math.sin(time * 7)) * 0.25;
+    } else {
+      bob = Math.sin(time * 2) * 0.02;
+    }
+    legs[0].rotation.x = swing;
+    legs[1].rotation.x = anim === 'jump' ? -swing * 1.4 : -swing;
+    for (const arm of arms) {
+      arm.rotation.x = lift ? -lift : -swing * arm.userData.side * -1 * 0.9;
+      arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
+    }
+    g.rotation.x = tilt;
+    g.rotation.z = spin;
+    g.position.y = bob;
+    head.rotation.y = anim === 'idle' ? Math.sin(time * 0.7) * 0.25 : 0;
+  };
+  return root;
+}
+
+export function makePug() {
+  const root = new THREE.Group();
+  const g = new THREE.Group();
+  root.add(g);
+  g.scale.setScalar(0.62);
+  const F = 0xd9b47a, K = 0x2a211c;
+  const body = ball(0.36, F, 0, 0.5, 0, g, 7);
+  body.scale.set(1, 0.95, 1.35);
+  const legs = [];
+  for (const [x, z] of [[-0.18, 0.26], [0.18, 0.26], [-0.18, -0.26], [0.18, -0.26]]) {
+    const leg = pivot(x, 0.3, z, g);
+    cyl(0.08, 0.07, 0.3, F, 0, -0.15, 0, leg, 6);
+    legs.push(leg);
+  }
+  const head = pivot(0, 0.86, 0.48, g);
+  ball(0.33, F, 0, 0, 0, head, 7);
+  ball(0.17, K, 0, -0.08, 0.26, head, 7).scale.set(1.15, 0.85, 0.8);
+  ball(0.045, 0x111111, 0, -0.02, 0.4, head, 6);
+  const tongue = ball(0.05, 0xe58a8a, 0, -0.18, 0.36, head, 6);
+  tongue.scale.set(1, 0.6, 0.6);
+  for (const side of [-1, 1]) {
+    ball(0.085, 0xffffff, side * 0.15, 0.09, 0.26, head, 8);
+    ball(0.05, 0x111111, side * 0.15, 0.09, 0.33, head, 6);
+    const ear = ball(0.12, K, side * 0.26, 0.22, -0.08, head, 6);
+    ear.scale.set(0.9, 1.1, 0.45);
+    ear.rotation.z = side * -0.6;
+  }
+  const tail = add(new THREE.TorusGeometry(0.09, 0.045, 5, 8, Math.PI * 1.6), F, 0, 0.82, -0.5, g);
+  tail.rotation.y = Math.PI / 2;
+  const collar = add(new THREE.TorusGeometry(0.27, 0.035, 5, 12), 0xd23b3b, 0, 0.72, 0.3, g);
+  collar.rotation.x = Math.PI / 2 - 0.5;
+
+  const shadow = blobShadow(0.36);
+  shadow.position.y = 0.03;
+  root.add(shadow);
+  root.userData.shadow = shadow;
+
+  root.userData.animate = (anim, time) => {
+    const run = anim === 'run', happy = anim === 'happy';
+    const sw = run ? Math.sin(time * 18) * 0.9 : 0;
+    legs[0].rotation.x = sw; legs[3].rotation.x = sw;
+    legs[1].rotation.x = -sw; legs[2].rotation.x = -sw;
+    g.position.y = run ? Math.abs(Math.sin(time * 18)) * 0.05 : happy ? Math.abs(Math.sin(time * 8)) * 0.3 : 0;
+    g.rotation.y = happy ? Math.sin(time * 4) * 0.6 : 0;
+    tail.rotation.z = Math.sin(time * (happy ? 25 : 8)) * 0.4;
+    head.rotation.z = anim === 'idle' ? Math.sin(time * 1.3) * 0.18 : 0;
+    tongue.scale.y = 0.6 + Math.abs(Math.sin(time * 6)) * 0.5;
+  };
+  return root;
+}
+
+export function makeCritter(kind) {
+  const root = new THREE.Group();
+  const g = new THREE.Group();
+  root.add(g);
+  if (kind === 'pinguim') {
+    cyl(0.24, 0.3, 0.7, 0x22262e, 0, 0.42, 0, g, 7);
+    ball(0.24, 0x22262e, 0, 0.84, 0, g, 7);
+    const belly = ball(0.22, 0xffffff, 0, 0.42, 0.1, g, 7);
+    belly.scale.set(0.9, 1.4, 0.8);
+    add(new THREE.ConeGeometry(0.07, 0.2, 4), 0xf59e0b, 0, 0.82, 0.28, g).rotation.x = Math.PI / 2;
+    for (const side of [-1, 1]) {
+      ball(0.04, 0xffffff, side * 0.1, 0.9, 0.2, g, 5);
+      box(0.16, 0.05, 0.24, 0xf59e0b, side * 0.13, 0.03, 0.08, g);
+      box(0.06, 0.4, 0.2, 0x22262e, side * 0.3, 0.5, 0, g).rotation.z = side * 0.25;
+    }
+  } else {
+    const looks = {
+      coelho: { body: 0xf1ede4, len: 0.55, h: 0.34, ear: 0.36 },
+      capivara: { body: 0x8b5e34, len: 0.95, h: 0.5, ear: 0.08 },
+      cabra: { body: 0xe8e2d4, len: 0.8, h: 0.6, ear: 0.1, horns: true },
+    }[kind] || { body: 0x8b5e34, len: 0.8, h: 0.5, ear: 0.1 };
+    const { body, len, h } = looks;
+    const legH = h * 0.6;
+    box(h * 0.9, h, len, body, 0, legH + h / 2, 0, g);
+    for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) box(0.1, legH, 0.1, body, x * h * 0.3, legH / 2, z * len * 0.36, g);
+    const hy = legH + h * 0.95, hz = len / 2 + 0.08;
+    box(h * 0.75, h * 0.7, h * 0.8, body, 0, hy, hz, g);
+    box(0.1, 0.07, 0.05, 0x3a2a20, 0, hy - 0.03, hz + h * 0.42, g);
+    for (const side of [-1, 1]) {
+      box(0.05, 0.06, 0.03, 0x111111, side * h * 0.22, hy + h * 0.1, hz + h * 0.4, g);
+      box(0.08, looks.ear, 0.05, body, side * h * 0.25, hy + h * 0.35 + looks.ear / 2, hz - 0.05, g);
+      if (looks.horns) add(new THREE.ConeGeometry(0.04, 0.25, 4), 0x6b5b4b, side * h * 0.2, hy + h * 0.5, hz - 0.12, g).rotation.x = -0.5;
+    }
+    ball(0.07, kind === 'coelho' ? 0xffffff : body, 0, legH + h * 0.7, -len / 2 - 0.03, g, 5);
+  }
+  const shadow = blobShadow(0.4);
+  shadow.position.y = 0.03;
+  root.add(shadow);
+  root.userData.animate = (_anim, time) => {
+    g.position.y = Math.abs(Math.sin(time * 7)) * 0.18;
+    g.rotation.z = Math.sin(time * 7) * 0.08;
+  };
+  return root;
+}

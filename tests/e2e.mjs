@@ -1,0 +1,177 @@
+// Teste de ponta a ponta no navegador (Playwright). Os arquivos são servidos direto do disco.
+// Uso: node tests/e2e.mjs [pasta-para-prints]
+import { createRequire } from 'node:module';
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname, join, extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SHOTS = process.argv[2];
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const URL_BASE = 'http://jogo.local/index.html';
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+const errors = [];
+async function newPage(context, query = '') {
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await page.goto(URL_BASE + query);
+  await page.waitForFunction(() => window.__game);
+  return page;
+}
+async function newContext(browser, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, ...options });
+  await context.route('http://jogo.local/**', (route) => {
+    const file = join(ROOT, new URL(route.request().url()).pathname);
+    if (!file.startsWith(ROOT) || !existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    route.fulfill({ body: readFileSync(file), contentType: TYPES[extname(file)] || 'application/octet-stream' });
+  });
+  return context;
+}
+const game = (page, fn, arg) => page.evaluate(fn, arg);
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + '.png') }); };
+const step = (name) => console.log('ok -', name);
+
+const browser = await chromium.launch();
+try {
+  // ---------- sozinho ----------
+  {
+    const context = await newContext(browser);
+    const page = await newPage(context);
+    await page.waitForTimeout(400);
+    await shot(page, '1-menu');
+    await page.click('#b-solo');
+    await page.click('#b-solo-pai');
+    assert.equal(await game(page, () => window.__game.mode), 'solo');
+    const logS = await game(page, () => window.__game.level.logs[0].s);
+    const s0 = await game(page, () => window.__game.player.s);
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(700);
+    assert.ok(await game(page, () => window.__game.player.s) > s0 + 2, 'deveria andar para frente');
+    await shot(page, '2-trilha');
+    await page.waitForFunction((target) => window.__game.player.s >= target - 0.01, logS - 0.6, { timeout: 8000 });
+    await page.waitForTimeout(400);
+    const blocked = await game(page, () => window.__game.player.s);
+    assert.ok(Math.abs(blocked - (logS - 0.6)) < 0.05, `deveria parar no tronco: ${blocked} x ${logS}`);
+    await shot(page, '3-tronco');
+    step('anda e para no primeiro tronco');
+
+    await page.keyboard.down('Space');
+    await page.waitForFunction((target) => window.__game.player.s > target + 0.7, logS, { timeout: 4000 });
+    await page.keyboard.up('Space');
+    await page.keyboard.up('ArrowUp');
+    step('pulando passa o tronco');
+
+    // Prints de lugares da trilha (teletransporta o boneco).
+    if (SHOTS) {
+      const spots = await game(page, () => {
+        const lv = window.__game.level;
+        const stones = lv.streams.find((s) => s.stones.length), bridge = lv.streams.find((s) => s.bridge);
+        return { pedras: stones.s0 - 2, ponte: bridge.s0 - 2.5, bicho: lv.critters[0].s - 3.5, camp: lv.camps[0].s - 3, neve: lv.camps[2].s + 30, cume: lv.summit - 2.5 };
+      });
+      for (const [name, s] of Object.entries(spots)) {
+        await game(page, (target) => { const g = window.__game; g.player.s = target; g.player.x = 0; g.player.camp = 9; }, s);
+        await page.waitForTimeout(1300);
+        await shot(page, '4-' + name);
+      }
+    }
+    // Acampamento salva; cume mostra a tela final.
+    await game(page, () => { const g = window.__game; g.player.camp = -1; g.player.s = g.level.camps[0].s - 0.5; });
+    await page.waitForFunction(() => window.__game.player.camp === 0);
+    assert.equal(await game(page, () => localStorage.getItem('montanha.acampamento')), '0');
+    step('acampamento salva o progresso');
+    await game(page, () => { const g = window.__game; g.player.camp = 3; g.player.s = g.level.summit - 0.5; });
+    await page.waitForSelector('#p-summit:not([hidden])');
+    await page.waitForTimeout(600);
+    await shot(page, '5-topo');
+    await page.click('#b-again');
+    assert.ok(await game(page, () => window.__game.player.s) < 5);
+    step('cume mostra a tela final e recomeça');
+    await context.close();
+  }
+
+  // ---------- toque: direcional + pulo ao mesmo tempo, tablet em pé ----------
+  {
+    const context = await newContext(browser, { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
+    const page = await newPage(context);
+    await page.tap('#b-solo');
+    await page.tap('#b-solo-filho');
+    const client = await context.newCDPSession(page);
+    const touch = (type, points) => client.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    await touch('touchStart', [{ x: 150, y: 1000, id: 1 }]);
+    await touch('touchMove', [{ x: 150, y: 930, id: 1 }]);
+    await page.waitForTimeout(500);
+    await touch('touchStart', [{ x: 150, y: 930, id: 1 }, { x: 700, y: 1000, id: 2 }]);
+    await page.waitForFunction(() => !window.__game.player.onGround, null, { timeout: 2000 });
+    assert.ok(await game(page, () => window.__game.player.s) > 3, 'direcional deveria andar');
+    await shot(page, '6-toque-em-pe');
+    await touch('touchEnd', []);
+    await page.waitForTimeout(900);
+    const stopped = await game(page, () => window.__game.player.s);
+    await page.waitForTimeout(300);
+    assert.equal(await game(page, () => window.__game.player.s), stopped, 'soltar deveria parar');
+    step('toque: andar e pular juntos, e parar ao soltar');
+    await context.close();
+  }
+
+  // ---------- dois tablets (transporte falso em memória) ----------
+  {
+    const context = await newContext(browser);
+    const a = await newPage(context, '?fakenet=1');
+    const b = await newPage(context, '?fakenet=1');
+
+    await b.click('#b-join');
+    await b.fill('#code-in', 'ab1');
+    await b.click('#b-join-go');
+    assert.match(await b.textContent('#join-msg'), /4 letras/);
+    await b.fill('#code-in', 'zzzz');
+    await b.click('#b-join-go');
+    await b.waitForFunction(() => /Não achei/.test(document.getElementById('join-msg').textContent), null, { timeout: 6000 });
+    step('código errado ou inexistente dá mensagem clara');
+
+    await a.click('#b-host');
+    const code = (await a.textContent('#code')).trim();
+    assert.match(code, /^[A-HJ-NP-Z]{4}$/);
+    await shot(a, '7-sala');
+    await a.click('#b-host-go');
+    await b.fill('#code-in', code.toLowerCase());
+    await b.click('#b-join-go');
+    await b.waitForFunction(() => window.__game.connected && window.__game.remote && window.__game.mode === 'guest');
+    await a.waitForFunction(() => window.__game.connected && window.__game.remote);
+    step('convidado entra com o código em minúsculas');
+
+    const seen0 = await game(b, () => window.__game.remote.s);
+    await a.bringToFront();
+    await a.keyboard.down('ArrowUp');
+    await a.waitForTimeout(900);
+    await a.keyboard.up('ArrowUp');
+    await b.waitForFunction((s) => window.__game.remote.view.s > s + 2, seen0, { timeout: 4000 });
+    assert.ok(await game(b, () => window.__game.pugTarget), 'convidado deveria receber o pug');
+    await b.bringToFront();
+    await b.waitForTimeout(500);
+    await shot(b, '8-juntos');
+    step('convidado vê o Papai andar e recebe o pug');
+
+    await a.close();
+    await b.waitForFunction(() => !window.__game.connected, null, { timeout: 8000 });
+    assert.match(await b.textContent('#chip'), /Papai desconectou/);
+    const before = await game(b, () => window.__game.player.s);
+    await b.keyboard.down('ArrowUp');
+    await b.waitForTimeout(600);
+    await b.keyboard.up('ArrowUp');
+    assert.ok(await game(b, () => window.__game.player.s) > before + 1, 'deveria continuar jogável');
+    const pugBefore = await game(b, () => window.__game.pug.s);
+    await b.waitForTimeout(500);
+    assert.ok(Number.isFinite(pugBefore));
+    step('queda de conexão: aviso e o jogo continua');
+    await context.close();
+  }
+
+  assert.deepEqual(errors, [], 'erros no navegador');
+  step('sem erros no console');
+} finally {
+  await browser.close();
+}
