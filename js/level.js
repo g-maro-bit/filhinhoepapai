@@ -1,0 +1,121 @@
+// Trilha da montanha: dados puros e determinísticos (iguais nos dois tablets).
+// s = distância ao longo da trilha, x = lateral, y = altura.
+
+export const TRAIL_HALF = 3;
+export const JUMP_REACH = 4.4;
+const SLOPE = 0.16;
+const CAMP_FLAT = 6; // metade do trecho plano em volta de cada acampamento
+const STAGE_LENGTHS = [80, 90, 100, 110, 120];
+const BIOMES = ['grama', 'floresta', 'pedra', 'neve', 'cume'];
+const CRITTERS = { grama: 'coelho', floresta: 'capivara', pedra: 'cabra', neve: 'pinguim', cume: 'pinguim' };
+// [tronco, córrego estreito, córrego de pedras, córrego de ponte, bicho]
+const WEIGHTS = [
+  [5, 3, 0, 1, 1],
+  [4, 2, 2, 1, 2],
+  [3, 2, 2, 2, 3],
+  [3, 1, 3, 2, 3],
+  [2, 1, 3, 2, 4],
+];
+const BASE_GAP = [9, 8, 7, 7, 5];
+
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+function pick(weights, r) {
+  const total = weights.reduce((a, b) => a + b, 0);
+  let v = r * total;
+  for (let i = 0; i < weights.length; i++) {
+    v -= weights[i];
+    if (v < 0) return i;
+  }
+  return weights.length - 1;
+}
+
+export function buildLevel() {
+  const rand = mulberry32(20261206);
+  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], summit: 0 };
+  let start = 0;
+  STAGE_LENGTHS.forEach((len, index) => {
+    const end = start + len;
+    const biome = BIOMES[index];
+    level.stages.push({ index, biome, start, end });
+    level.camps.push({ index, s: end });
+    let cursor = start + 8;
+    const limit = end - 8;
+    for (;;) {
+      const a = round2(cursor + BASE_GAP[index] + rand() * (2 - index * 0.3));
+      const type = pick(WEIGHTS[index], rand());
+      let b = a;
+      if (type === 0) {
+        if (a + 0.6 > limit) break;
+        const s = round2(a + 0.6);
+        level.logs.push({ s, h: index < 2 ? 0.6 : 0.8 });
+        b = s + 0.6;
+      } else if (type === 4) {
+        if (a > limit) break;
+        level.critters.push({
+          s: a, kind: CRITTERS[biome], amp: 2.2,
+          speed: round2(1.2 + rand() * (0.4 + index * 0.15)), phase: round2(rand() * 6.28),
+        });
+      } else {
+        const width = type === 1 ? round2(2.2 + rand() * 0.8) : round2(5 + rand() * (1.5 + index * 0.4));
+        b = round2(a + width);
+        if (b > limit) break;
+        const stream = { s0: a, s1: b, stones: [] };
+        if (type === 2) {
+          const n = Math.max(2, Math.ceil((width - 1.6) / 1.7) + 1);
+          let x = round2((rand() * 2 - 1) * 1.2);
+          for (let k = 0; k < n; k++) {
+            stream.stones.push({ x, s: round2(a + 0.8 + (k * (width - 1.6)) / (n - 1)), r: 1 });
+            const dx = (0.6 + rand() * 0.6) * (rand() < 0.5 ? -1 : 1);
+            x = round2(Math.abs(x + dx) > 1.7 ? x - dx : x + dx);
+          }
+        } else if (type === 3) {
+          stream.bridge = { x: round2((rand() * 2 - 1) * 1.5), half: 0.8 };
+        }
+        level.streams.push(stream);
+      }
+      cursor = b;
+    }
+    start = end;
+  });
+  level.length = start;
+  level.summit = start;
+  return level;
+}
+
+export function heightAt(level, s) {
+  let flat = 0;
+  for (const c of level.camps) flat += Math.min(Math.max(s - (c.s - CAMP_FLAT), 0), CAMP_FLAT * 2);
+  return SLOPE * (s - flat);
+}
+
+export function critterX(c, t) {
+  return c.amp * Math.sin(c.speed * t + c.phase);
+}
+
+export function campIndexAt(level, s) {
+  let index = -1;
+  for (const c of level.camps) if (s >= c.s - 1) index = c.index;
+  return index;
+}
+
+export function stageAt(level, s) {
+  return level.stages.find((st) => s < st.end) || level.stages[level.stages.length - 1];
+}
+
+// Está em lugar seguro dentro de um córrego? (pedra ou ponte)
+export function isSafeInStream(stream, x, s) {
+  if (stream.bridge) return Math.abs(x - stream.bridge.x) <= stream.bridge.half;
+  return stream.stones.some((st) => Math.hypot(x - st.x, s - st.s) <= st.r);
+}
