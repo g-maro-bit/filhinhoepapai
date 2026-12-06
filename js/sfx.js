@@ -27,6 +27,8 @@ const SOUNDS = {
   bump: () => tone(140, 70, 0.12, 'triangle', 0.2),
   splash: () => { tone(700, 120, 0.35, 'sawtooth', 0.08); tone(300, 80, 0.4, 'sine', 0.15, 0.05); },
   hit: () => { tone(500, 200, 0.15, 'square', 0.08); tone(400, 150, 0.2, 'square', 0.08, 0.12); },
+  item: () => { tone(880, 1320, 0.12, 'triangle', 0.12); tone(1320, 1760, 0.12, 'triangle', 0.1, 0.08); },
+  boost: () => tone(300, 1200, 0.3, 'square', 0.07),
   bark: () => { tone(520, 300, 0.09, 'sawtooth', 0.12); tone(560, 320, 0.1, 'sawtooth', 0.12, 0.16); },
   camp: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.14, i * 0.13)),
   summit: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.14, i * 0.16)),

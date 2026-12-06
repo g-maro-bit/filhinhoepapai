@@ -33,3 +33,15 @@ npm run e2e     # navegador (precisa do Playwright instalado)
 - `js/world.js`, `js/characters.js`: cenário e bonecos em Three.js.
 - `js/net.js`: conexão direta entre os tablets (PeerJS). O servidor público do PeerJS só apresenta um tablet ao outro.
 - `docs/superpowers/`: desenho e plano do projeto.
+
+## Desafios de dupla
+
+- **Resgate**: quem cai no córrego ou tromba num bicho fica sentado até o parceiro chegar pertinho.
+- **Coleta**: lenha e fruta pelo caminho viram o jantar do acampamento.
+- **Pug fujão**: o pug se esconde num arbusto; achem ele para a porteira abrir.
+- **Porteira**: um em cada placa vermelha.
+- **Ponte levadiça**: um segura a placa enquanto o outro atravessa, depois troca.
+- **Pedrona**: os dois empurram juntos.
+- **Degrau alto**: o Papai dá escadinha para o Filhinho, que joga a corda lá de cima.
+
+Jogando sozinho, o pug faz o papel do parceiro.

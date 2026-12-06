@@ -3,7 +3,8 @@ import * as THREE from '../vendor/three.module.js';
 import { buildLevel, centerX, centerSlope } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
-import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, decode, VERSION } from './protocol.js';
+import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -64,6 +65,7 @@ const game = {
   remote: null, // { x, s, y, ry, a } alvo recebido + posição suavizada em .view
   pug: newPug(level),
   pugTarget: null,
+  co: newCoop(level), // dinâmica de dupla: abertos, coletados, placas pisadas
   connected: false,
   paused: false,
   code: null,
@@ -126,9 +128,11 @@ function startPlaying(mode, me) {
   synced = false;
   campDone = game.player.camp;
   camping = null;
+  game.co = newCoop(level, game.player.s);
   $('dot-me').className = 'dot ' + me;
   $('dot-other').className = 'dot ' + other();
   $('hud').hidden = false;
+  updateBag();
   show(null);
   snapCamera();
 }
@@ -201,12 +205,16 @@ function onNetMessage(raw) {
         game.player = newPlayer(level, msg.c);
         game.player.x = 0.8;
         campDone = msg.c;
+        game.co = newCoop(level, game.player.s);
         saveCamp(msg.c);
         snapCamera();
       }
     }
   } else if (msg.t === 'p' && game.mode === 'guest') {
     game.pugTarget = msg;
+  } else if (msg.t === 'k') {
+    mergeCoop(game.co, level, msg.o, msg.i);
+    updateBag();
   }
 }
 function openRoom(tries = 0) {
@@ -297,6 +305,7 @@ on('b-again', () => {
   game.player = newPlayer(level);
   game.player.x = game.me === 'pai' ? -0.8 : 0.8;
   campDone = -1;
+  game.co = newCoop(level);
   show(null);
   snapCamera();
 });
@@ -306,9 +315,18 @@ window.addEventListener('pagehide', () => net?.close());
 // ---------- laço ----------
 function handle(events) {
   for (const e of events) {
-    if (e === 'jump' || e === 'bump') play(e);
-    else if (e === 'splash') { play('splash'); banner('Splash! 💦', 1.2); }
-    else if (e === 'hit') { play('hit'); banner('Ops! 🙈', 1.2); }
+    if (e === 'jump') play('jump');
+    else if (e === 'bump') { play('bump'); gateHint(); }
+    else if (e === 'boost') { play('boost'); banner('Escadinha! 🚀', 1.2); }
+    else if (e === 'splash') { play('splash'); banner(helpText('Splash! 💦'), 2.5); }
+    else if (e === 'hit') { play('hit'); banner(helpText('Ops! 🙈'), 2.5); }
+    else if (e === 'rescued') { play('item'); banner('De pé! 🤝', 1.2); }
+    else if (e === 'item') { play('item'); updateBag(); }
+    else if (e === 'gate') { play('camp'); banner('Porteira aberta! 🎉'); }
+    else if (e === 'boulder') { play('camp'); banner('A pedra rolou! 💪'); }
+    else if (e === 'rope') { play('camp'); banner('Corda! Pode subir 🧗'); }
+    else if (e === 'pugaway') { play('bark'); banner('O pug saiu correndo! Vão buscar 🐶', 3); }
+    else if (e === 'pugback') { play('bark'); banner('Achamos o pug! 🐶'); }
     else if (e === 'camp') {
       saveCamp(game.player.camp);
       play('camp');
@@ -324,17 +342,42 @@ function handle(events) {
   }
 }
 
-let waitingChip = false;
+let waitingChip = false, coopTimer = 0;
 function sendState(dt) {
   if (!game.connected || !net) return;
   sendTimer += dt;
   if (sendTimer < SEND_EVERY) return;
   sendTimer = 0;
   net.send(encodeState(game.player, anim));
+  coopTimer += SEND_EVERY;
+  if (coopTimer >= 1) { coopTimer = 0; net.send(encodeCoop(game.co)); }
   if (game.mode === 'host') {
     net.send(encodePug(game.pug));
     net.send(encodeClock(game.time));
   }
+}
+const partnerName = () => (other() === 'pai' ? 'Papai' : 'Filhinho');
+const duo = () => game.connected && !!game.remote;
+const helpText = (lead) => lead + (duo() ? ` Espere o ${partnerName()} ajudar` : ' O pug vem ajudar');
+// Dica do que fazer quando alguém esbarra num desafio de dupla fechado.
+function gateHint() {
+  const p = game.player;
+  const g = level.gates.find((x) => p.s > x.s0 - 1.5 && p.s < x.s1 + 0.5);
+  if (!g || game.co.open.has(g.id)) return;
+  const solo = !duo();
+  const text = {
+    botoes: solo ? 'Pise numa placa: o pug pisa na outra!' : 'Cada um pisa numa placa!',
+    pedra: solo ? 'Empurre: o pug vem ajudar!' : 'Empurrem a pedra juntos!',
+    pug: 'Não dá para ir sem o pug! Vão buscá-lo 🐶',
+    ponte: solo ? 'Espere: o pug segura a ponte!' : 'Um pisa na placa para baixar a ponte!',
+    degrau: solo ? 'Espere: o pug sobe e joga a corda!' : game.me === 'filho' ? 'Pule pertinho do Papai!' : 'Fique parado: o Filhinho pula em você!',
+  }[g.kind];
+  banner(text, 3);
+}
+function updateBag() {
+  let lenha = 0, fruta = 0;
+  for (const it of level.items) if (game.co.items.has(it.id)) { if (it.kind === 'lenha') lenha++; else fruta++; }
+  $('bag').textContent = `🪵 ${lenha}   🍎 ${fruta}`;
 }
 function place(actor, st, time, a) {
   actor.visible = true;
@@ -382,7 +425,7 @@ const ease = (k) => k * k * (3 - 2 * k);
 function startCamping(index) {
   const withOther = game.connected && !!game.remote;
   camping = {
-    index, s: level.camps[index].s, t0: now(), withOther, said: '',
+    index, s: level.camps[index].s, t0: now(), withOther, said: '', harvest: campHarvest(game.co, level, index),
     from: { [game.me]: { ...game.player }, [other()]: withOther ? { ...game.remote.view } : null, pug: { ...game.pug } },
   };
   $('hud').classList.add('cine');
@@ -421,7 +464,10 @@ function campFrame(t, dt) {
     } else walkTo(actor, atDoor, exit, (ph.k - 0.45) / 0.5, t);
   }
   if (ph.phase === 'walk') say(`Acampamento ${camping.index + 1}! 🏕️`);
-  else if (ph.phase === 'cook') say('Hora do jantar! 🍲');
+  else if (ph.phase === 'cook') {
+    const h = camping.harvest;
+    say(h.lenha + h.fruta ? `Hora do jantar! 🍲  🍎 ${h.fruta}  🪵 ${h.lenha}` : 'Hora do jantar! 🍲');
+  }
   else if (ph.phase === 'tent') say('Hora de dormir… 🌙');
   else if (ph.phase === 'night') say('Zzz… 💤');
   else if (ph.phase === 'dawn' && ph.k > 0.45) say('Bom dia! ☀️');
@@ -440,7 +486,7 @@ function campFrame(t, dt) {
   camera.position.lerp(camPos, ck);
   camLookNow.lerp(camLook, ck);
   camera.lookAt(camLookNow);
-  world.update(game.time, cs, { s: cs, night: ph.night, sun: ph.sun, moon: ph.moon, cooking: ph.phase === 'cook' });
+  world.update(game.time, cs, { s: cs, night: ph.night, sun: ph.sun, moon: ph.moon, cooking: ph.phase === 'cook', fire: 1 + Math.min(camping.harvest.lenha, 5) * 0.22 }, game.co);
 
   if (ph.phase !== 'done') return true;
   // Acordaram: cada um volta para a trilha e o jogo continua.
@@ -502,14 +548,23 @@ function frame() {
   const inp = game.paused ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
+  const co = game.co;
+  const mate = duo() ? { x: game.remote.view.x, s: game.remote.view.s, y: game.remote.view.y, down: game.remote.a === 'sit' ? 1 : 0 } : null;
+  const coopCtx = {
+    open: co.open, held: co.held, // em dupla só o parceiro levanta quem caiu; sozinho, o pug
+    helpers: mate ? (mate.down > 0 ? [] : [mate]) : [game.pug],
+    // escadinha: o Filhinho pula mais alto quando está pertinho do Papai
+    boost: game.me === 'filho' && !!mate && mate.down <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 1.5 && Math.abs(mate.y - p.y) < 1,
+  };
   for (let left = game.paused ? 0 : dt; left > 1e-6; left -= MAX_DT) {
     // O direcional vale na tela: numa curva, quem só empurra para frente vai saindo para a beirada
     // e precisa virar junto com a trilha (a beirada segura, sem punição).
     const steer = { mx: inp.mx - centerSlope(level, p.s) * inp.my, my: inp.my, jump: inp.jump };
-    events.push(...stepPlayer(p, steer, Math.min(left, MAX_DT), level, game.time));
+    events.push(...stepPlayer(p, steer, Math.min(left, MAX_DT), level, game.time, coopCtx));
   }
+  if (!game.paused) events.push(...stepCoop(co, [p, mate], game.pug, dt, level));
   handle(events);
-  anim = p.stun > 0 ? 'ouch' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  anim = p.stun > 0 ? 'ouch' : p.down > 0 ? 'sit' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   place(actors[game.me], p, t, anim);
 
   // O outro jogador.
@@ -527,7 +582,7 @@ function frame() {
     smooth(game.pug, game.pugTarget, k);
     game.pug.anim = game.pugTarget.a;
   } else if (!game.paused) {
-    stepPug(game.pug, [p, game.connected ? game.remote : null], dt, level);
+    stepPug(game.pug, [p, game.connected ? game.remote : null], dt, level, co.pugJob);
   }
   place(actors.pug, game.pug, t, game.pug.anim);
 
@@ -546,7 +601,7 @@ function frame() {
   camera.position.lerp(camPos, ck);
   camLookNow.lerp(camLook, ck);
   camera.lookAt(camLookNow);
-  world.update(game.time, p.s);
+  world.update(game.time, p.s, null, co);
   renderer.render(scene, camera);
 }
 

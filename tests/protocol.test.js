@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel } from '../js/level.js';
-import { makeCode, normalizeCode, peerIdFor, encodeState, encodePug, encodeClock, decode, VERSION } from '../js/protocol.js';
+import { makeCode, normalizeCode, peerIdFor, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from '../js/protocol.js';
 
 const level = buildLevel();
 
@@ -45,4 +45,12 @@ test('o número da versão é o mesmo em todo lugar', async () => {
   // todo arquivo do jogo precisa estar na lista de atualização
   const { readdirSync } = await import('node:fs');
   for (const f of readdirSync(new URL('js/', root))) assert.ok(html.includes(`'js/${f}'`), `js/${f} fora da lista`);
+});
+
+test('lista de abertos e coletados vai e volta; lixo é filtrado', () => {
+  const co = { open: new Set([0, 3]), items: new Set([5, 1]) };
+  assert.deepEqual(decode(JSON.parse(JSON.stringify(encodeCoop(co))), level), { t: 'k', o: [0, 3], i: [5, 1] });
+  assert.deepEqual(decode({ t: 'k', o: 'x', i: [1, -2, 2.5, '3', null, 4] }, level), { t: 'k', o: [], i: [1, 4] });
+  assert.equal(decode({ t: 'k', o: Array(5000).fill(1) }, level).o.length, 300);
+  assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, a: 'sit' }, level).a, 'sit');
 });

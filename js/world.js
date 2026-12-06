@@ -66,16 +66,27 @@ export function buildWorld(scene, level) {
   const land = new Batch();
   const xs = [-44, -26, -15, -FLAT_HALF, -TRAIL_HALF - 0.2, TRAIL_HALF + 0.2, FLAT_HALF, 15, 26, 44];
   const STEP = 1;
+  const EPS = 1e-4;
   for (let s = -24; s < level.length + 30; s += STEP) {
-    const b = biomeAt(s + 1);
+    const b = biomeAt(s + 0.5);
+    const ya = H(s), yb = H(s + STEP - EPS); // antes de um degrau, a fatia termina na altura de baixo
+    const step = H(s + STEP) - yb;
+    if (step > 0.5) {
+      // paredão do degrau
+      for (let i = 0; i < xs.length - 1; i++) {
+        const x0 = xs[i], x1 = xs[i + 1], z = -(s + STEP), c = C(s + STEP);
+        land.quad([c + x0, yb + sideY(x0, s + STEP), z], [c + x1, yb + sideY(x1, s + STEP), z],
+          [c + x1, yb + step + sideY(x1, s + STEP), z], [c + x0, yb + step + sideY(x0, s + STEP), z], i % 2 ? 0x7d7468 : 0x8a8176);
+      }
+    }
     for (let i = 0; i < xs.length - 1; i++) {
       const x0 = xs[i], x1 = xs[i + 1];
       const trail = i === 4;
       const shade = trail ? 1 : 0.92 + hash(i, s) * 0.16;
       const color = new THREE.Color(trail ? b.trail : b.ground).multiplyScalar(shade);
       land.quad(
-        [C(s) + x0, H(s) + sideY(x0, s), -s], [C(s) + x1, H(s) + sideY(x1, s), -s],
-        [C(s + STEP) + x1, H(s + STEP) + sideY(x1, s + STEP), -(s + STEP)], [C(s + STEP) + x0, H(s + STEP) + sideY(x0, s + STEP), -(s + STEP)], color,
+        [C(s) + x0, ya + sideY(x0, s), -s], [C(s) + x1, ya + sideY(x1, s), -s],
+        [C(s + STEP) + x1, yb + sideY(x1, s + STEP), -(s + STEP)], [C(s + STEP) + x0, yb + sideY(x0, s + STEP), -(s + STEP)], color,
       );
     }
   }
@@ -116,6 +127,81 @@ export function buildWorld(scene, level) {
       }
     }
   }
+  // --- desafios de dupla e itens (peças que se mexem ficam soltas) ---
+  const solid = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+  const plates = [], doors = [], boulders = [], decks = [], ropes = [];
+  const addPlate = (g, i) => {
+    const pl = g.plates[i];
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.14, 10), solid(0xd23b3b));
+    mesh.position.set(C(pl.s) + pl.x, H(pl.s) + 0.07, -pl.s);
+    scene.add(mesh);
+    plates.push({ key: g.id + ':' + i, mesh, y: mesh.position.y });
+  };
+  for (const g of level.gates) {
+    const y = H(g.wall ?? g.gap[0]);
+    if (g.kind === 'botoes') {
+      addPlate(g, 0); addPlate(g, 1);
+      const cx = C(g.wall);
+      for (const side of [-1, 1]) props.add(boxG(0.35, 2.4, 0.35), 0x5d3b1f, cx + side * (TRAIL_HALF + 0.3), y + 1.2, -g.wall);
+      const bars = new THREE.Group();
+      for (const h of [0.5, 1.1, 1.7]) {
+        const bar = new THREE.Mesh(boxG(TRAIL_HALF * 2 + 0.4, 0.3, 0.16), solid(0x9a6a3a));
+        bar.position.y = h;
+        bars.add(bar);
+      }
+      bars.position.set(cx, y, -g.wall);
+      scene.add(bars);
+      doors.push({ g, mesh: bars, y });
+    } else if (g.kind === 'pedra') {
+      const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 0), solid(0x86867e));
+      mesh.scale.set(1.9, 1, 1);
+      scene.add(mesh);
+      boulders.push({ g, mesh, x: C(g.wall + 1), y: y + 1.3, roll: 0 });
+    } else if (g.kind === 'pug') {
+      const bx = C(g.spot.s) + Math.sign(g.spot.x) * (TRAIL_HALF + 0.7);
+      for (const [dx, dz, r] of [[0, 0, 0.8], [0.6, 0.4, 0.55], [-0.5, -0.5, 0.6]]) props.add(new THREE.IcosahedronGeometry(r, 0), 0x2f7d3b, bx + dx, H(g.spot.s) + r * 0.6, -g.spot.s + dz);
+      for (const [dx, dz] of [[0.3, 0.2], [-0.4, 0.5], [0.1, -0.4]]) props.add(new THREE.IcosahedronGeometry(0.12, 0), 0xe53935, bx + dx, H(g.spot.s) + 0.9, -g.spot.s + dz);
+    } else if (g.kind === 'ponte') {
+      addPlate(g, 0); addPlate(g, 1);
+      const [g0, g1] = g.gap;
+      for (let i = 0; i < 5; i++) {
+        const a = g0 + ((g1 - g0) * i) / 5, b = g0 + ((g1 - g0) * (i + 1)) / 5;
+        water.quad([C(a) - 15, H(a) + 0.46, -a], [C(a) + FLAT_HALF + 6, H(a) - 2.5, -a], [C(b) + FLAT_HALF + 6, H(b) - 2.5, -b], [C(b) - 15, H(b) + 0.46, -b], 0x2c6fb8);
+        water.quad([C(a) - FLAT_HALF, H(a) + 0.06, -a], [C(a) + FLAT_HALF, H(a) + 0.06, -a], [C(b) + FLAT_HALF, H(b) + 0.06, -b], [C(b) - FLAT_HALF, H(b) + 0.06, -b], 0x2f7fd0);
+      }
+      const deck = new THREE.Group();
+      const len = g1 - g0 + 0.6;
+      for (let d = 0.3, i = 0; d < len; d += 0.62, i++) {
+        const plank = new THREE.Mesh(boxG(TRAIL_HALF * 2 - 0.2, 0.16, 0.5), solid(i % 2 ? 0x8a5a2b : 0x7a4e2a));
+        plank.position.set(0, 0, -d);
+        deck.add(plank);
+      }
+      deck.position.set((C(g0) + C(g1)) / 2, H(g0) + 0.14, -g0 + 0.3);
+      scene.add(deck);
+      decks.push({ g, mesh: deck, flat: Math.atan2(H(g1) - H(g0), g1 - g0), angle: 1.2 });
+      for (const side of [-1, 1]) props.add(boxG(0.3, 1.6, 0.3), 0x5d3b1f, C(g0) + side * TRAIL_HALF, H(g0) + 0.8, -g0 + 0.4);
+    } else {
+      // degrau: estaca lá em cima e a corda que desce quando alguém chega
+      const top = H(g.wall);
+      props.add(boxG(0.22, 0.9, 0.22), 0x5d3b1f, C(g.spot.s) + g.spot.x + 0.9, top + 0.45, -g.wall - 0.5);
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, g.h + 0.5, 5), solid(0xd9b98a));
+      rope.position.set(C(g.wall) + 0.9, top - g.h / 2 + 0.2, -g.wall + 0.12);
+      rope.visible = false;
+      scene.add(rope);
+      ropes.push({ g, mesh: rope });
+    }
+  }
+  const itemGeo = {
+    lenha: () => { const grp = new THREE.Group(); for (const [dx, dy, rz] of [[-0.14, 0, 0.1], [0.14, 0, -0.1], [0, 0.2, 0]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.7, 6), solid(0x8a5a2b)); m.rotation.set(Math.PI / 2, 0, rz); m.position.set(dx, dy, 0); grp.add(m); } return grp; },
+    fruta: () => { const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), solid(0xe53935))); const leaf = new THREE.Mesh(boxG(0.2, 0.05, 0.1), solid(0x3ba55d)); leaf.position.set(0.08, 0.28, 0); leaf.rotation.z = 0.5; grp.add(leaf); return grp; },
+  };
+  const items = level.items.map((it) => {
+    const mesh = itemGeo[it.kind]();
+    mesh.position.set(C(it.s) + it.x, H(it.s) + 0.6, -it.s);
+    scene.add(mesh);
+    return { it, mesh, y: H(it.s) + 0.6 };
+  });
+
   const waterMesh = water.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
   scene.add(waterMesh);
 
@@ -228,8 +314,36 @@ export function buildWorld(scene, level) {
   return {
     heightAt: H,
     centerX: C,
-    // camp = null no jogo normal; na cena do acampamento: { s, night, sun, moon, cooking }.
-    update(t, focusS, camp = null) {
+    // camp = null no jogo normal; na cena do acampamento: { s, night, sun, moon, cooking, fire }.
+    // co = estado da dinâmica de dupla (o que está aberto, pisado, coletado).
+    update(t, focusS, camp = null, co = null) {
+      if (co) {
+        for (const pl of plates) {
+          const on = co.pressed.has(pl.key);
+          pl.mesh.material.color.setHex(on ? 0x3bd25a : 0xd23b3b);
+          pl.mesh.position.y = pl.y - (on ? 0.06 : 0);
+        }
+        for (const d of doors) {
+          const target = co.open.has(d.g.id) ? d.y - 2.3 : d.y;
+          d.mesh.position.y += (target - d.mesh.position.y) * 0.12;
+        }
+        for (const b of boulders) {
+          const open = co.open.has(b.g.id);
+          b.roll += ((open ? 1 : 0) - b.roll) * 0.06;
+          const shake = !open && co.push[b.g.id] ? Math.sin(t * 40) * 0.06 : 0;
+          b.mesh.position.set(b.x + b.roll * 9 + shake, b.y - b.roll * 2.5, -b.g.wall - 1);
+          b.mesh.rotation.z = -b.roll * 5;
+        }
+        for (const d of decks) {
+          d.angle += ((co.held.has(d.g.id) ? 0 : 1.2) - d.angle) * 0.14;
+          d.mesh.rotation.x = d.flat + d.angle;
+        }
+        for (const r of ropes) r.mesh.visible = co.open.has(r.g.id);
+        for (const { it, mesh, y } of items) {
+          mesh.visible = !co.items.has(it.id) && Math.abs(it.s - focusS) < 70;
+          if (mesh.visible) { mesh.position.y = y + Math.sin(t * 3 + it.id) * 0.12; mesh.rotation.y = t * 1.5 + it.id; }
+        }
+      }
       for (const { c, mesh } of critters) {
         if (Math.abs(c.s - focusS) > 70) { mesh.visible = false; continue; }
         mesh.visible = true;
@@ -238,7 +352,8 @@ export function buildWorld(scene, level) {
         mesh.userData.animate('run', t + c.phase);
       }
       flames.forEach((f, i) => {
-        f.scale.set(1 + Math.sin(t * 13 + i) * 0.15, 1 + Math.sin(t * 9 + i * 2) * 0.25, 1);
+        const big = camp && Math.abs(f.position.z + camp.s) < 1 ? camp.fire || 1 : 1; // mais lenha, mais fogo
+        f.scale.set(big * (1 + Math.sin(t * 13 + i) * 0.15), big * (1 + Math.sin(t * 9 + i * 2) * 0.25), big);
         f.rotation.y = t * 3;
       });
       const fp = flag.geometry.getAttribute('position');

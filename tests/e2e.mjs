@@ -72,7 +72,8 @@ try {
       const spots = await game(page, () => {
         const lv = window.__game.level;
         const stones = lv.streams.find((s) => s.stones.length), bridge = lv.streams.find((s) => s.bridge);
-        return { curva: 40, curva2: 215, pedras: stones.s0 - 2, ponte: bridge.s0 - 2.5, bicho: lv.critters[0].s - 3.5, camp: lv.camps[0].s - 3, neve: lv.camps[2].s + 30, cume: lv.summit - 2.5 };
+        const gate = (k) => lv.gates.find((g) => g.kind === k);
+        return { botoes: gate('botoes').s0 - 2.5, fujao: gate('pug').s0 - 1, levadica: gate('ponte').s0 - 2, pedra: gate('pedra').s0 - 3, degrau: gate('degrau').s0 - 3, curva: 40, curva2: 215, pedras: stones.s0 - 2, ponte: bridge.s0 - 2.5, bicho: lv.critters[0].s - 3.5, camp: lv.camps[0].s - 3, neve: lv.camps[2].s + 30, cume: lv.summit - 2.5 };
       });
       for (const [name, s] of Object.entries(spots)) {
         await game(page, (target) => { const g = window.__game; g.player.s = target; g.player.x = 0; g.player.camp = 9; }, s);
@@ -178,6 +179,39 @@ try {
     await b.waitForTimeout(500);
     await shot(b, '8-juntos');
     step('convidado vê o Papai andar e recebe o pug');
+
+    // Porteira: precisa de um em cada placa; o que um abre vale para os dois.
+    const door = await game(a, () => window.__game.level.gates.find((g) => g.kind === 'botoes'));
+    const stand = ([i, plates]) => { const g = window.__game; g.player.x = plates[i].x; g.player.s = plates[i].s; };
+    await a.bringToFront();
+    await game(a, stand, [0, door.plates]);
+    await a.waitForTimeout(600);
+    assert.equal(await game(a, (id) => window.__game.co.open.has(id), door.id), false, 'um só não abre');
+    await b.bringToFront();
+    await game(b, stand, [1, door.plates]);
+    await b.waitForFunction((id) => window.__game.co.open.has(id), door.id, { timeout: 4000 });
+    await a.waitForFunction((id) => window.__game.co.open.has(id), door.id, { timeout: 4000 });
+    await b.waitForTimeout(500);
+    await shot(b, '8b-porteira');
+    step('em dupla: a porteira abre com um em cada placa, nos dois tablets');
+
+    // Resgate: quem cai fica sentado até o outro chegar perto.
+    await game(a, () => { const p = window.__game.player; p.down = 8; });
+    await a.bringToFront();
+    await a.waitForTimeout(400);
+    assert.ok(await game(a, () => window.__game.player.down > 0), 'continua caído com o parceiro longe');
+    await b.waitForFunction(() => window.__game.remote.a === 'sit', null, { timeout: 4000 });
+    await game(b, (plates) => { const g = window.__game; g.player.x = plates[0].x + 0.8; g.player.s = plates[0].s; }, door.plates);
+    await a.waitForFunction(() => window.__game.player.down === 0, null, { timeout: 4000 });
+    step('em dupla: o parceiro levanta quem caiu');
+
+    // Coleta: o que um pega some para os dois.
+    const item = await game(a, () => window.__game.level.items.find((i) => i.s > window.__game.player.s + 3));
+    await game(a, (it) => { const g = window.__game; g.player.x = it.x; g.player.s = it.s; }, item);
+    await a.waitForFunction((id) => window.__game.co.items.has(id), item.id);
+    await b.waitForFunction((id) => window.__game.co.items.has(id), item.id, { timeout: 4000 });
+    assert.match(await b.textContent('#bag'), /[1-9]/);
+    step('em dupla: a coleta vale para os dois');
 
     // Acampar em dupla: quem chega primeiro espera; a cena começa quando os dois chegam.
     const toCamp = () => { const g = window.__game; g.player.s = g.level.camps[0].s - 0.5; };

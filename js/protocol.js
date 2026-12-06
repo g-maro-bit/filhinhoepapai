@@ -2,11 +2,11 @@
 import { TRAIL_HALF } from './level.js';
 
 // Sobe a cada mudança que altera a trilha ou as regras: os dois tablets precisam ter a mesma.
-export const VERSION = 7; // manter igual em index.html (data-v e texto) e version.json
+export const VERSION = 8; // manter igual em index.html (data-v e texto) e version.json
 export const CODE_LENGTH = 3;
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem I e O, que confundem
-const ANIMS = ['idle', 'run', 'jump', 'ouch', 'happy'];
+const ANIMS = ['idle', 'run', 'jump', 'ouch', 'happy', 'sit'];
 const r2 = (n) => Math.round(n * 100) / 100;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -27,10 +27,16 @@ export const peerIdFor = (code) => 'filhinhoepapai-' + code;
 export const encodeState = (p, anim) => ({ t: 's', x: r2(p.x), s: r2(p.s), y: r2(p.y), ry: r2(p.ry), a: anim, c: p.camp, v: VERSION });
 export const encodePug = (pug) => ({ t: 'p', x: r2(pug.x), s: r2(pug.s), y: r2(pug.y), ry: r2(pug.ry), a: pug.anim });
 export const encodeClock = (t) => ({ t: 'c', time: r2(t) });
+// o que já foi aberto e coletado (só cresce; os dois tablets juntam as listas)
+export const encodeCoop = (co) => ({ t: 'k', o: [...co.open], i: [...co.items] });
 
 export function decode(msg, level) {
   if (!msg || typeof msg !== 'object') return null;
   if (msg.t === 'c') return num(msg.time) && msg.time >= 0 ? { t: 'c', time: msg.time } : null;
+  if (msg.t === 'k') {
+    const ints = (list) => (Array.isArray(list) ? list.slice(0, 300).filter((n) => Number.isInteger(n) && n >= 0) : []);
+    return { t: 'k', o: ints(msg.o), i: ints(msg.i) };
+  }
   if (msg.t !== 's' && msg.t !== 'p') return null;
   if (!num(msg.x) || !num(msg.s) || !num(msg.y) || !num(msg.ry)) return null;
   const out = {
