@@ -1,0 +1,42 @@
+// Mensagens entre os dois tablets. Tudo que chega é validado antes de usar.
+import { TRAIL_HALF } from './level.js';
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem I e O, que confundem
+const ANIMS = ['idle', 'run', 'jump', 'ouch', 'happy'];
+const r2 = (n) => Math.round(n * 100) / 100;
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+
+export function makeCode(rand = Math.random) {
+  let code = '';
+  for (let i = 0; i < 4; i++) code += ALPHABET[Math.min(Math.floor(rand() * ALPHABET.length), ALPHABET.length - 1)];
+  return code;
+}
+
+export function normalizeCode(text) {
+  const code = String(text ?? '').toUpperCase().replace(/\s+/g, '');
+  return code.length === 4 && [...code].every((ch) => ALPHABET.includes(ch)) ? code : null;
+}
+
+export const peerIdFor = (code) => 'filhinhoepapai-' + code;
+
+export const encodeState = (p, anim) => ({ t: 's', x: r2(p.x), s: r2(p.s), y: r2(p.y), ry: r2(p.ry), a: anim, c: p.camp });
+export const encodePug = (pug) => ({ t: 'p', x: r2(pug.x), s: r2(pug.s), y: r2(pug.y), ry: r2(pug.ry), a: pug.anim });
+export const encodeClock = (t) => ({ t: 'c', time: r2(t) });
+
+export function decode(msg, level) {
+  if (!msg || typeof msg !== 'object') return null;
+  if (msg.t === 'c') return num(msg.time) && msg.time >= 0 ? { t: 'c', time: msg.time } : null;
+  if (msg.t !== 's' && msg.t !== 'p') return null;
+  if (!num(msg.x) || !num(msg.s) || !num(msg.y) || !num(msg.ry)) return null;
+  const out = {
+    t: msg.t,
+    x: clamp(msg.x, -TRAIL_HALF, TRAIL_HALF),
+    s: clamp(msg.s, 0, level.length),
+    y: clamp(msg.y, 0, level.length),
+    ry: clamp(msg.ry, -7, 7),
+    a: ANIMS.includes(msg.a) ? msg.a : 'idle',
+  };
+  if (msg.t === 's') out.c = Number.isInteger(msg.c) ? clamp(msg.c, -1, level.camps.length - 1) : -1;
+  return out;
+}

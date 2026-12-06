@@ -41,7 +41,7 @@
 - `critterX(c, t): number` = `c.amp * sin(c.speed * t + c.phase)`
 - `campIndexAt(level, s): number` — índice do último acampamento alcançado (-1 antes do primeiro).
 
-- [ ] Testes: duas chamadas de `buildLevel()` são `deepEqual`; nada fica a menos de 6 unidades de um acampamento nem do início; obstáculos separados por ≥ 5; córrego sem pedras tem largura ≤ 3; córrego com pedras tem saltos consecutivos (margem→pedra→…→margem) ≤ `JUMP_REACH - 1`; cada etapa tem mais obstáculos que a anterior; `heightAt` é não decrescente.
+- [ ] Testes: duas chamadas de `buildLevel()` são `deepEqual`; nada fica a menos de 6 unidades de um acampamento nem do início; obstáculos separados por ≥ 5; córrego sem pedras tem largura ≤ 3; córrego largo tem caminho de pedras encostadas (em zigue-zague) ou ponte de tronco estreita; cada etapa tem mais obstáculos que a anterior; `heightAt` é não decrescente.
 - [ ] Rodar e ver falhar; implementar com gerador semeado (mulberry32, semente fixa); rodar e ver passar; commit.
 
 ### Task 2: Física do jogador
@@ -55,7 +55,7 @@
 - `stepPlayer(p, input, dt, level, t): string[]` — `input = {mx, my, jump}` (`my` positivo = subir). Muta `p`, devolve eventos entre `'jump','land','bump','splash','hit','camp','summit'`.
   - Tronco é sólido: não cruza `log.s` com os pés abaixo de `log.h`; evento `bump` uma vez por encosto.
   - Córrego: no chão dentro de `[s0,s1]` e fora de qualquer pedra → `splash`, volta para `s0 - 1.5`, `stun = 0.6`.
-  - Bicho: distância horizontal < 0,9 e pés a menos de 0,9 do chão → `hit`, recua `KNOCKBACK`, `stun = 0.6`. Recuo nunca atravessa tronco nem cai em córrego.
+  - Bicho: distância horizontal < 0,8 e pés a menos de 0,6 do chão (dá para pular por cima) → `hit`, recua `KNOCKBACK`, `stun = 0.6`. Recuo nunca atravessa tronco nem cai em córrego.
   - `camp` quando `campIndexAt` aumenta; `summit` no último.
 
 - [ ] Testes: andar para frente 1 s avança ~6; `x` limitado a ±(TRAIL_HALF − 0,3); andando contra um tronco para antes dele; pulando passa; córrego estreito: andando cai (`splash` e volta), pulando atravessa; parado sobre pedra não cai; bicho encostado → `hit` e recuo; `dt = 5` equivale a no máximo `MAX_DT` (não atravessa tronco); percorrer a trilha inteira com um "robô" simples (pula perto de obstáculo, espera bicho passar) chega ao `summit` — prova que o nível é vencível.

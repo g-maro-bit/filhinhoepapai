@@ -16,7 +16,7 @@ const WEIGHTS = [
   [3, 1, 3, 2, 3],
   [2, 1, 3, 2, 4],
 ];
-const BASE_GAP = [9, 8, 7, 7, 5];
+const BASE_GAP = [9, 8, 7.5, 7, 5];
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
