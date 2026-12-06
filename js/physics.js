@@ -68,8 +68,8 @@ export function stepPlayer(p, input, dtRaw, level, t, coop = NO_COOP) {
   if (mag > 1) { mx /= mag; my /= mag; }
   if (mag > 0.05) p.ry = Math.atan2(mx, my);
 
-  p.x = clamp(p.x + mx * SPEED * dt, -X_LIMIT, X_LIMIT);
-  let ns = clamp(p.s + my * SPEED * dt, 0, level.length);
+  p.x = clamp(p.x + mx * SPEED * (coop.speed || 1) * dt, -X_LIMIT, X_LIMIT);
+  let ns = clamp(p.s + my * SPEED * (coop.speed || 1) * dt, 0, level.length);
 
   // Tronco é sólido para quem está abaixo do topo dele.
   const log = logAt(level, ns);

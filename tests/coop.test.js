@@ -69,6 +69,7 @@ test('degrau: a corda cai quando alguém chega lá em cima', () => {
 test('pug fujão: só volta quando todos vão buscá-lo', () => {
   const g = gate('pug');
   const co = newCoop(level);
+  for (const it of level.items) co.items.add(it.id); // sem coleta no caminho deste teste
   const pug = { x: 0, s: g.s0 - 6 };
   assert.deepEqual(stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 8)], pug, DT, level), ['pugaway']);
   assert.deepEqual(co.pugJob, g.spot);
@@ -120,4 +121,19 @@ test('entradas estranhas não quebram', () => {
   assert.deepEqual(stepCoop(co, [], farPug, DT, level), []);
   assert.deepEqual(stepCoop(co, [null, { x: NaN, s: NaN }], null, DT, level), []);
   assert.deepEqual(stepCoop(co, [who(0, 5)], null, DT, level), []);
+});
+
+test('marshmallow: quem come (e o parceiro) corre mais rápido por um tempo', () => {
+  const m = level.items.filter((i) => i.kind === 'marsh');
+  assert.ok(m.length >= 12, `poucos marshmallows: ${m.length}`);
+  for (const st of level.stages) assert.ok(m.some((i) => i.s > st.start && i.s < st.end), 'toda etapa tem marshmallow');
+  const co = newCoop(level);
+  assert.deepEqual(stepCoop(co, [who(m[0].x, m[0].s), who(0, 0)], farPug, DT, level), ['marsh']);
+  assert.ok(co.fast > 5);
+  for (let i = 0; i < 7 / DT; i++) stepCoop(co, [who(0, 0), who(0, 0)], farPug, DT, level);
+  assert.equal(co.fast, 0);
+  assert.equal(campHarvest(co, level, 0).lenha + campHarvest(co, level, 0).fruta, 0, 'não conta no jantar');
+  const other = newCoop(level);
+  mergeCoop(other, level, [], [m[0].id]);
+  assert.ok(other.fast > 5, 'o parceiro também ganha');
 });

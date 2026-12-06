@@ -27,9 +27,23 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; co
 #chip.warn { background: #c0392b; }
 #bag {
   position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
-  padding: 8px 14px; border-radius: 14px; background: rgba(255,255,255,.8); font-size: 18px; font-weight: 800; white-space: pre;
-  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+  display: flex; gap: 8px; align-items: center;
 }
+#bag .pill {
+  display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 6px; border-radius: 999px;
+  background: rgba(255,255,255,.92); border: 2px solid rgba(36,50,61,.15); color: #24323d;
+  font-size: 18px; font-weight: 800; box-shadow: 0 2px 6px rgba(0,0,0,.2); font-variant-numeric: tabular-nums;
+}
+#bag .pill[hidden] { display: none; }
+#bag .pill i { font-style: normal; font-size: 22px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #f1e3c8; }
+#bag #bag-fruta i { background: #ffd9d4; }
+#bag .pill.full { background: #dff5d8; border-color: #4caf50; }
+#bag .pill.pop { animation: bagpop .35s ease-out; }
+#bag .fast { background: #fff3c4; border-color: #f5b301; padding-right: 10px; }
+#bag .fast i { background: #ffe066; }
+#bag .fast s { display: block; width: 64px; height: 10px; border-radius: 5px; background: rgba(36,50,61,.18); overflow: hidden; text-decoration: none; }
+#bag .fast u { display: block; height: 100%; background: #f5b301; text-decoration: none; }
+@keyframes bagpop { 0% { transform: scale(1); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
 #pause-btn {
   position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));
   width: 48px; height: 48px; border: 0; border-radius: 14px; background: rgba(255,255,255,.8); font-size: 24px; color: #24323d;

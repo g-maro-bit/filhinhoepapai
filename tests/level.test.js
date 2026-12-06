@@ -82,14 +82,14 @@ test('a trilha faz curvas de verdade, mas suaves e sempre subindo', () => {
   for (let s = 0; s <= level.length; s += 0.5) {
     const x = centerX(level, s), slope = centerSlope(level, s);
     min = Math.min(min, x); max = Math.max(max, x);
-    assert.ok(Math.abs(slope) <= 0.6, `curva fechada demais em ${s}: ${slope}`);
+    assert.ok(Math.abs(slope) <= 1.15, `curva fechada demais em ${s}: ${slope}`);
     const sign = Math.abs(slope) > 0.1 ? Math.sign(slope) : 0;
     if (sign && sign !== prevSign) { turns++; prevSign = sign; }
     assert.ok(heightAt(level, s + 0.5) >= heightAt(level, s), 'continua subindo');
   }
   assert.ok(max > 4 && min < -4, `curvas para os dois lados: ${min}..${max}`);
-  assert.ok(max < 8.5 && min > -8.5);
-  assert.ok(turns >= 10, `poucas curvas: ${turns}`);
+  assert.ok(max < 10.5 && min > -10.5);
+  assert.ok(turns >= 16, `poucas curvas: ${turns}`);
 });
 
 test('a trilha é reta no início e nos acampamentos', () => {

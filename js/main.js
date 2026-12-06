@@ -1,10 +1,10 @@
 // Junta tudo: telas, laço do jogo, câmera e a conversa entre os dois tablets.
 import * as THREE from '../vendor/three.module.js';
-import { buildLevel, centerX, centerSlope } from './level.js';
+import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest } from './coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -321,7 +321,8 @@ function handle(events) {
     else if (e === 'splash') { play('splash'); banner(helpText('Splash! 💦'), 2.5); }
     else if (e === 'hit') { play('hit'); banner(helpText('Ops! 🙈'), 2.5); }
     else if (e === 'rescued') { play('item'); banner('De pé! 🤝', 1.2); }
-    else if (e === 'item') { play('item'); updateBag(); }
+    else if (e === 'item') { play('item'); }
+    else if (e === 'marsh') { play('boost'); banner('Marshmallow! Super corrida ⚡', 1.6); coopTimer = 1; }
     else if (e === 'gate') { play('camp'); banner('Porteira aberta! 🎉'); }
     else if (e === 'boulder') { play('camp'); banner('A pedra rolou! 💪'); }
     else if (e === 'rope') { play('camp'); banner('Corda! Pode subir 🧗'); }
@@ -351,6 +352,7 @@ function sendState(dt) {
   net.send(encodeState(game.player, anim));
   coopTimer += SEND_EVERY;
   if (coopTimer >= 1) { coopTimer = 0; net.send(encodeCoop(game.co)); }
+  updateBag();
   if (game.mode === 'host') {
     net.send(encodePug(game.pug));
     net.send(encodeClock(game.time));
@@ -375,9 +377,26 @@ function gateHint() {
   banner(text, 3);
 }
 function updateBag() {
-  let lenha = 0, fruta = 0;
-  for (const it of level.items) if (game.co.items.has(it.id)) { if (it.kind === 'lenha') lenha++; else fruta++; }
-  $('bag').textContent = `🪵 ${lenha}   🍎 ${fruta}`;
+  // conta só a etapa atual: é o que vai para o próximo jantar
+  const st = stageAt(level, Math.min(game.player.s, level.length - 0.01));
+  const n = { lenha: [0, 0], fruta: [0, 0] };
+  for (const it of level.items) {
+    if (!n[it.kind] || it.s < st.start || it.s >= st.end) continue;
+    n[it.kind][1]++;
+    if (game.co.items.has(it.id)) n[it.kind][0]++;
+  }
+  for (const kind of ['lenha', 'fruta']) {
+    const el = $('bag-' + kind), text = `${n[kind][0]}/${n[kind][1]}`;
+    const b = el.querySelector('b');
+    if (b.textContent === text) continue;
+    const grew = parseInt(b.textContent, 10) < n[kind][0] && b.textContent.split('/')[1] === String(n[kind][1]);
+    b.textContent = text;
+    el.classList.toggle('full', n[kind][1] > 0 && n[kind][0] === n[kind][1]);
+    if (grew) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+  }
+  const fast = game.co.fast > 0;
+  $('bag-fast').hidden = !fast;
+  if (fast) $('bag-fast').querySelector('u').style.width = `${(game.co.fast / FAST_TIME) * 100}%`;
 }
 function place(actor, st, time, a) {
   actor.visible = true;
@@ -396,7 +415,8 @@ function cameraTargets() {
   const back = portrait ? 14 : 12;
   const here = centerX(level, p.s) + p.x * 0.6;
   // A câmera fica atrás, sobre a trilha, e olha para onde a curva vai.
-  camPos.set(here * 0.6 + centerX(level, p.s - back) * 0.4, y + (portrait ? 8.2 : 6.6), -p.s + back);
+  camPos.set(centerX(level, p.s - back) + p.x * 0.5, // a câmera vem pela trilha, para as árvores não taparem
+    y + (portrait ? 8.2 : 6.6), -p.s + back);
   camLook.set(here * 0.5 + centerX(level, p.s + 7) * 0.5, y + 1.2, -p.s - 6);
 }
 function snapCamera() {
@@ -552,6 +572,7 @@ function frame() {
   const mate = duo() ? { x: game.remote.view.x, s: game.remote.view.s, y: game.remote.view.y, down: game.remote.a === 'sit' ? 1 : 0 } : null;
   const coopCtx = {
     open: co.open, held: co.held,
+    speed: co.fast > 0 ? FAST_SPEED : 1,
     limit: p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : undefined, // em dupla só o parceiro levanta quem caiu; sozinho, o pug
     helpers: mate ? (mate.down > 0 ? [] : [mate]) : [game.pug],
     // escadinha: o Filhinho pula mais alto quando está pertinho do Papai

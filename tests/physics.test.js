@@ -247,3 +247,11 @@ test('acampamento obrigatório: o limite segura o jogador', () => {
   assert.ok(p.s <= limit);
   assert.ok(p.s > limit - 0.5);
 });
+
+test('super corrida: anda mais rápido com o marshmallow', () => {
+  const level = buildLevel();
+  const a = newPlayer(level), b = newPlayer(level);
+  stepPlayer(a, { mx: 0, my: 1, jump: false }, 0.05, level, 0);
+  stepPlayer(b, { mx: 0, my: 1, jump: false }, 0.05, level, 0, { open: new Set(), held: new Set(), helpers: [], boost: false, speed: 1.5 });
+  assert.ok(b.s - 2 > (a.s - 2) * 1.4);
+});

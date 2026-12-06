@@ -9,8 +9,11 @@ const PUSH_TIME = 1.2; // segundos empurrando a pedra juntos
 const near = (a, b, r) => !!a && !!b && Math.hypot(a.x - b.x, a.s - b.s) < r;
 
 // fromS: de onde o jogo começa; o que ficou para trás conta como feito.
+export const FAST_TIME = 6; // segundos de corrida rápida por marshmallow
+export const FAST_SPEED = 1.5;
+
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugJob: null };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugJob: null, fast: 0 };
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
   for (const it of level.items) if (it.s < fromS) co.items.add(it.id);
   return co;
@@ -27,12 +30,13 @@ export function stepCoop(co, people, pug, dt, level) {
   const me = crew[0];
   const actors = alone ? [...crew, pug] : crew;
   co.pressed.clear();
+  co.fast = Math.max(0, co.fast - dt);
   co.pugJob = null;
 
   for (const it of level.items) {
     if (!co.items.has(it.id) && crew.some((p) => p.down <= 0 && near(p, it, ITEM_R))) {
       co.items.add(it.id);
-      events.push('item');
+      if (it.kind === 'marsh') { co.fast = FAST_TIME; events.push('marsh'); } else events.push('item');
     }
   }
 
@@ -94,7 +98,11 @@ export function stepCoop(co, people, pug, dt, level) {
 // Junta o que o outro tablet já abriu/coletou. Aceita só ids válidos.
 export function mergeCoop(co, level, openIds, itemIds) {
   for (const id of openIds || []) if (Number.isInteger(id) && id >= 0 && id < level.gates.length && level.gates[id].kind !== 'ponte') co.open.add(id);
-  for (const id of itemIds || []) if (Number.isInteger(id) && id >= 0 && id < level.items.length) co.items.add(id);
+  for (const id of itemIds || []) {
+    if (!Number.isInteger(id) || id < 0 || id >= level.items.length || co.items.has(id)) continue;
+    co.items.add(id);
+    if (level.items[id].kind === 'marsh') co.fast = FAST_TIME; // o parceiro comeu: os dois correm
+  }
 }
 
 // Quantos itens de cada tipo foram coletados na etapa que termina no acampamento dado.
@@ -103,7 +111,7 @@ export function campHarvest(co, level, campIndex) {
   const out = { lenha: 0, fruta: 0, total: 0 };
   if (!st) return out;
   for (const it of level.items) {
-    if (it.s < st.start || it.s >= st.end) continue;
+    if (it.kind === 'marsh' || it.s < st.start || it.s >= st.end) continue;
     out.total++;
     if (co.items.has(it.id)) out[it.kind]++;
   }

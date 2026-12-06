@@ -7,8 +7,8 @@ import { makeCritter } from './characters.js';
 const FLAT_HALF = 8; // faixa plana em volta da trilha, onde ficam água e acampamentos
 
 const BIOMES = {
-  grama: { ground: 0x6fae4f, trail: 0xc9a36b, sky: 0x9fd3f5, tree: 0x2f7d3b, trees: 0.5, rocks: 0.1 },
-  floresta: { ground: 0x4c8f45, trail: 0xb08a5a, sky: 0x8fcbe8, tree: 0x1f6a34, trees: 1, rocks: 0.1 },
+  grama: { ground: 0x6fae4f, trail: 0xc9a36b, sky: 0x9fd3f5, tree: 0x2f7d3b, trees: 0.7, rocks: 0.1, wall: 0.35, fog: [38, 115] },
+  floresta: { ground: 0x3d7a3c, trail: 0x9c7a50, sky: 0x86b3a8, tree: 0x18552b, trees: 1.3, rocks: 0.1, wall: 1, fog: [14, 62] },
   pedra: { ground: 0x9a9a8c, trail: 0xb9a98a, sky: 0xa9cfe6, tree: 0x4d7a4a, trees: 0.2, rocks: 0.8 },
   neve: { ground: 0xeef3f7, trail: 0xcfd8dc, sky: 0xc9e2f2, tree: 0xdfeee6, trees: 0.35, rocks: 0.4 },
   cume: { ground: 0xffffff, trail: 0xd9e2e8, sky: 0xd8ecf8, tree: 0xe6f2ee, trees: 0.08, rocks: 0.6 },
@@ -195,6 +195,17 @@ export function buildWorld(scene, level) {
     lenha: () => { const grp = new THREE.Group(); for (const [dx, dy, rz] of [[-0.14, 0, 0.1], [0.14, 0, -0.1], [0, 0.2, 0]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.7, 6), solid(0x8a5a2b)); m.rotation.set(Math.PI / 2, 0, rz); m.position.set(dx, dy, 0); grp.add(m); } return grp; },
     fruta: () => { const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), solid(0xe53935))); const leaf = new THREE.Mesh(boxG(0.2, 0.05, 0.1), solid(0x3ba55d)); leaf.position.set(0.08, 0.28, 0); leaf.rotation.z = 0.5; grp.add(leaf); return grp; },
   };
+  itemGeo.marsh = () => {
+    const grp = new THREE.Group();
+    const puff = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 10), solid(0xfffaf2));
+    const toast = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.07, 10), solid(0xf2c9a0));
+    toast.position.y = 0.12;
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), solid(0x8a5a2b));
+    stick.position.y = -0.4;
+    grp.add(puff, toast, stick);
+    grp.rotation.z = 0.35;
+    return grp;
+  };
   const items = level.items.map((it) => {
     const mesh = itemGeo[it.kind]();
     mesh.position.set(C(it.s) + it.x, H(it.s) + 0.6, -it.s);
@@ -255,6 +266,30 @@ export function buildWorld(scene, level) {
       }
     }
   }
+  // floresta fechada: uma parede de árvores altas colada na trilha, e cogumelos no chão
+  const fireflySpots = [];
+  for (let s = 6; s < level.length; s += 1.1) {
+    const b = biomeAt(s);
+    if (!b.wall || level.camps.some((c) => Math.abs(c.s - s) < 8)) continue;
+    for (const side of [-1, 1]) {
+      if (rand() > b.wall) continue;
+      const off = side * (6 + rand() * 4.5);
+      const x = C(s) + off, y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
+      const k = 1.3 + rand() * 0.9;
+      props.add(boxG(0.34, 1.6, 0.34), 0x4a2f1a, x, y + 0.8 * k, z, { sx: k, sy: k, sz: k });
+      for (let i = 0; i < 4; i++) props.add(cone(1.25 - i * 0.24, 1.4, 6), i % 2 ? b.tree : 0x1f6a34, x, y + (2 + i * 0.8) * k, z, { sx: k, sy: k, sz: k, ry: rand() * 3 });
+      if (b.wall === 1 && rand() < 0.3) {
+        const mx = C(s) + side * (3.4 + rand() * 0.9), my = H(s) + sideY(side * 3.6, s);
+        props.add(new THREE.CylinderGeometry(0.06, 0.08, 0.3, 5), 0xf4ecd8, mx, my + 0.15, z);
+        props.add(cone(0.24, 0.2, 7), rand() < 0.5 ? 0xd9412f : 0x8e5bd1, mx, my + 0.38, z);
+      }
+      if (b.wall === 1 && rand() < 0.5) fireflySpots.push(C(s) + (rand() * 2 - 1) * 5, H(s) + 0.6 + rand() * 2.4, -s);
+    }
+  }
+  const flyGeo = new THREE.BufferGeometry();
+  flyGeo.setAttribute('position', new THREE.Float32BufferAttribute(fireflySpots, 3));
+  const flies = new THREE.Points(flyGeo, new THREE.PointsMaterial({ color: 0xfff27a, size: 5, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false }));
+  scene.add(flies);
   // pico ao fundo, para dar um alvo
   props.add(cone(70, 80, 6), 0x8c97a6, -30, H(level.length) - 8, -level.length - 150);
   props.add(cone(22, 26, 6), 0xffffff, -30, H(level.length) + 45.2, -level.length - 150);
@@ -360,6 +395,11 @@ export function buildWorld(scene, level) {
       for (let i = 0; i < fp.count; i++) fp.array[i * 3 + 2] = Math.sin(t * 6 + flagBase[i * 3] * 3) * 0.12 * (flagBase[i * 3] + 0.75);
       fp.needsUpdate = true;
       sky.set(biomeAt(focusS).sky);
+      const fogTo = biomeAt(focusS).fog || [45, 130];
+      scene.fog.near += (fogTo[0] - scene.fog.near) * 0.03;
+      scene.fog.far += (fogTo[1] - scene.fog.far) * 0.03;
+      flies.position.y = Math.sin(t * 0.9) * 0.25;
+      flies.material.opacity = 0.55 + 0.4 * Math.sin(t * 2.3);
       const night = camp ? camp.night : 0;
       if (camp) {
         // Dia -> pôr do sol -> noite, direto (sem a troca lenta de bioma).

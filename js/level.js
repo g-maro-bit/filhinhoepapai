@@ -148,6 +148,13 @@ export function buildLevel() {
     if (busy.some(([a, b]) => at > a && at < b)) continue;
     level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: level.items.length % 2 ? 'fruta' : 'lenha' });
   }
+  // Marshmallows: quem come corre mais rápido por um tempinho.
+  for (let s = 16; s < level.length - 10; s += 17 + rand() * 9) {
+    let at = round2(s);
+    for (let tries = 0; tries < 6 && busy.some(([a, b]) => at > a && at < b); tries++) at = round2(at + 1.5);
+    if (busy.some(([a, b]) => at > a && at < b) || level.items.some((i) => Math.abs(i.s - at) < 1.5)) continue;
+    level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: 'marsh' });
+  }
   return level;
 }
 
@@ -188,7 +195,7 @@ const smooth = (v, a, b) => {
 export function centerX(level, s) {
   let w = smooth(s, 4, 30);
   for (const c of level.camps) w *= smooth(Math.abs(s - c.s), 6, 30);
-  return w * (6 * Math.sin(s * 0.057) + 1.4 * Math.sin(s * 0.14 + 1.3)) || 0;
+  return w * (7.5 * Math.sin(s * 0.085) + 2.2 * Math.sin(s * 0.21 + 1.3)) || 0;
 }
 // Inclinação lateral da curva (quanto o meio da trilha anda para o lado a cada passo para cima).
 export function centerSlope(level, s) {
