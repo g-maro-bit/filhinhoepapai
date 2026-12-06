@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { buildLevel, centerX, centerSlope } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
-import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, decode } from './protocol.js';
+import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, decode, VERSION } from './protocol.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -163,7 +163,7 @@ function onNetOpen() {
   game.connected = true;
   lastHeard = now();
   chip('Juntos! 🎉');
-  setTimeout(() => { if (game.connected) chip(''); }, 2500);
+  setTimeout(() => { if (game.connected && !game.mismatch) chip(''); }, 2500);
   play('camp');
   if (game.mode === 'guest') {
     startPlaying('guest', 'filho');
@@ -191,6 +191,9 @@ function onNetMessage(raw) {
   } else if (msg.t === 's') {
     if (!game.remote) game.remote = { ...msg, view: { ...msg } };
     else Object.assign(game.remote, msg);
+    // Versões diferentes mostram trilhas e regras diferentes: avisa em vez de deixar confuso.
+    game.mismatch = msg.v !== VERSION;
+    if (game.mismatch) chip('Versões diferentes: recarreguem a página nos dois tablets', true);
     if (game.mode === 'guest' && !synced) {
       // Começa do mesmo acampamento que o Papai.
       synced = true;
@@ -484,9 +487,9 @@ function frame() {
     const index = campToPlay(p.camp, otherCamp, campDone, lastCamp);
     if (index >= 0) startCamping(index);
     else if (p.camp > campDone && p.camp < lastCamp && otherCamp !== null && otherCamp < p.camp) {
-      chip('Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' para acampar…');
+      if (!game.mismatch) chip('Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' para acampar…');
       waitingChip = true;
-    } else if (waitingChip) { chip(''); waitingChip = false; }
+    } else if (waitingChip) { if (!game.mismatch) chip(''); waitingChip = false; }
   }
   if (camping) {
     if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
@@ -548,6 +551,7 @@ function frame() {
   renderer.render(scene, camera);
 }
 
+$('version').textContent = 'versão ' + VERSION;
 refreshMenu();
 show('p-main');
 frame();

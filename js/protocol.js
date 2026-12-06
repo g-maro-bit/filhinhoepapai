@@ -1,6 +1,9 @@
 // Mensagens entre os dois tablets. Tudo que chega é validado antes de usar.
 import { TRAIL_HALF } from './level.js';
 
+// Sobe a cada mudança que altera a trilha ou as regras: os dois tablets precisam ter a mesma.
+export const VERSION = 4;
+
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem I e O, que confundem
 const ANIMS = ['idle', 'run', 'jump', 'ouch', 'happy'];
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -20,7 +23,7 @@ export function normalizeCode(text) {
 
 export const peerIdFor = (code) => 'filhinhoepapai-' + code;
 
-export const encodeState = (p, anim) => ({ t: 's', x: r2(p.x), s: r2(p.s), y: r2(p.y), ry: r2(p.ry), a: anim, c: p.camp });
+export const encodeState = (p, anim) => ({ t: 's', x: r2(p.x), s: r2(p.s), y: r2(p.y), ry: r2(p.ry), a: anim, c: p.camp, v: VERSION });
 export const encodePug = (pug) => ({ t: 'p', x: r2(pug.x), s: r2(pug.s), y: r2(pug.y), ry: r2(pug.ry), a: pug.anim });
 export const encodeClock = (t) => ({ t: 'c', time: r2(t) });
 
@@ -37,6 +40,9 @@ export function decode(msg, level) {
     ry: clamp(msg.ry, -7, 7),
     a: ANIMS.includes(msg.a) ? msg.a : 'idle',
   };
-  if (msg.t === 's') out.c = Number.isInteger(msg.c) ? clamp(msg.c, -1, level.camps.length - 1) : -1;
+  if (msg.t === 's') {
+    out.c = Number.isInteger(msg.c) ? clamp(msg.c, -1, level.camps.length - 1) : -1;
+    out.v = Number.isInteger(msg.v) ? msg.v : 0; // 0 = versão antiga, que não dizia a versão
+  }
   return out;
 }
