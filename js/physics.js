@@ -83,6 +83,12 @@ export function stepPlayer(p, input, dtRaw, level, t, coop = NO_COOP) {
     ns = p.s < log.s ? log.s - LOG_HALF : log.s + LOG_HALF;
     blocked = true;
   }
+  // Árvores caídas fecham a trilha depois da caverna (não passa nem pulando).
+  const fallen = level.cave && level.cave.fallenS;
+  if (fallen) {
+    if (p.s < fallen && ns > fallen - 0.8) { ns = fallen - 0.8; blocked = true; }
+    else if (p.s > fallen && p.s < fallen + 3 && ns < fallen + 0.8) { ns = fallen + 0.8; blocked = true; }
+  }
   // Desafios de dupla fechados seguram a passagem.
   let climbing = false;
   for (const g of level.gates) {

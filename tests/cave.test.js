@@ -2,13 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newCaveState, stepCave, flicker, caveCenter, CAVE_LEN, CAVE_HALF, ZOMBIE_HOMES, CHECKPOINTS, SHAFTS, DRIPS } from '../js/cave.js';
 import { buildLevel } from '../js/level.js';
+import { newPlayer, stepPlayer } from '../js/physics.js';
 
 const DT = 1 / 60;
 const level = buildLevel();
 
-test('a caverna fica logo depois do 1º acampamento e sai no penúltimo', () => {
-  assert.ok(level.cave.s > level.camps[0].s + 8 && level.cave.s < level.camps[1].s - 20, `caverna em ${level.cave.s}`);
-  assert.equal(level.cave.exitCamp, level.camps.length - 2);
+test('depois do 1º acampamento, árvores caídas fecham a trilha e a caverna sai logo depois delas', () => {
+  const { s, fallenS, exitS } = level.cave;
+  assert.ok(s > level.camps[0].s + 8 && s < level.camps[1].s - 20, `caverna em ${s}`);
+  assert.ok(fallenS > s && exitS > fallenS + 15 && exitS < fallenS + 60, `árvores em ${fallenS}, saída em ${exitS}`);
+  assert.ok(!level.items.some((it) => it.s > fallenS - 1 && it.s < exitS), 'nada para pegar atrás das árvores');
+  assert.ok(!level.pugStops.some((st) => st.s > fallenS - 1 && st.s < exitS));
+  assert.deepEqual(level.items.map((i) => i.id), level.items.map((_, i) => i));
+  assert.deepEqual(level.pugStops.map((i) => i.id), level.pugStops.map((_, i) => i));
+  const wood = level.items.filter((i) => i.kind === 'lenha' && i.s > level.stages[1].start && i.s < level.stages[1].end);
+  assert.ok(wood.length >= 3, 'ainda dá lenha para o 2º acampamento');
   assert.ok(level.cave.x < 0, 'à esquerda');
   assert.ok(!level.gates.some((g) => level.cave.s > g.s0 - 3 && level.cave.s < g.s1 + 3));
   assert.ok(!level.streams.some((st) => level.cave.s > st.s0 - 2 && level.cave.s < st.s1 + 2));
@@ -55,4 +63,16 @@ test('desviando dos zumbis dá para atravessar a caverna inteira', () => {
   assert.ok(st.done, `parou em ${st.s.toFixed(1)}`);
   assert.ok(ev.includes('exit'));
   assert.ok(ev.filter((e) => e === 'caught').length <= 2, `pego ${ev.filter((e) => e === 'caught').length} vezes`);
+});
+
+test('as árvores caídas não deixam passar, nem pulando, dos dois lados', () => {
+  const { fallenS, exitS } = level.cave;
+  const open = { open: new Set(), held: new Set(), helpers: [], boost: false };
+  const p = { ...newPlayer(level, 0), s: fallenS - 3, camp: 0 };
+  for (let t = 0; t < 4; t += DT) stepPlayer(p, { mx: 0, my: 1, jump: true }, DT, level, t, open);
+  assert.ok(p.s < fallenS, `passou: ${p.s}`);
+  const q = { ...newPlayer(level, 0), s: fallenS + 2, camp: 0 };
+  for (let t = 0; t < 3; t += DT) stepPlayer(q, { mx: 0, my: -1, jump: false }, DT, level, t, open);
+  assert.ok(q.s > fallenS, 'do outro lado também não volta');
+  assert.ok(exitS > fallenS);
 });

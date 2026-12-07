@@ -41,7 +41,7 @@ npm run e2e     # navegador (precisa do Playwright instalado)
 - **Ezio fujão**: o Ezio se esconde num arbusto; achem ele para a porteira abrir.
 - **Xixi do Ezio**: em cada etapa ele para numa árvore para fazer xixi e empaca lá; alguém precisa ir buscá-lo.
 - **Pum do Ezio**: de vez em quando ele solta um pum e sobe uma fumaça verde; quem fica perto põe a mão no nariz e quase não anda.
-- **Caverna dos zumbis**: logo depois do 1º acampamento, à esquerda, tem a boca de uma caverna. Entrando (os dois juntos), o jogo vira primeira pessoa: um túnel cheio de curvas, luz piscando pelos buracos do teto, água e sangue de zumbi pingando, e 4 zumbis para desviar. Quem é pego volta um pouco. O Ezio vai junto e late quando tem zumbi perto. A caverna sai no penúltimo acampamento.
+- **Caverna dos zumbis**: logo depois do 1º acampamento, à esquerda, tem a boca de uma caverna. Entrando (os dois juntos), o jogo vira primeira pessoa: um túnel cheio de curvas, luz piscando pelos buracos do teto, água e sangue de zumbi pingando, e 4 zumbis para desviar. Quem é pego volta um pouco. O Ezio vai junto e late quando tem zumbi perto. Logo depois dela, árvores caídas fecham a trilha, então a caverna é obrigatória; ela sai do outro lado das árvores, uma ou duas curvas adiante.
 - **Paredão da neve**: 5 degraus seguidos; nos 2 últimos o Filhinho prende uma âncora e o Papai sobe de rapel.
 - **Porteira**: um em cada placa vermelha.
 - **Ponte levadiça**: um segura a placa enquanto o outro atravessa, depois troca.

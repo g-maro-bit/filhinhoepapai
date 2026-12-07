@@ -476,7 +476,7 @@ export function buildWorld(scene, level) {
       const off = side * (5.6 + far * far * 26);
       const x = C(s) + off;
       if (nearCamp && Math.abs(off) < 15) continue;
-      if (level.cave && side < 0 && Math.abs(s - level.cave.s) < 8 && Math.abs(off) < 16) continue; // a boca da caverna fica livre
+      if (level.cave && side < 0 && (Math.abs(s - level.cave.s) < 8 || Math.abs(s - level.cave.exitS) < 8) && Math.abs(off) < 16) continue; // a boca da caverna fica livre
       if (s < 9 && Math.abs(off) < 13) { rand(); continue; }
       const y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       if (r < b.trees * 0.75) {
@@ -495,38 +495,58 @@ export function buildWorld(scene, level) {
   const caveEyes = new THREE.Group();
   if (level.cave) {
     const cs = level.cave.s, at = (ds) => C(cs + ds), y0 = H(cs);
-    // tudo num grupo virado para quem vem subindo a trilha (meio de frente, meio de lado)
-    const mouth = new THREE.Group();
-    mouth.position.set(C(cs) - 4.3, y0, -cs);
-    mouth.rotation.y = 0.9;
-    scene.add(mouth);
-    const rockMat = [0x6e665c, 0x5f584f].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true }));
-    [[0, 1.6, -2.6, 2.8], [-2.1, 1.1, -0.9, 1.6], [2.1, 1.1, -0.9, 1.6], [0, 3.6, -1.2, 1.6], [-1.7, 0.45, 0.2, 0.9], [1.7, 0.45, 0.2, 0.9],
-      [-1.2, 2.7, -0.6, 1.0], [1.2, 2.7, -0.6, 1.0], [-3.1, 2, -2.5, 2.3], [3.1, 2, -2.5, 2.3], [0, 3.2, -4.6, 3.3], [-0.7, 0.15, 0.7, 0.35]]
-      .forEach(([x, y, z, r], i) => {
-        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), rockMat[i % 2]);
-        m.position.set(x, y, z);
-        m.rotation.set(i, i * 2, 0);
-        m.scale.y = 0.92;
+    const caveMouth = (ms, turn, eyes) => {
+      // tudo num grupo virado para quem vem subindo a trilha (meio de frente, meio de lado)
+      const mouth = new THREE.Group();
+      mouth.position.set(C(ms) - 4.3, H(ms), -ms);
+      mouth.rotation.y = turn;
+      scene.add(mouth);
+      const rockMat = [0x6e665c, 0x5f584f].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true }));
+      [[0, 1.6, -2.6, 2.8], [-2.1, 1.1, -0.9, 1.6], [2.1, 1.1, -0.9, 1.6], [0, 3.6, -1.2, 1.6], [-1.7, 0.45, 0.2, 0.9], [1.7, 0.45, 0.2, 0.9],
+        [-1.2, 2.7, -0.6, 1.0], [1.2, 2.7, -0.6, 1.0], [-3.1, 2, -2.5, 2.3], [3.1, 2, -2.5, 2.3], [0, 3.2, -4.6, 3.3], [-0.7, 0.15, 0.7, 0.35]]
+        .forEach(([x, y, z, r], i) => {
+          const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), rockMat[i % 2]);
+          m.position.set(x, y, z);
+          m.rotation.set(i, i * 2, 0);
+          m.scale.y = 0.92;
+          mouth.add(m);
+        });
+      // o buraco: várias manchas pretas sobrepostas, para a borda ficar irregular
+      const dark = new THREE.MeshBasicMaterial({ color: 0x050403 });
+      [[0, 1.15, 1.25, 1.3], [0, 1.95, 0.95, 0.75], [0.45, 0.65, 0.8, 0.7], [-0.45, 0.7, 0.85, 0.75], [0.15, 2.35, 0.55, 0.4]].forEach(([x, y, sx, sy], i) => {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(1, 9), dark);
+        m.scale.set(sx, sy, 1);
+        m.position.set(x, y, 0.3 + i * 0.005);
         mouth.add(m);
       });
-    // o buraco: várias manchas pretas sobrepostas, para a borda ficar irregular
-    const dark = new THREE.MeshBasicMaterial({ color: 0x050403 });
-    [[0, 1.15, 1.25, 1.3], [0, 1.95, 0.95, 0.75], [0.45, 0.65, 0.8, 0.7], [-0.45, 0.7, 0.85, 0.75], [0.15, 2.35, 0.55, 0.4]].forEach(([x, y, sx, sy], i) => {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(1, 9), dark);
-      m.scale.set(sx, sy, 1);
-      m.position.set(x, y, 0.3 + i * 0.005);
-      mouth.add(m);
-    });
-    // olhinhos vermelhos piscando lá dentro
-    for (const [x, y] of [[-0.5, 1.3], [0.55, 0.85]]) {
-      for (const e of [-0.09, 0.09]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff3b2f }));
-        eye.position.set(x + e, y, 0.34);
-        caveEyes.add(eye);
+      if (!eyes) return;
+      // olhinhos vermelhos piscando lá dentro
+      for (const [x, y] of [[-0.5, 1.3], [0.55, 0.85]]) {
+        for (const e of [-0.09, 0.09]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff3b2f }));
+          eye.position.set(x + e, y, 0.34);
+          caveEyes.add(eye);
+        }
       }
-    }
-    mouth.add(caveEyes);
+      mouth.add(caveEyes);
+    };
+    caveMouth(cs, 0.9, true);
+    caveMouth(level.cave.exitS, 0.5, false); // a saída, logo depois das árvores caídas
+    // árvores caídas atravessando a trilha: o caminho fica fechado
+    const fs = level.cave.fallenS, fy = H(fs);
+    [[-0.5, 0.55, 0.35, 0.45], [0.6, 0.5, -0.3, 0.4], [0.05, 1.25, 0.1, 0.38], [-1.2, 0.45, -0.15, 0.32]].forEach(([ds, y, rot, r], i) => {
+      const len = 17;
+      props.add(new THREE.CylinderGeometry(r, r * 1.15, len, 7), i % 2 ? 0x6b4423 : 0x5d3b1f, C(fs + ds), fy + y, -(fs + ds), { rz: Math.PI / 2, ry: rot });
+      // galhos e folhas ainda verdes, caídos junto
+      for (let k = 0; k < 5; k++) {
+        const along = -6 + k * 3 + hash(i, k) * 1.5;
+        const bx = C(fs + ds) + Math.cos(rot) * along, bz = -(fs + ds) + Math.sin(rot) * along;
+        props.add(new THREE.CylinderGeometry(0.06, 0.1, 1.2, 5), 0x5d3b1f, bx, fy + y + 0.5, bz, { rz: 0.6 * (k % 2 ? 1 : -1), rx: 0.4 });
+        props.add(cone(0.8, 1.4, 6), 0x2f6b35, bx, fy + y + 0.8, bz + 0.3, { rx: 1.2 * (k % 2 ? 1 : -1), ry: k });
+      }
+      // raiz arrancada numa ponta
+      props.add(new THREE.IcosahedronGeometry(0.9, 0), 0x4a3524, C(fs + ds) + (i % 2 ? 8.5 : -8.5), fy + y + 0.2, -(fs + ds), { sx: 0.5 });
+    });
     // placa de madeira
     const cv = document.createElement('canvas');
     cv.width = 256; cv.height = 96;
@@ -557,7 +577,7 @@ export function buildWorld(scene, level) {
     if (!b.wall || level.camps.some((c) => s > c.s - 18 && s < c.s + 8)) continue;
     for (const side of [-1, 1]) {
       if (rand() > b.wall) continue;
-      if (level.cave && side < 0 && Math.abs(s - level.cave.s) < 6) continue;
+      if (level.cave && side < 0 && (Math.abs(s - level.cave.s) < 6 || Math.abs(s - level.cave.exitS) < 6)) continue;
       const off = side * (7 + rand() * 4.5);
       const x = C(s) + off, y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       const k = 1.3 + rand() * 0.9;

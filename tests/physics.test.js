@@ -152,6 +152,12 @@ function botRun(seconds = 900) {
       input.my = Math.abs(p.s - sp.s) < 0.4 ? 0 : (p.s < sp.s ? 1 : -1) * (off > 0.5 ? 0.3 : 1);
       input.jump = false;
     }
+    if (level.cave && p.s > level.cave.fallenS - 1.5 && p.s < level.cave.fallenS) {
+      // árvores caídas: o robô "atravessa a caverna" e sai do outro lado
+      Object.assign(p, { s: level.cave.exitS + 1.5, x: -1, y: heightAt(level, level.cave.exitS + 1.5), vy: 0, onGround: true, wet: 0 });
+      Object.assign(pug, { s: level.cave.exitS + 2.5, x: -0.5 });
+      events.push('cave');
+    }
     const coop = { open: co.open, held: co.held, helpers: [pug], boost: false };
     events.push(...stepPlayer(p, input, DT, level, t, coop));
     events.push(...stepCoop(co, [p], pug, DT, level));
@@ -163,6 +169,7 @@ function botRun(seconds = 900) {
 test('a trilha inteira é vencível sozinho, com o pug ajudando nos desafios de dupla', () => {
   const { p, co, events, t } = botRun();
   assert.ok(events.includes('summit'), `parou em s=${p.s.toFixed(1)} após ${t.toFixed(0)}s`);
+  assert.ok(events.includes('cave'), 'as árvores caídas obrigam a passar pela caverna');
   assert.equal(events.filter((e) => e === 'camp').length, 3);
   assert.equal(events.filter((e) => e === 'splash' || e === 'hit').length, 0, 'o robô não deveria errar');
   for (const [ev, kind] of [['gate', 'botoes'], ['boulder', 'pedra'], ['pugback', 'pug']]) {

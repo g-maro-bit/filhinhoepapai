@@ -382,7 +382,7 @@ const DIG_AT = 1.8; // segundos antes da avalanche em que começam a cavar
 function handle(events) {
   for (const e of events) {
     if (e === 'jump') play('jump');
-    else if (e === 'bump') { play('bump'); gateHint(); }
+    else if (e === 'bump') { play('bump'); if (level.cave && Math.abs(game.player.s - level.cave.fallenS) < 1.5) banner('Árvores caídas! 🌲 Entrem na caverna 🕳️', 3); else gateHint(); }
     else if (e === 'boost') { play('boost'); banner('Escadinha! 🚀', 1.2); }
     else if (e === 'splash') { play('splash'); banner(helpText('Splash! 💦'), 2.5); }
     else if (e === 'icefall') { play('splash'); banner(helpText('Caiu no buraco de gelo! 🧊 Só dá pela ponte.'), 3); }
@@ -720,6 +720,7 @@ function campFrame(t, dt) {
 }
 
 // ---------- caverna dos zumbis (primeira pessoa) ----------
+// Árvores caídas fecham a trilha depois do 1º acampamento: o caminho é pela caverna, que sai logo depois delas.
 let inCave = null;
 const zone = (o) => !!o && Math.abs(o.s - level.cave.s) < 1.5 && o.x < -2.1;
 // 'go' = entrar agora, 'wait' = esperando o parceiro na entrada, 'near' = a caverna está ali, '' = nada
@@ -727,7 +728,7 @@ function caveDoor() {
   const p = game.player;
   if (!level.cave || p.camp !== 0 || campDone < 0 || p.down > 0) return '';
   if (zone(p)) return !duo() || game.remote.k === 1 || zone(game.remote.view) ? 'go' : 'wait';
-  return Math.abs(p.s - level.cave.s) < 7 ? 'near' : '';
+  return p.s > level.cave.s - 7 && p.s < level.cave.fallenS + 0.5 ? 'near' : '';
 }
 function enterCave() {
   const st = newCaveState();
@@ -741,16 +742,12 @@ function enterCave() {
   banner('Caverna dos zumbis! 🧟 Desviem deles!', 3);
 }
 function leaveCave() {
-  const exitCamp = level.cave.exitCamp;
+  // sai por outra boca de caverna, logo depois das árvores caídas
+  const out = level.cave.exitS + 1.5;
   scene.add(actors.pug, actors[other()]);
-  game.player = newPlayer(level, exitCamp);
-  game.player.x = game.me === 'pai' ? -0.8 : 0.8;
-  game.player.s += 1.2;
-  game.player.y = world.heightAt(game.player.s);
-  campDone = Math.max(campDone, exitCamp);
-  saveCamp(campDone);
-  resetCoop(game.player.s, game.co.round); // o que ficou para trás conta como feito
-  game.pug = newPug(level, game.player.s);
+  Object.assign(game.player, { x: game.me === 'pai' ? -1.6 : -0.6, s: out, y: world.heightAt(out), vy: 0, onGround: true, down: 0, stun: 0, ry: 0, wet: 0 });
+  Object.assign(game.pug, { x: -1.1, s: out + 1, y: world.heightAt(out + 1) });
+  if (game.remote) Object.assign(game.remote.view, game.remote);
   inCave = null;
   $('hud').classList.remove('cave');
   $('fade').classList.remove('on', 'red');
@@ -758,7 +755,7 @@ function leaveCave() {
   updateBag();
   snapCamera();
   play('camp');
-  banner(`Saíram da caverna! 🌄 Acampamento ${exitCamp + 1}`, 3);
+  banner('Saíram da caverna! 🌄 Ufa, passamos as árvores caídas!', 3);
 }
 function caveFrame(t, dt) {
   if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
@@ -859,7 +856,7 @@ function frame() {
     }
     const door = caveDoor();
     if (!wait && door === 'wait') wait = `Esperando o ${partnerName()} na entrada da caverna… 🕳️`;
-    else if (!wait && door === 'near') wait = duo() ? 'Uma caverna! 🕳️🧟 Os dois juntos na entrada (à esquerda) para entrar' : 'Uma caverna! 🕳️🧟 Entre pela esquerda';
+    else if (!wait && door === 'near') wait = duo() ? 'Árvores caídas no caminho! 🌲 Entrem os dois juntos na caverna, à esquerda 🕳️' : 'Árvores caídas no caminho! 🌲 Entre na caverna, à esquerda 🕳️';
     const nextWell = level.wells.find((w) => !game.co.drunk.has(w.id) && Math.abs(w.s - p.s) < 6);
     if (!wait && nextWell) wait = (game.co.drinkT[nextWell.id] || 0) > 0 ? 'Bebendo água… 💧' : duo() ? 'Um pocinho! Os dois pertinho dele para beber 💧' : 'Um pocinho! Chegue pertinho para beber 💧';
     if (!wait && game.co.drunk.size < level.wells.length && p.s > level.summit - 16) wait = `Antes do topo, bebam água nos ${level.wells.length} pocinhos 💧 (${game.co.drunk.size}/${level.wells.length})`;

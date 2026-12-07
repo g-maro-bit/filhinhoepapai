@@ -230,6 +230,15 @@ try {
     await page.waitForTimeout(1200);
     await shot(page, '7-entrada-caverna');
     assert.match(await page.textContent('#chip'), /caverna/i);
+    // as árvores caídas não deixam seguir pela trilha
+    await game(page, () => { const g = window.__game; g.player.s = g.level.cave.fallenS - 2; g.player.x = 0.5; });
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(1200);
+    await page.keyboard.up('ArrowUp');
+    assert.ok(await game(page, () => window.__game.player.s < window.__game.level.cave.fallenS), 'árvores fecham a trilha');
+    assert.match(await page.textContent('#banner'), /Árvores caídas/);
+    await shot(page, '7-arvores-caidas');
+    await game(page, () => { const g = window.__game; g.player.s = g.level.cave.s - 1.4; g.player.x = -0.5; });
     await game(page, () => { const g = window.__game; g.player.s = g.level.cave.s; g.player.x = -2.6; });
     await page.waitForFunction(() => !!window.__game.cave, null, { timeout: 3000 });
     await page.waitForTimeout(1500);
@@ -246,11 +255,12 @@ try {
     await shot(page, '7-fim-caverna');
     await game(page, () => { const c = window.__game.cave; c.st.s = 129.9; c.st.zombies.forEach((z) => { z.s = 0; }); });
     await page.waitForFunction(() => !window.__game.cave, null, { timeout: 5000 });
-    const out = await game(page, () => ({ camp: window.__game.player.camp, s: window.__game.player.s, at: window.__game.level.camps[2].s }));
-    assert.equal(out.camp, 2, 'sai no penúltimo acampamento');
+    const out = await game(page, () => ({ camp: window.__game.player.camp, s: window.__game.player.s, exit: window.__game.level.cave.exitS }));
+    assert.equal(out.camp, 0, 'continua na mesma etapa');
+    assert.ok(Math.abs(out.s - out.exit) < 3, `sai logo depois das árvores (${out.s})`);
     await page.waitForTimeout(800);
     await shot(page, '7-saida');
-    step('caverna: sai no penúltimo acampamento');
+    step('caverna: sai logo depois das árvores caídas');
     await context.close();
   }
 

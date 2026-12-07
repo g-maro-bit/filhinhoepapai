@@ -219,13 +219,33 @@ export function buildLevel() {
     level.wells.push({ id: level.wells.length, x: level.wells.length ? -1.7 : 1.7, s: at });
   }
   // Caverna dos zumbis: logo depois do 1º acampamento, à esquerda, entrando na montanha.
-  // É um atalho: sai no penúltimo acampamento.
+  // Logo depois dela, árvores caídas fecham a trilha: o único jeito é pela caverna, que sai 1 ou 2 curvas adiante.
   const caveOk = (at) => free(at, 1.5) && !level.gates.some((g) => at > g.s0 - 3 && at < g.s1 + 3)
     && !level.pugStops.some((p) => Math.abs(p.s - at) < 6) && !level.peeSpots.some((p) => Math.abs(p.s - at) < 6)
     && !level.streams.some((st) => at > st.s0 - 2 && at < st.s1 + 2);
   let caveS = round2(level.camps[0].s + 14);
   while (!caveOk(caveS) && caveS < level.camps[0].s + 60) caveS = round2(caveS + 1);
-  level.cave = { s: caveS, x: -2.7, exitCamp: level.camps.length - 2 };
+  const fallenS = round2(caveS + 4.5);
+  const exitOk = (at) => !level.gates.some((g) => at > g.s0 - 4 && at < g.s1 + 4)
+    && !level.streams.some((st) => at > st.s0 - 7 && at < st.s1 + 3) && !level.logs.some((l) => Math.abs(l.s - at) < 2.5)
+    && !level.critters.some((c) => Math.abs(c.s - at) < 2.5) && !level.peeSpots.some((p) => Math.abs(p.s - at) < 6);
+  let exitS = round2(fallenS + 18);
+  while (!exitOk(exitS)) exitS = round2(exitS + 0.5);
+  level.cave = { s: caveS, x: -2.7, exitS, fallenS };
+  // O trecho atrás das árvores caídas fica de fora: sem coleta, sem parada do Ezio, e o desafio dali conta como feito.
+  const hidden = (at) => at > fallenS - 1 && at < exitS;
+  for (const g of level.gates) if (g.s0 > fallenS && g.s1 < exitS) g.skip = true;
+  // a lenha que ficaria escondida vai para logo depois da saída (a fogueira ainda precisa dela)
+  let moved = 0;
+  for (const it of level.items) {
+    if (it.kind !== 'lenha' || !hidden(it.s)) continue;
+    let at = round2(exitS + 4 + moved * 2.5);
+    for (let tries = 0; tries < 30 && !free(at, 1.6); tries++) at = round2(at + 1.3);
+    it.s = at;
+    moved++;
+  }
+  level.items = level.items.filter((it) => !hidden(it.s)).map((it, id) => ({ ...it, id }));
+  level.pugStops = level.pugStops.filter((st) => !hidden(st.s)).map((st, id) => ({ ...st, id }));
   return level;
 }
 
