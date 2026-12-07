@@ -220,6 +220,11 @@ try {
     await b.waitForFunction(() => window.__game.remote.a === 'sit', null, { timeout: 4000 });
     await game(b, (plates) => { const g = window.__game; g.player.x = plates[0].x + 0.8; g.player.s = plates[0].s; }, door.plates);
     await a.waitForFunction(() => window.__game.player.down === 0, null, { timeout: 4000 });
+    assert.ok(await game(a, () => window.__game.cuddle > 0), 'fica sentado recebendo carinho');
+    await a.waitForFunction(() => window.__game.remote.a === 'pet', null, { timeout: 3000 });
+    await a.waitForTimeout(300);
+    await shot(a, '8c-carinho');
+    await a.waitForFunction(() => window.__game.cuddle === 0, null, { timeout: 4000 });
     step('em dupla: o parceiro levanta quem caiu');
 
     // Coleta: o que um pega some para os dois.

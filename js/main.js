@@ -326,6 +326,7 @@ function resetCoop(fromS, round) {
   game.co.round = round;
 }
 
+const CUDDLE = 1.5; // segundos de carinho depois do resgate
 const DIG_AT = 1.8; // segundos antes da avalanche em que começam a cavar
 
 // ---------- laço ----------
@@ -336,7 +337,14 @@ function handle(events) {
     else if (e === 'boost') { play('boost'); banner('Escadinha! 🚀', 1.2); }
     else if (e === 'splash') { play('splash'); banner(helpText('Splash! 💦'), 2.5); }
     else if (e === 'hit') { play('hit'); banner(helpText('Ops! 🙈'), 2.5); }
-    else if (e === 'rescued') { play('item'); banner('De pé! 🤝', 1.2); }
+    else if (e === 'rescued') {
+      // fica sentadinho mais um pouco, recebendo carinho (ou lambida) de quem veio ajudar
+      const p = game.player;
+      const byMate = duo() && game.remote.a !== 'sit' && Math.hypot(game.remote.view.x - p.x, game.remote.view.s - p.s) < 2.2;
+      game.cuddle = CUDDLE;
+      play('item');
+      banner(byMate ? 'Carinho cura tudo ❤️' : 'Lambida do pug! 👅❤️', 1.6);
+    }
     else if (e === 'item') { play('item'); coopTimer = 1; }
     else if (e === 'marsh') { play('boost'); banner('Marshmallow! Super corrida ⚡', 1.6); coopTimer = 1; }
     else if (e === 'gate') { play('camp'); banner('Porteira aberta! 🎉'); }
@@ -611,7 +619,8 @@ function frame() {
       banner('Cavem um buraco! ⛏️', 1.4);
     }
   }
-  const inp = game.paused || game.hiding ? { mx: 0, my: 0, jump: false } : input.read();
+  game.cuddle = Math.max(0, (game.cuddle || 0) - dt);
+  const inp = game.paused || game.hiding || game.cuddle > 0 ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
   const co = game.co;
@@ -634,7 +643,11 @@ function frame() {
     events.push(...stepAvalanche(co, p, dt, level, Math.random, game.mode !== 'guest'));
   }
   handle(events);
-  anim = game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 ? 'sit' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  // quem está pertinho do parceiro caído faz carinho nele
+  const facing = (from, to) => Math.atan2(to.x - from.x, to.s - from.s);
+  const petting = !!mate && mate.down > 0 && p.down <= 0 && game.cuddle <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 2;
+  if (petting) p.ry = facing(p, mate);
+  anim = game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
   const inHole = (actor, st, a, shown) => {
@@ -661,6 +674,9 @@ function frame() {
     game.pug.anim = game.pugTarget.a;
   } else if (!game.paused) {
     stepPug(game.pug, [p, game.connected ? game.remote : null], dt, level, co.pugJob);
+    // o pug lambe quem está sentado no chão pertinho dele
+    const sad = [p.down > 0 || game.cuddle > 0 ? p : null, mate && mate.down > 0 ? mate : null].find((who) => who && Math.hypot(who.x - game.pug.x, who.s - game.pug.s) < 1.9);
+    if (sad) { game.pug.anim = 'lick'; game.pug.ry = facing(game.pug, sad); }
   }
   // o pug se esconde junto no buraco de quem está pertinho
   const pugHides = (game.hiding || (game.connected && game.remote && (game.remote.a === 'dig' || game.remote.a === 'hide'))) && avalSafe(game.pug, p);

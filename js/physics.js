@@ -1,7 +1,8 @@
 // Física do jogador: pura, sem DOM. Muta o jogador e devolve os eventos do passo.
-import { TRAIL_HALF, heightAt, critterX, campIndexAt, isSafeInStream, BOOST_V } from './level.js';
+import { TRAIL_HALF, heightAt, critterX, campIndexAt, isSafeInStream, BOOST_V, centerSlope } from './level.js';
 
 export const SPEED = 6;
+export const WALK = 0.8; // fração da velocidade ao andar no chão
 export const JUMP_V = 9;
 export const GRAVITY = 22;
 export const MAX_DT = 0.05;
@@ -68,8 +69,12 @@ export function stepPlayer(p, input, dtRaw, level, t, coop = NO_COOP) {
   if (mag > 1) { mx /= mag; my /= mag; }
   if (mag > 0.05) p.ry = Math.atan2(mx, my);
 
-  p.x = clamp(p.x + mx * SPEED * (coop.speed || 1) * dt, -X_LIMIT, X_LIMIT);
-  let ns = clamp(p.s + my * SPEED * (coop.speed || 1) * dt, 0, level.length);
+  // No chão o passo é mais calmo, e nas curvas (onde a trilha anda de lado) não acelera.
+  // No ar vale a velocidade cheia, para o pulo alcançar o mesmo de sempre.
+  const walk = p.onGround ? WALK : 1;
+  const along = p.onGround ? WALK / Math.hypot(1, centerSlope(level, p.s)) : 1;
+  p.x = clamp(p.x + mx * SPEED * walk * (coop.speed || 1) * dt, -X_LIMIT, X_LIMIT);
+  let ns = clamp(p.s + my * SPEED * along * (coop.speed || 1) * dt, 0, level.length);
 
   // Tronco é sólido para quem está abaixo do topo dele.
   const log = logAt(level, ns);

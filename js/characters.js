@@ -111,6 +111,8 @@ export function makePerson(who) {
     } else if (anim === 'happy') {
       lift = 2.6 + Math.sin(time * 9) * 0.3;
       bob = Math.abs(Math.sin(time * 7)) * 0.25;
+    } else if (anim === 'pet') {
+      tilt = 0.22;
     } else if (anim === 'dig') {
       bob = -0.25 * o.scale;
       tilt = 0.6;
@@ -125,7 +127,8 @@ export function makePerson(who) {
     legs[1].rotation.x = sit ? -1.35 : anim === 'jump' ? -swing * 1.4 : -swing;
     for (const arm of arms) {
       // sentado: mãos para a frente, perto do fogo, mexendo de leve
-      arm.rotation.x = anim === 'dig' ? -1.3 + Math.sin(time * 24 + arm.userData.side * 1.5) * 0.7
+      arm.rotation.x = anim === 'pet' ? (arm.userData.side > 0 ? -1.35 + Math.sin(time * 9) * 0.3 : 0)
+        : anim === 'dig' ? -1.3 + Math.sin(time * 24 + arm.userData.side * 1.5) * 0.7
         : sit ? -1.0 + Math.sin(time * 3 + arm.userData.side) * 0.12 : lift ? -lift : swing * arm.userData.side * 0.9;
       arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
     }
@@ -183,9 +186,11 @@ export function makePug() {
     g.rotation.y = happy ? Math.sin(time * 4) * 0.6 : 0;
     tail.rotation.z = sleep ? 0 : Math.sin(time * (happy ? 25 : 8)) * 0.4;
     head.rotation.z = anim === 'idle' ? Math.sin(time * 1.3) * 0.18 : 0;
-    head.rotation.x = sleep ? 0.6 : 0;
+    const lick = anim === 'lick';
+    head.rotation.x = sleep ? 0.6 : lick ? -0.25 + Math.sin(time * 14) * 0.3 : 0;
     g.scale.y = 0.62 * (sleep ? 0.8 + Math.sin(time * 1.5) * 0.03 : 1);
-    tongue.scale.y = sleep ? 0.3 : 0.6 + Math.abs(Math.sin(time * 6)) * 0.5;
+    tongue.scale.set(lick ? 1.5 : 1, sleep ? 0.3 : lick ? 1.6 + Math.sin(time * 14) * 0.8 : 0.6 + Math.abs(Math.sin(time * 6)) * 0.5, lick ? 1.4 : 0.6);
+    if (lick) { tail.rotation.z = Math.sin(time * 28) * 0.5; g.position.y = Math.abs(Math.sin(time * 7)) * 0.08; }
   };
   return root;
 }
