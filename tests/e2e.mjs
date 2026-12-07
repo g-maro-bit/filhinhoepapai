@@ -191,12 +191,15 @@ try {
     await shot(page, '6-lambida');
     step('Ezio: lambida do lado de quem caiu');
     await game(page, () => { const g = window.__game; g.player.down = 0; g.pug.s = g.player.s + 0.8; g.pug.x = g.player.x + 0.4; });
-    await page.waitForFunction(() => document.getElementById('hug').classList.contains('near'), null, { timeout: 4000 });
-    await page.click('#hug', { force: true });
-    await page.waitForFunction(() => window.__game.anim === 'pet' && /Carinho no Ezio/.test(document.getElementById('banner').textContent), null, { timeout: 2000 });
-    await page.waitForTimeout(500);
-    await shot(page, '6-carinho-ezio');
-    step('chameguinho sozinho: carinho no Ezio');
+    await page.waitForTimeout(1500);
+    assert.ok(!(await page.isVisible('#hug')), 'sozinho não tem botão de chameguinho');
+    assert.notEqual(await game(page, () => window.__game.anim), 'pet', 'parado perto do Ezio não fica fazendo carinho');
+    // Ezio empacado: dá o espetinho sem ficar fazendo carinho nele
+    await game(page, () => { const g = window.__game; const st = g.level.pugStops[0]; g.co.stuck = st.id; g.co.stuckT = 99; g.co.feedT = 0.5; g.pug.s = st.s; g.pug.x = st.x; g.player.s = st.s - 0.8; g.player.x = st.x; });
+    await page.waitForTimeout(300);
+    assert.notEqual(await game(page, () => window.__game.anim), 'pet', 'dando o espetinho sem carinho');
+    await game(page, () => { const g = window.__game; g.co.stuck = null; g.co.feedT = 0; for (const st of g.level.pugStops) g.co.fed.add(st.id); });
+    step('sem carinho no Ezio: nem parado perto, nem empacado, e sozinho sem botão de chameguinho');
 
     // Ventania: separados, o vento leva de volta ao acampamento; juntos, o Papai monta a barraca.
     const windAt = await game(page, () => { const g = window.__game; g.player.camp = 9; g.player.s = g.level.camps[2].s + 40; g.player.x = 0; g.pug.s = g.player.s - 20; g.co.aval = null; g.co.wind = 0.15; return g.player.s; });
@@ -265,6 +268,7 @@ try {
     assert.ok(await page.isVisible('#look') && !(await page.isVisible('#jump')) && !(await page.isVisible('#hug')), 'na caverna: câmera no lugar do pular');
     await page.keyboard.down('KeyE');
     await page.waitForFunction(() => window.__game.cave.yaw > 2.8, null, { timeout: 3000 });
+    assert.ok(Math.abs(await game(page, () => window.__game.cave.ry - window.__game.cave.yaw)) < 0.01, 'na caverna o corpo vira para onde a câmera olha');
     await shot(page, '7-olhando-para-tras');
     await page.keyboard.up('KeyE');
     await page.waitForFunction(() => Math.abs(window.__game.cave.yaw) < 0.3, null, { timeout: 3000 });

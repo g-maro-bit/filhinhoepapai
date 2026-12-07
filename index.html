@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="26">
+<html lang="pt-BR" data-v="27">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -34,7 +34,7 @@
   <div id="overlay">
     <div class="panel" id="p-main">
       <h1>Filhinho e Papai<br><span>na Montanha</span></h1>
-      <div id="version">versão 26</div>
+      <div id="version">versão 27</div>
       <p id="saved" hidden></p>
       <button class="big" id="b-host">Criar sala <small>(Papai)</small></button>
       <button class="big ghost" id="b-join">Entrar na sala <small>(Filhinho)</small></button>
@@ -106,6 +106,8 @@
       }
     }
   } catch (e) { /* sem rede ou sem armazenamento: segue com o que tem */ }
+  // o visual (cores, botões) também: sem isto, um tablet com a cópia antiga mostrava botões fora do lugar
+  document.querySelector('link[rel=stylesheet]').href = 'css/style.css?v=' + latest;
   import('./js/main.js');
 })();
 </script>

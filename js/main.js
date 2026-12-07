@@ -788,7 +788,7 @@ function caveFrame(t, dt) {
     else if (e === 'exit') play('item');
   }
   const moving = Math.hypot(inp.mx, inp.my) > 0.1 && st.stun <= 0;
-  if (moving) c.ry = Math.atan2(inp.mx, Math.max(inp.my, 0.2));
+  c.ry = c.yaw; // o corpo fica virado para onde a câmera olha: o outro vê para onde você está olhando de verdade
   anim = moving ? 'run' : 'idle';
   // Ezio vai um pouquinho na frente, farejando; late quando tem zumbi perto
   const pug = c.pug, target = { x: Math.max(-1.6, Math.min(1.6, st.x + (st.x > 0 ? -1.3 : 1.3))), s: Math.min(CAVE_LEN, st.s + 3.4) };
@@ -821,7 +821,7 @@ function caveFrame(t, dt) {
 }
 Object.defineProperty(game, 'cave', { get: () => inCave });
 
-// ---------- chameguinho: pertinho do outro, um abraço (sozinho, um carinho no Ezio) ----------
+// ---------- chameguinho: pertinho do outro, um abraço (só em dupla) ----------
 const HUG_TIME = 2.4, HUG_RANGE_NEAR = 2.3;
 function hugBuddy() {
   const p = game.player;
@@ -830,13 +830,13 @@ function hugBuddy() {
     const m = game.remote.view;
     return !game.remote.k && game.remote.a !== 'sit' && Math.hypot(m.x - p.x, m.s - p.s) < HUG_RANGE_NEAR ? m : null;
   }
-  return Math.hypot(game.pug.x - p.x, game.pug.s - p.s) < HUG_RANGE_NEAR ? game.pug : null;
+  return null;
 }
 function startHug() {
   if (!hugBuddy() || (game.hugT || 0) > 0) return;
   game.hugT = HUG_TIME;
   play('hug');
-  banner(duo() ? 'Chameguinho! 🤗❤️' : 'Carinho no Ezio! 🐶❤️', 1.8);
+  banner('Chameguinho! 🤗❤️', 1.8);
   hearts.t = 0;
 }
 on('hug', startHug);
@@ -1013,6 +1013,7 @@ function frame() {
   if (duo() && game.remote.a === 'hug' && game.hugT <= 0 && !game.hugSeen && hugBuddy()) startHug();
   game.hugSeen = duo() && game.remote.a === 'hug';
   $('hug').classList.toggle('near', !!hugBuddy());
+  $('hug').hidden = !duo(); // chameguinho é dos dois: sozinho não aparece
   const inp = game.paused || game.hiding || game.shelter || game.cuddle > 0 || game.pugDrama > 0 || game.hugT > 0 || throwing || game.lift || (game.treeFall !== null && game.treeFall < 1.6) ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
@@ -1071,8 +1072,6 @@ function frame() {
   if (petting) p.ry = facing(p, mate);
   const tentK = co.wind === null ? 0 : Math.max(0, Math.min(1, (WIND_BUILD - co.wind) / 1.4, (co.wind + WIND_GUST) / 0.5));
   const builder = game.me === 'pai' || !duo();
-  const feeding = co.feedT > 0 && Math.hypot(game.pug.x - p.x, game.pug.s - p.s) < 1.9;
-  if (feeding) p.ry = facing(p, game.pug);
   const chase = game.co.pugAway !== null ? level.gates[game.co.pugAway] : null;
   // na última fuga, eles chamam o Ezio (só o aviso, sem gesto de braço)
   const lastCall = !!chase && game.co.pugHop === chase.spots.length - 1 && game.co.callT > 0;
@@ -1086,18 +1085,18 @@ function frame() {
   if (wallG) p.ry = 0;
   const drinking = level.wells.some((w) => (co.drinkT[w.id] || 0) > 0 && Math.hypot(w.x - p.x, w.s - p.s) < 2.3);
   const stinky = inFart(co, p) && p.down <= 0 && p.onGround;
-  const hugging = game.hugT > 0 && p.down <= 0;
+  const hugging = game.hugT > 0 && p.down <= 0 && duo();
   if (hugging) {
     // chega bem pertinho e fica de frente para o outro
-    const buddy = duo() ? game.remote.view : game.pug;
+    const buddy = game.remote.view;
     const d = Math.hypot(buddy.x - p.x, buddy.s - p.s);
-    const want = duo() ? 0.62 : 0.9;
+    const want = 0.62;
     if (d > want + 0.02) { const k = Math.min(1, dt * 4) * (d - want) / d; p.x += (buddy.x - p.x) * k; p.s += (buddy.s - p.s) * k; }
     p.ry = facing(p, buddy);
     hearts.position.set(centerX(level, (p.s + buddy.s) / 2) + (p.x + buddy.x) / 2, world.heightAt(p.s) + 2.1, -(p.s + buddy.s) / 2);
   }
   if (throwing) p.ry = 0;
-  anim = lifting ? 'held' : game.fly > 0 && !p.onGround ? 'flip' : throwing ? (remoteA === 'held' ? 'lift' : 'throw') : hugging ? (duo() ? 'hug' : 'pet') : wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  anim = lifting ? 'held' : game.fly > 0 && !p.onGround ? 'flip' : throwing ? (remoteA === 'held' ? 'lift' : 'throw') : hugging ? 'hug' : wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
   co.shelters = game.shelter ? [{ ...game.shelterAt, k: tentK }] : [];
@@ -1144,7 +1143,6 @@ function frame() {
       game.pug.ry = facing(game.pug, p);
     }
   }
-  if (game.hugT > 0 && !duo()) { game.pug.anim = 'lick'; game.pug.ry = facing(game.pug, p); }
   hearts.t += dt;
   hearts.visible = hearts.t < HUG_TIME;
   hearts.children.forEach((h, i) => {
