@@ -135,6 +135,10 @@ export function makePerson(who) {
       tilt = 0.25;
       spin = Math.sin(time * 5) * 0.12;
       bob = Math.sin(time * 10) * 0.03;
+    } else if (anim === 'hug') {
+      // abraço: bem juntinho, balançando de leve
+      tilt = 0.12;
+      spin = Math.sin(time * 3) * 0.07;
     } else if (anim === 'anchor') {
       // ajoelhado lá em cima, martelando a estaca da âncora
       bob = -0.45 * o.scale;
@@ -172,8 +176,10 @@ export function makePerson(who) {
       // chamando: braço para a frente, dobrando e esticando ("vem cá!")
       arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
       if (anim === 'call' && arm.userData.side > 0) arm.rotation.z = 0.35 + Math.sin(time * 9) * 0.25;
+      if (anim === 'hug') arm.rotation.z = -arm.userData.side * (0.75 + Math.sin(time * 3) * 0.08); // braços envolvendo o outro
       if (anim === 'stink') arm.rotation.z = arm.userData.side > 0 ? -0.55 : -0.5 + Math.sin(time * 16) * 0.4; // mão vem até o nariz
       arm.rotation.x = anim === 'call' ? (arm.userData.side > 0 ? -1.35 - (Math.sin(time * 9) * 0.5 + 0.5) * 0.85 : 0.1)
+        : anim === 'hug' ? -1.25
         : anim === 'stink' ? (arm.userData.side > 0 ? -2.75 : -1.4 + Math.sin(time * 16) * 0.6)
         : anim === 'anchor' ? (arm.userData.side > 0 ? -2.2 + Math.abs(Math.sin(time * 8)) * 1.3 : -1.1)
         : anim === 'climb' ? -2.7 + Math.sin(time * 10 + (arm.userData.side > 0 ? 0 : Math.PI)) * 0.45

@@ -736,6 +736,8 @@ function enterCave() {
   inCave = { st, ry: 0, pug: { x: 0.9, s: 0.2, y: 0, ry: 0, anim: 'run' }, leaving: 0, barkT: 0, groanT: 0, dripT: 1, scare: 0, warned: false };
   cave3d.scene.add(actors.pug, actors[other()]);
   $('hud').classList.add('cave');
+  input.setLookMode(true);
+  setTimeout(() => { if (inCave && !inCave.looked) banner('Arraste o 📷 para olhar em volta 👀', 2.5); }, 3300);
   $('fade').classList.add('on');
   setTimeout(() => $('fade').classList.remove('on'), 350);
   play('groan');
@@ -750,6 +752,7 @@ function leaveCave() {
   if (game.remote) Object.assign(game.remote.view, game.remote);
   inCave = null;
   $('hud').classList.remove('cave');
+  input.setLookMode(false);
   $('fade').classList.remove('on', 'red');
   chip('');
   updateBag();
@@ -760,8 +763,13 @@ function leaveCave() {
 function caveFrame(t, dt) {
   if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
   const c = inCave, st = c.st;
-  const inp = game.paused || c.leaving ? { mx: 0, my: 0, jump: false } : input.read();
+  const inp = game.paused || c.leaving ? { mx: 0, my: 0, jump: false, lookX: 0, lookY: 0 } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
+  // câmera: arrastando, olha para os lados e para trás; soltando, volta devagar para a frente
+  if (inp.lookX || inp.lookY) c.looked = true;
+  const ek = Math.min(1, dt * 7);
+  c.yaw = (c.yaw || 0) + ((inp.lookX || 0) * Math.PI - (c.yaw || 0)) * ek;
+  c.pitch = (c.pitch || 0) + ((inp.lookY || 0) * 0.45 - (c.pitch || 0)) * ek;
   const mate = duo() && game.remote.k === 1 ? game.remote.view : null;
   if (mate) smooth(mate, game.remote, 1 - Math.exp(-dt * 12));
   const events = game.paused ? [] : stepCave(st, inp, dt, game.time, mate ? [mate] : []);
@@ -806,10 +814,48 @@ function caveFrame(t, dt) {
   } else chip(`Caverna dos zumbis 🧟 · ${Math.round((st.s / CAVE_LEN) * 100)}% do caminho`);
   sendState(dt);
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').hidden = true;
-  cave3d.update(game.time, st, game.me === 'pai' ? 1.55 : 1.1, moving ? 1 : 0, c.scare);
+  cave3d.update(game.time, st, game.me === 'pai' ? 1.55 : 1.1, moving ? 1 : 0, c.scare, c.yaw, c.pitch);
   if (c.leaving && t - c.leaving > 0.7) leaveCave();
 }
 Object.defineProperty(game, 'cave', { get: () => inCave });
+
+// ---------- chameguinho: pertinho do outro, um abraço (sozinho, um carinho no Ezio) ----------
+const HUG_TIME = 2.4, HUG_RANGE_NEAR = 2.3;
+function hugBuddy() {
+  const p = game.player;
+  if (inCave || camping || ending || opening || p.down > 0 || !p.onGround) return null;
+  if (duo()) {
+    const m = game.remote.view;
+    return !game.remote.k && game.remote.a !== 'sit' && Math.hypot(m.x - p.x, m.s - p.s) < HUG_RANGE_NEAR ? m : null;
+  }
+  return Math.hypot(game.pug.x - p.x, game.pug.s - p.s) < HUG_RANGE_NEAR ? game.pug : null;
+}
+function startHug() {
+  if (!hugBuddy() || (game.hugT || 0) > 0) return;
+  game.hugT = HUG_TIME;
+  play('hug');
+  banner(duo() ? 'Chameguinho! 🤗❤️' : 'Carinho no Ezio! 🐶❤️', 1.8);
+  hearts.t = 0;
+}
+on('hug', startHug);
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyH' && game.mode !== 'menu') startHug(); });
+// coraçõezinhos subindo em cima do abraço
+const hearts = new THREE.Group();
+hearts.t = 99;
+{
+  const red = new THREE.MeshBasicMaterial({ color: 0xff4f7a });
+  for (let i = 0; i < 3; i++) {
+    const h = new THREE.Group();
+    for (const sx of [-0.09, 0.09]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), red); b.position.set(sx, 0.05, 0); h.add(b); }
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 8), red);
+    tip.rotation.z = Math.PI;
+    tip.position.y = -0.1;
+    h.add(tip);
+    hearts.add(h);
+  }
+  hearts.visible = false;
+  scene.add(hearts);
+}
 
 let last = now();
 function frame() {
@@ -933,7 +979,12 @@ function frame() {
   game.cuddle = Math.max(0, (game.cuddle || 0) - dt);
   game.pugDrama = Math.max(0, (game.pugDrama || 0) - dt);
   if (game.co.stuck !== null && (game.barkT = (game.barkT || 0) - dt) <= 0) { play('bark'); game.barkT = 2.4; }
-  const inp = game.paused || game.hiding || game.shelter || game.cuddle > 0 || game.pugDrama > 0 ? { mx: 0, my: 0, jump: false } : input.read();
+  game.hugT = Math.max(0, (game.hugT || 0) - dt);
+  // o outro começou um abraço pertinho de mim: abraço junto
+  if (duo() && game.remote.a === 'hug' && game.hugT <= 0 && !game.hugSeen && hugBuddy()) startHug();
+  game.hugSeen = duo() && game.remote.a === 'hug';
+  $('hug').classList.toggle('near', !!hugBuddy());
+  const inp = game.paused || game.hiding || game.shelter || game.cuddle > 0 || game.pugDrama > 0 || game.hugT > 0 ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
   const co = game.co;
@@ -979,7 +1030,17 @@ function frame() {
   if (wallG) p.ry = 0;
   const drinking = level.wells.some((w) => (co.drinkT[w.id] || 0) > 0 && Math.hypot(w.x - p.x, w.s - p.s) < 2.3);
   const stinky = inFart(co, p) && p.down <= 0 && p.onGround;
-  anim = wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  const hugging = game.hugT > 0 && p.down <= 0;
+  if (hugging) {
+    // chega bem pertinho e fica de frente para o outro
+    const buddy = duo() ? game.remote.view : game.pug;
+    const d = Math.hypot(buddy.x - p.x, buddy.s - p.s);
+    const want = duo() ? 0.62 : 0.9;
+    if (d > want + 0.02) { const k = Math.min(1, dt * 4) * (d - want) / d; p.x += (buddy.x - p.x) * k; p.s += (buddy.s - p.s) * k; }
+    p.ry = facing(p, buddy);
+    hearts.position.set(centerX(level, (p.s + buddy.s) / 2) + (p.x + buddy.x) / 2, world.heightAt(p.s) + 2.1, -(p.s + buddy.s) / 2);
+  }
+  anim = hugging ? (duo() ? 'hug' : 'pet') : wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
   co.shelters = game.shelter ? [{ ...game.shelterAt, k: tentK }] : [];
@@ -1026,6 +1087,16 @@ function frame() {
       game.pug.ry = facing(game.pug, p);
     }
   }
+  if (game.hugT > 0 && !duo()) { game.pug.anim = 'lick'; game.pug.ry = facing(game.pug, p); }
+  hearts.t += dt;
+  hearts.visible = hearts.t < HUG_TIME;
+  hearts.children.forEach((h, i) => {
+    const u = hearts.t - i * 0.35;
+    h.visible = u > 0;
+    h.position.set(Math.sin(u * 3 + i * 2) * 0.35, u * 0.6, 0);
+    h.scale.setScalar(Math.max(0.01, Math.min(1, u * 3) * (1 - Math.max(0, u - 1.4))));
+    h.lookAt(camera.position);
+  });
   // o Ezio se esconde junto no buraco de quem está pertinho
   const pugHides = (game.hiding || (game.connected && game.remote && (game.remote.a === 'dig' || game.remote.a === 'hide'))) && avalSafe(game.pug, p);
   place(actors.pug, game.pug, t, pugHides ? 'sleep' : game.pug.anim);

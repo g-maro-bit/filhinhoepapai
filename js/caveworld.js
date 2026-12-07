@@ -137,7 +137,7 @@ export function buildCave() {
     return mesh;
   });
 
-  const look = new THREE.Vector3();
+  const look = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   return {
     scene, camera,
     // Põe um boneco (Ezio, o parceiro) no túnel.
@@ -147,8 +147,9 @@ export function buildCave() {
       actor.rotation.y = Math.PI - Math.atan2(Math.sin(st.ry) + caveSlope(st.s) * Math.cos(st.ry), Math.cos(st.ry));
       actor.userData.animate(anim, time);
     },
-    // eye = altura dos olhos; walk = 0..1 (balança a cabeça ao andar); scare = tremida quando é pego.
-    update(time, st, eye, walk, scare) {
+    // eye = altura dos olhos; walk = 0..1 (balança a cabeça ao andar); scare = tremida quando é pego;
+    // yaw/pitch = para onde a câmera está olhando (0 = para a frente do túnel; π = para trás).
+    update(time, st, eye, walk, scare, yaw = 0, pitch = 0) {
       const f = shafts.map((sh) => flicker(time, sh.i));
       shafts.forEach((sh, i) => {
         sh.light.intensity = 32 * f[i];
@@ -179,8 +180,10 @@ export function buildCave() {
       const shake = scare > 0 ? (Math.random() - 0.5) * 0.18 * scare : 0;
       camera.position.copy(W(st.s, st.x + shake, eye + bob));
       const ahead = 3.5;
-      look.copy(W(st.s + ahead, st.x * 0.7, eye - 0.15));
-      camera.lookAt(look);
+      look.copy(W(st.s + ahead, st.x * 0.7, eye - 0.15)).sub(camera.position);
+      look.applyAxisAngle(UP, -yaw);
+      look.y -= pitch * 3;
+      camera.lookAt(look.add(camera.position));
     },
     resize(aspect) {
       camera.aspect = aspect;

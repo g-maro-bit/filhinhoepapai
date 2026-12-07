@@ -37,6 +37,7 @@ const SOUNDS = {
   groan: () => { tone(95, 70, 1.1, 'sawtooth', 0.09); tone(120, 80, 0.9, 'triangle', 0.08, 0.15); },
   scare: () => { tone(900, 200, 0.35, 'sawtooth', 0.12); tone(60, 40, 0.6, 'square', 0.12); },
   drip: () => tone(1500 + Math.random() * 600, 600, 0.12, 'sine', 0.035),
+  hug: () => [660, 784, 988].forEach((f, i) => tone(f, f * 1.02, 0.28, 'sine', 0.1, i * 0.12)),
   camp: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.14, i * 0.13)),
   summit: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.14, i * 0.16)),
 };

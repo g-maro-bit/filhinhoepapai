@@ -190,6 +190,13 @@ try {
     await page.waitForTimeout(1300);
     await shot(page, '6-lambida');
     step('Ezio: lambida do lado de quem caiu');
+    await game(page, () => { const g = window.__game; g.player.down = 0; g.pug.s = g.player.s + 0.8; g.pug.x = g.player.x + 0.4; });
+    await page.waitForFunction(() => document.getElementById('hug').classList.contains('near'), null, { timeout: 4000 });
+    await page.click('#hug', { force: true });
+    await page.waitForFunction(() => window.__game.anim === 'pet' && /Carinho no Ezio/.test(document.getElementById('banner').textContent), null, { timeout: 2000 });
+    await page.waitForTimeout(500);
+    await shot(page, '6-carinho-ezio');
+    step('chameguinho sozinho: carinho no Ezio');
 
     // Ventania: separados, o vento leva de volta ao acampamento; juntos, o Papai monta a barraca.
     const windAt = await game(page, () => { const g = window.__game; g.player.camp = 9; g.player.s = g.level.camps[2].s + 40; g.player.x = 0; g.pug.s = g.player.s - 20; g.co.aval = null; g.co.wind = 0.15; return g.player.s; });
@@ -246,6 +253,19 @@ try {
     await game(page, () => { const c = window.__game.cave; c.st.s = 13; c.st.x = 0.8; c.pug.s = 15; });
     await page.waitForTimeout(900);
     await shot(page, '7-zumbi');
+    assert.ok(await page.isVisible('#look') && !(await page.isVisible('#jump')) && !(await page.isVisible('#hug')), 'na caverna: câmera no lugar do pular');
+    await page.keyboard.down('KeyE');
+    await page.waitForFunction(() => window.__game.cave.yaw > 2.8, null, { timeout: 3000 });
+    await shot(page, '7-olhando-para-tras');
+    await page.keyboard.up('KeyE');
+    await page.waitForFunction(() => Math.abs(window.__game.cave.yaw) < 0.3, null, { timeout: 3000 });
+    // arrastando a câmera com o dedo/mouse na metade direita
+    await page.mouse.move(1000, 600);
+    await page.mouse.down();
+    await page.mouse.move(930, 600, { steps: 4 });
+    await page.waitForFunction(() => window.__game.cave.yaw < -1.5, null, { timeout: 3000 });
+    await page.mouse.up();
+    step('caverna: botão de câmera para olhar para os lados e para trás');
     await game(page, () => { const c = window.__game.cave; const z = c.st.zombies[0]; c.st.s = z.s - 0.3; c.st.x = z.x; });
     await page.waitForFunction(() => /zumbi pegou/.test(document.getElementById('banner').textContent), null, { timeout: 5000 });
     assert.ok(await game(page, () => window.__game.cave.st.s < 5), 'voltou para o começo');
@@ -255,6 +275,7 @@ try {
     await shot(page, '7-fim-caverna');
     await game(page, () => { const c = window.__game.cave; c.st.s = 129.9; c.st.zombies.forEach((z) => { z.s = 0; }); });
     await page.waitForFunction(() => !window.__game.cave, null, { timeout: 5000 });
+    assert.ok(await page.isVisible('#jump') && !(await page.isVisible('#look')), 'fora da caverna, o pular volta');
     const out = await game(page, () => ({ camp: window.__game.player.camp, s: window.__game.player.s, exit: window.__game.level.cave.exitS }));
     assert.equal(out.camp, 0, 'continua na mesma etapa');
     assert.ok(Math.abs(out.s - out.exit) < 3, `sai logo depois das árvores (${out.s})`);
@@ -368,6 +389,15 @@ try {
     await b.waitForFunction((id) => window.__game.co.items.has(id), item.id, { timeout: 4000 });
     assert.match(await b.textContent('#bag'), /[1-9]/);
     step('em dupla: a coleta vale para os dois');
+    await game(a, () => { const g = window.__game; g.player.s = 12; g.player.x = -0.7; });
+    await game(b, () => { const g = window.__game; g.player.s = 12.4; g.player.x = 0.7; });
+    await a.waitForFunction(() => document.getElementById('hug').classList.contains('near'), null, { timeout: 5000 });
+    await a.click('#hug', { force: true });
+    await a.waitForFunction(() => window.__game.anim === 'hug');
+    await b.waitForFunction(() => window.__game.anim === 'hug', null, { timeout: 4000 });
+    await a.waitForTimeout(700);
+    await shot(a, '8-chameguinho');
+    step('chameguinho em dupla: um aperta, os dois se abraçam');
 
     // Acampar em dupla: quem chega primeiro espera; a cena começa quando os dois chegam.
     const toCamp = () => { const g = window.__game; g.player.s = g.level.camps[0].s - 0.5; };
