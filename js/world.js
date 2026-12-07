@@ -340,6 +340,16 @@ export function buildWorld(scene, level) {
   avalanche.visible = false;
   scene.add(avalanche);
   // barraca rápida da ventania
+  // fumaça verde do pum do Ezio
+  const fartCloud = new THREE.Group();
+  const fartMat = new THREE.MeshLambertMaterial({ color: 0x8bd94a, transparent: true, opacity: 0.5, depthWrite: false, flatShading: true });
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), fartMat);
+    m.userData = { a: (i / 14) * Math.PI * 2 + hash(i, 3), r: 0.25 + hash(i, 5) * 0.75, h: 0.2 + hash(i, 7) * 1.1, z: 0.35 + hash(i, 9) * 0.45 };
+    fartCloud.add(m);
+  }
+  fartCloud.visible = false;
+  scene.add(fartCloud);
   const quickTent = new THREE.Group();
   const tentBody = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.9, 4), new THREE.MeshLambertMaterial({ color: 0xf2a33a, flatShading: true }));
   tentBody.rotation.y = Math.PI / 4;
@@ -479,6 +489,13 @@ export function buildWorld(scene, level) {
         props.add(new THREE.IcosahedronGeometry(0.5, 0), b.tree, x, y + 0.3, z, { sy: 0.7 });
       }
     }
+  }
+  // árvores do xixi do Ezio, coladas na beira da trilha (com uma pocinha amarela embaixo)
+  for (const sp of level.peeSpots || []) {
+    const b = biomeAt(sp.s), x = C(sp.s) + sp.treeX, y = H(sp.s), z = -sp.s;
+    props.add(boxG(0.34, 1.2, 0.34), 0x6b4423, x, y + 0.6, z);
+    for (let i = 0; i < 3; i++) props.add(cone(1.0 - i * 0.22, 1.2, 6), b.tree, x, y + 1.6 + i * 0.7, z, { ry: i });
+    props.add(new THREE.CylinderGeometry(0.35, 0.35, 0.02, 10), 0xe8cf4a, x - Math.sign(sp.treeX) * 0.35, y + 0.03, z);
   }
   // floresta fechada: uma parede de árvores altas colada na trilha, e cogumelos no chão
   const fireflySpots = [];
@@ -627,6 +644,18 @@ export function buildWorld(scene, level) {
           const k = co.open.has(r.g.id) ? 1 : Math.min(1, ((co.anchor && co.anchor[r.g.id]) || 0) / 2.2);
           r.anchor.visible = k > 0;
           r.anchor.position.y = H(r.g.wall) + 0.15 + (1 - k) * 0.35; // vai entrando na rocha a cada martelada
+        }
+        // pum: sai um fiozinho de fumaça, cresce numa nuvem verde e some aos poucos
+        fartCloud.visible = co.fart !== null && co.fart !== undefined && co.fart < 0.3 && !!co.fartAt;
+        if (fartCloud.visible) {
+          const age = 0.3 - co.fart, grow = Math.min(1, age / 0.9), fade = Math.min(1, (co.fart + 5) / 1.2);
+          fartMat.opacity = 0.55 * Math.max(0, fade);
+          fartCloud.position.set(C(co.fartAt.s) + co.fartAt.x, H(co.fartAt.s), -co.fartAt.s);
+          fartCloud.children.forEach((m, i) => {
+            const u = m.userData, wob = Math.sin(t * 2 + i) * 0.15;
+            m.position.set(Math.cos(u.a + t * 0.3) * u.r * 2.3 * grow, u.h * (0.4 + grow) + wob, Math.sin(u.a + t * 0.3) * u.r * 2.3 * grow);
+            m.scale.setScalar(u.z * (0.3 + grow * 0.9));
+          });
         }
         const tent = co.shelters && co.shelters[0];
         quickTent.visible = !!tent && tent.k > 0.02;

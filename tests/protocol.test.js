@@ -49,10 +49,10 @@ test('o número da versão é o mesmo em todo lugar', async () => {
 
 test('lista de abertos e coletados vai e volta; lixo é filtrado', () => {
   const co = { open: new Set([0, 3]), items: new Set([5, 1]) };
-  assert.deepEqual(decode(JSON.parse(JSON.stringify(encodeCoop(co))), level), { t: 'k', o: [0, 3], i: [5, 1], r: 0, a: null, f: [], w: null, d: [] });
-  assert.deepEqual(decode({ t: 'k', r: 2, a: 99 }, level), { t: 'k', o: [], i: [], r: 2, a: 10, f: [], w: null, d: [] });
-  assert.deepEqual(decode({ t: 'k', r: -1, a: 'x' }, level), { t: 'k', o: [], i: [], r: 0, a: null, f: [], w: null, d: [] });
-  assert.deepEqual(decode({ t: 'k', o: 'x', i: [1, -2, 2.5, '3', null, 4] }, level), { t: 'k', o: [], i: [1, 4], r: 0, a: null, f: [], w: null, d: [] });
+  assert.deepEqual(decode(JSON.parse(JSON.stringify(encodeCoop(co))), level), { t: 'k', o: [0, 3], i: [5, 1], r: 0, a: null, f: [], w: null, d: [], u: [], g: null });
+  assert.deepEqual(decode({ t: 'k', r: 2, a: 99 }, level), { t: 'k', o: [], i: [], r: 2, a: 10, f: [], w: null, d: [], u: [], g: null });
+  assert.deepEqual(decode({ t: 'k', r: -1, a: 'x' }, level), { t: 'k', o: [], i: [], r: 0, a: null, f: [], w: null, d: [], u: [], g: null });
+  assert.deepEqual(decode({ t: 'k', o: 'x', i: [1, -2, 2.5, '3', null, 4] }, level), { t: 'k', o: [], i: [1, 4], r: 0, a: null, f: [], w: null, d: [], u: [], g: null });
   assert.equal(decode({ t: 'k', o: Array(5000).fill(1) }, level).o.length, 300);
   assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, a: 'sit' }, level).a, 'sit');
   assert.equal(decode({ t: 'k', w: 3 }, level).w, 3);

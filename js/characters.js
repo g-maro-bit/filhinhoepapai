@@ -130,6 +130,11 @@ export function makePerson(who) {
       bob = Math.abs(Math.sin(time * 7)) * 0.25;
     } else if (anim === 'call') {
       tilt = -0.05;
+    } else if (anim === 'stink') {
+      // que fedor! mão no nariz, a outra abanando, cambaleando
+      tilt = 0.25;
+      spin = Math.sin(time * 5) * 0.12;
+      bob = Math.sin(time * 10) * 0.03;
     } else if (anim === 'anchor') {
       // ajoelhado lá em cima, martelando a estaca da âncora
       bob = -0.45 * o.scale;
@@ -167,7 +172,9 @@ export function makePerson(who) {
       // chamando: braço para a frente, dobrando e esticando ("vem cá!")
       arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
       if (anim === 'call' && arm.userData.side > 0) arm.rotation.z = 0.35 + Math.sin(time * 9) * 0.25;
+      if (anim === 'stink') arm.rotation.z = arm.userData.side > 0 ? -0.55 : -0.5 + Math.sin(time * 16) * 0.4; // mão vem até o nariz
       arm.rotation.x = anim === 'call' ? (arm.userData.side > 0 ? -1.35 - (Math.sin(time * 9) * 0.5 + 0.5) * 0.85 : 0.1)
+        : anim === 'stink' ? (arm.userData.side > 0 ? -2.75 : -1.4 + Math.sin(time * 16) * 0.6)
         : anim === 'anchor' ? (arm.userData.side > 0 ? -2.2 + Math.abs(Math.sin(time * 8)) * 1.3 : -1.1)
         : anim === 'climb' ? -2.7 + Math.sin(time * 10 + (arm.userData.side > 0 ? 0 : Math.PI)) * 0.45
         : anim === 'rapel' ? -1.5 + Math.sin(time * 6 + (arm.userData.side > 0 ? 0 : Math.PI)) * 0.3
@@ -183,7 +190,7 @@ export function makePerson(who) {
     g.rotation.x = tilt;
     g.rotation.z = spin;
     g.position.y = bob;
-    head.rotation.y = anim === 'idle' ? Math.sin(time * 0.7) * 0.25 : anim === 'talk' ? 0.55 : anim === 'nod' ? -0.45 : 0;
+    head.rotation.y = anim === 'stink' ? Math.sin(time * 9) * 0.35 : anim === 'idle' ? Math.sin(time * 0.7) * 0.25 : anim === 'talk' ? 0.55 : anim === 'nod' ? -0.45 : 0;
     head.rotation.x = anim === 'nod' ? 0.1 + Math.sin(time * 9) * 0.32 : anim === 'eat' ? Math.max(0, Math.sin(time * 2.4)) * 0.12 : 0;
   };
   return root;
@@ -218,6 +225,10 @@ export function makePug() {
   }
   const tail = add(new THREE.TorusGeometry(0.09, 0.045, 5, 8, Math.PI * 1.6), F, 0, 0.82, -0.5, g);
   tail.rotation.y = Math.PI / 2;
+  // jatinho de xixi saindo da perna de trás levantada (só no xixi)
+  const pee = add(new THREE.CylinderGeometry(0.025, 0.04, 0.6, 5), 0xf2d43a, 0.42, 0.22, -0.26, g);
+  pee.rotation.z = 1.0;
+  pee.visible = false;
   const collar = add(new THREE.TorusGeometry(0.27, 0.035, 5, 12), 0xd23b3b, 0, 0.72, 0.3, g);
   collar.rotation.x = Math.PI / 2 - 0.5;
 
@@ -241,10 +252,31 @@ export function makePug() {
     head.rotation.y = stub ? Math.sin(time * 7) * 0.6 : 0;
     if (stub) { legs[2].rotation.x = 1.1; legs[3].rotation.x = 1.1; tail.rotation.z = 0; }
     const lick = anim === 'lick';
-    head.rotation.x = sleep ? 0.6 : lick ? -0.25 + Math.sin(time * 14) * 0.3 : 0;
+    const peeing = anim === 'pee', farting = anim === 'fart';
+    pee.visible = peeing;
+    g.rotation.z = 0;
+    if (peeing) {
+      // perna de trás levantada para o lado
+      legs[3].rotation.z = 1.25; legs[3].rotation.x = 0;
+      pee.scale.y = 0.85 + Math.sin(time * 30) * 0.15;
+    } else legs[3].rotation.z = 0;
+    if (farting) {
+      // abaixa a frente, bumbum para cima, rabo levantado e tremendo de força
+      g.rotation.x = 0.32;
+      g.rotation.z = Math.sin(time * 40) * 0.05;
+      tail.rotation.z = 1.2;
+      legs[0].rotation.x = -0.5; legs[1].rotation.x = -0.5;
+    }
+    if (lick) {
+      // de pé nas patas de trás, do lado da pessoa, alcançando o rosto
+      g.rotation.x = -0.75;
+      legs[0].rotation.x = -1.2 + Math.sin(time * 7) * 0.25; legs[1].rotation.x = -1.2 - Math.sin(time * 7) * 0.25;
+      legs[2].rotation.x = 0.7; legs[3].rotation.x = 0.7;
+    }
+    head.rotation.x = sleep ? 0.6 : lick ? 0.35 + Math.sin(time * 14) * 0.25 : 0;
     g.scale.y = 0.62 * (sleep ? 0.8 + Math.sin(time * 1.5) * 0.03 : 1);
     tongue.scale.set(lick ? 1.5 : 1, sleep ? 0.3 : lick ? 1.6 + Math.sin(time * 14) * 0.8 : 0.6 + Math.abs(Math.sin(time * 6)) * 0.5, lick ? 1.4 : 0.6);
-    if (lick) { tail.rotation.z = Math.sin(time * 28) * 0.5; g.position.y = Math.abs(Math.sin(time * 7)) * 0.08; }
+    if (lick) { tail.rotation.z = Math.sin(time * 28) * 0.5; g.position.y = 0.12 + Math.abs(Math.sin(time * 7)) * 0.05; }
   };
   return root;
 }

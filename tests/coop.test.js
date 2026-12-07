@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel, heightAt } from '../js/level.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH, STOPS_PER_CLIMB, MIN_STUCK, FEED_TIME, CALL_TIME, DRINK_TIME, ANCHOR_TIME } from '../js/coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH, STOPS_PER_CLIMB, MIN_STUCK, FEED_TIME, CALL_TIME, DRINK_TIME, ANCHOR_TIME, PEE_TIME, FETCH_TIME, stepFart, inFart, FART_WARN, FART_TIME, FART_R } from '../js/coop.js';
 
 const level = buildLevel();
 const DT = 1 / 60;
@@ -86,6 +86,7 @@ test('pug fujão: só volta quando todos vão buscá-lo', () => {
   const g = gate('pug');
   const co = newCoop(level);
   for (const it of level.items) co.items.add(it.id); // sem coleta no caminho deste teste
+  for (const sp of level.peeSpots) co.peed.add(sp.id); // nem xixi
   const pug = { x: 0, s: g.s0 - 6 };
   assert.deepEqual(stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 8)], pug, DT, level), ['pugaway']);
   const [first, far, last] = g.spots;
@@ -107,6 +108,7 @@ test('pug fujão: só volta quando todos vão buscá-lo', () => {
   // o outro tablet, atrasado, acompanha quando vê o pug num esconderijo adiante
   const late = newCoop(level);
   for (const it of level.items) late.items.add(it.id);
+  for (const sp of level.peeSpots) late.peed.add(sp.id);
   const pug2 = { ...far };
   assert.deepEqual(stepCoop(late, [who(0, g.s0 - 2), who(0, g.s0 - 2)], pug2, DT, level), ['pugaway', 'pughop']);
   assert.deepEqual(late.pugJob, far);
@@ -128,7 +130,7 @@ test('coleta: qualquer um pega; quem está caído não pega', () => {
 test('quem caiu chama o pug, antes de qualquer outra tarefa', () => {
   const co = newCoop(level);
   stepCoop(co, [who(1, 30, { down: 5 }), who(0, 10)], farPug, DT, level);
-  assert.deepEqual(co.pugJob, { x: 1, s: 30 });
+  assert.ok(Math.abs(co.pugJob.s - 30) < 0.3 && Math.abs(co.pugJob.x - 1) > 0.8 && Math.abs(co.pugJob.x - 1) < 1.2, 'do lado de quem caiu, sem ficar em cima');
 });
 
 test('começar de um acampamento já conta o que ficou para trás', () => {
@@ -286,4 +288,42 @@ test('pocinhos: dois na neve, os dois bebem juntos', () => {
   const other = newCoop(level);
   mergeCoop(other, level, [], [], [], [w.id, 99]);
   assert.deepEqual([...other.drunk], [w.id]);
+});
+
+test('xixi na árvore: o Ezio vai até a árvore, empaca, e alguém precisa ir buscar', () => {
+  const sp = level.peeSpots[0];
+  const co = newCoop(level);
+  for (const it of level.items) co.items.add(it.id);
+  const pug = { x: sp.x, s: sp.s };
+  assert.deepEqual(stepCoop(co, [who(0, sp.s + 1)], pug, DT, level), ['pee']);
+  assert.deepEqual(co.pugJob, { x: sp.x, s: sp.s });
+  const ev = [];
+  for (let t = 0; t < PEE_TIME + 1; t += DT) ev.push(...stepCoop(co, [who(0, sp.s + 6)], pug, DT, level));
+  assert.deepEqual(ev, [], 'longe: ele fica lá');
+  for (let t = 0; t < FETCH_TIME + 0.1; t += DT) ev.push(...stepCoop(co, [who(sp.x * 0.8, sp.s + 0.5)], pug, DT, level));
+  assert.deepEqual(ev, ['peeback']);
+  assert.ok(co.peed.has(sp.id) && co.pee === null);
+  const other = newCoop(level);
+  mergeCoop(other, level, [], [], [], [], [sp.id, 99]);
+  assert.deepEqual([...other.peed], [sp.id]);
+});
+
+test('pum do Ezio: aviso, fumaça verde por um tempo, e quem fica perto quase não anda', () => {
+  const co = newCoop(level);
+  const s = level.camps[0].s + 30;
+  const pug = { x: 0, s };
+  const me = who(0.5, s + 1);
+  let ev = [];
+  for (let t = 0; t < 60 && !ev.length; t += DT) ev = stepFart(co, [me], pug, DT, level, () => 0, true);
+  assert.deepEqual(ev, ['fartwarn']);
+  assert.ok(!inFart(co, me), 'no aviso ainda dá para sair');
+  ev = [];
+  for (let t = 0; t < FART_WARN + 0.1; t += DT) ev.push(...stepFart(co, [me], pug, DT, level, () => 0, true));
+  assert.deepEqual(ev, ['fart']);
+  assert.ok(inFart(co, me));
+  assert.ok(!inFart(co, who(0, s + FART_R + 1)), 'longe da nuvem está livre');
+  for (let t = 0; t < FART_TIME + 0.1; t += DT) ev.push(...stepFart(co, [me], pug, DT, level, () => 0, true));
+  assert.ok(ev.includes('fartend') && co.fart === null && !inFart(co, me));
+  const guest = newCoop(level);
+  assert.deepEqual(stepFart(guest, [me], pug, 100, level, () => 0, false), [], 'quem não é o dono da sala não sorteia');
 });

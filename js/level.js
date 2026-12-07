@@ -80,7 +80,7 @@ function makeGate(kind, id, a, rand) {
 
 export function buildLevel() {
   const rand = mulberry32(20261206);
-  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], pugStops: [], wells: [], summit: 0 };
+  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], pugStops: [], wells: [], peeSpots: [], summit: 0 };
   let start = 0;
   STAGE_LENGTHS.forEach((len, index) => {
     const end = start + len;
@@ -191,6 +191,15 @@ export function buildLevel() {
       level.pugStops.push({ id: level.pugStops.length, s: at, x: 1.2 });
     }
   }
+  // Árvores do xixi: uma por etapa, na beira da trilha. O Ezio vai até ela, faz xixi e empaca lá.
+  const peeOk = (at) => calmSpot(at) && !level.pugStops.some((p) => Math.abs(p.s - at) < 12);
+  level.stages.forEach((st, i) => {
+    let at = round2(st.start + (st.end - st.start) * 0.5);
+    for (let tries = 0; tries < 50 && !peeOk(at); tries++) at = round2(at + 1.3);
+    if (!peeOk(at)) return;
+    const side = i % 2 ? -1 : 1;
+    level.peeSpots.push({ id: level.peeSpots.length, s: at, x: side * 2.7, treeX: side * 3.7 });
+  });
   // Marshmallows: quem come corre mais rápido por um tempinho.
   for (let s = 16; s < level.length - 10; s += 12 + rand() * 6) {
     let at = round2(s);
@@ -201,7 +210,7 @@ export function buildLevel() {
   // Pocinhos de água na neve: os dois precisam beber neles antes de chegar ao topo.
   const snow = level.stages.find((st) => st.biome === 'neve');
   const wellOk = (at) => free(at, 2) && !level.gates.some((g) => at > g.s0 - 6 && at < g.s1 + 3)
-    && !level.camps.some((c) => Math.abs(c.s - at) < 14) && !level.pugStops.some((p) => Math.abs(p.s - at) < 8);
+    && !level.camps.some((c) => Math.abs(c.s - at) < 14) && !level.pugStops.some((p) => Math.abs(p.s - at) < 8) && !level.peeSpots.some((p) => Math.abs(p.s - at) < 10);
   for (const frac of [0.38, 0.76]) {
     const base = snow.start + (snow.end - snow.start) * frac;
     // procura o lugar livre mais perto, para cima e para baixo, sem chegar perto demais do topo

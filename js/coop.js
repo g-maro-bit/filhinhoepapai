@@ -19,6 +19,12 @@ export const WIND_CHANCE = 0.4; // das surpresas na neve, quantas são ventania 
 export const CALL_TIME = 1.6; // na última fuga, chamam o Ezio com a mão por esse tempo
 export const DRINK_TIME = 1.5; // bebendo água no pocinho
 export const ANCHOR_TIME = 2.2; // no rapel, prendendo a âncora lá em cima antes de soltar a corda
+export const PEE_TIME = 3; // o Ezio fazendo xixi na árvore
+export const FETCH_TIME = 1.2; // pertinho dele esse tempo para trazê-lo de volta
+export const FART_WARN = 1.6; // aviso antes do pum
+export const FART_TIME = 5; // quanto tempo a fumaça verde fica no ar
+export const FART_R = 2.6; // tamanho da nuvem
+export const FART_SLOW = 0.22; // dentro da fumaça, mão no nariz: quase não anda
 export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
 export const STOPS_PER_CLIMB = 4;
@@ -43,9 +49,10 @@ export function treatsLeft(co, level, st) {
 }
 
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), drunk: new Set(), drinkT: {}, callT: 0, pugNear: 0, anchor: {}, stuck: null, stuckT: 0, feedT: 0, party: 0, stopSeed: 0 };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), drunk: new Set(), drinkT: {}, callT: 0, pugNear: 0, anchor: {}, pee: null, peeT: 0, fetchT: 0, peed: new Set(), fart: null, fartAt: null, fartCool: null, stuck: null, stuckT: 0, feedT: 0, party: 0, stopSeed: 0 };
   co.eaten = new Set(); // paradas em que ele comeu um espetinho de verdade (as puladas não contam)
   for (const st of level.pugStops) if (st.s < fromS) co.fed.add(st.id);
+  for (const sp of level.peeSpots || []) if (sp.s < fromS) co.peed.add(sp.id);
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
   for (const it of level.items) if (it.s < fromS) co.items.add(it.id);
   return co;
@@ -111,7 +118,7 @@ export function stepCoop(co, people, pug, dt, level) {
       else if (g.rapel) co.anchor[g.id] = 0;
       if (alone && ((someoneUp && g.rapel && !co.open.has(g.id)) || (!someoneUp && me.s > g.wall - 3 && me.s < g.wall))) co.pugJob = g.spot; // o pug sobe e solta a corda
     } else if (g.kind === 'pug') {
-      if (co.pugAway !== g.id && crew.some((p) => p.s > g.s0 - 4 && p.s < g.wall + 1)) {
+      if (co.pugAway !== g.id && co.pee === null && crew.some((p) => p.s > g.s0 - 4 && p.s < g.wall + 1)) {
         co.pugAway = g.id;
         co.pugHop = 0;
         co.callT = 0;
@@ -157,7 +164,29 @@ export function stepCoop(co, people, pug, dt, level) {
 
   // O pug empacou? Só volta a andar quando alguém chega com um espetinho.
   if (co.stuck !== null && co.fed.has(co.stuck)) co.stuck = null; // o outro tablet já deu
-  if (co.stuck === null && co.pugAway === null) {
+  // Xixi na árvore: ele vai até a árvore, faz xixi e empaca; alguém precisa ir lá buscar.
+  if (co.pee !== null && co.peed.has(co.pee)) co.pee = null; // o outro tablet já buscou
+  if (co.pee === null && co.stuck === null && co.pugAway === null) {
+    for (const sp of level.peeSpots || []) {
+      if (!co.peed.has(sp.id) && crew.some((p) => p.s > sp.s && p.s < sp.s + LEASH + 3)) { co.pee = sp.id; co.peeT = 0; co.fetchT = 0; events.push('pee'); break; }
+    }
+  }
+  if (co.pee !== null) {
+    const sp = level.peeSpots[co.pee];
+    co.pugJob = { x: sp.x, s: sp.s };
+    co.peeT += dt;
+    const fetcher = crew.some((p) => p.down <= 0 && near(p, pug, 1.8));
+    co.fetchT = fetcher && co.peeT > PEE_TIME && near(pug, sp, 1.5) ? co.fetchT + dt : Math.max(0, co.fetchT - dt);
+    if (co.fetchT >= FETCH_TIME) {
+      co.peed.add(sp.id);
+      co.pee = null;
+      co.pugJob = null;
+      co.fetchT = 0;
+      co.party = 1.2;
+      events.push('peeback');
+    }
+  }
+  if (co.stuck === null && co.pugAway === null && co.pee === null) {
     for (const id of pugStopsFor(level, co.stopSeed)) {
       const stop = level.pugStops[id];
       if (!co.fed.has(id) && crew.some((p) => p.s > stop.s && p.s < stop.s + LEASH + 3)) { co.stuck = id; co.stuckT = 0; co.feedT = 0; events.push('pugstop'); break; }
@@ -184,12 +213,55 @@ export function stepCoop(co, people, pug, dt, level) {
   if (alone && (co.aval > 0 || co.wind > 0)) co.pugJob = { x: me.x, s: me.s };
   // Resgate tem prioridade: o pug corre até quem caiu.
   const fallen = crew.find((p) => p.down > 0);
-  if (fallen) co.pugJob = { x: fallen.x, s: fallen.s };
+  if (fallen) co.pugJob = pugBeside(fallen); // fica do lado de quem caiu, não em cima
   return events;
 }
 
+// Lugar ao lado de alguém (para o lado do meio da trilha), para o Ezio lamber sem atravessar o boneco.
+export function pugBeside(who) {
+  return { x: who.x + (who.x > 0 ? -0.95 : 0.95), s: who.s + 0.15 };
+}
+
+// Pum do Ezio: de vez em quando ele para, solta um pum e a fumaça verde fica no ar um tempinho.
+// co.fart = segundos até o pum (negativo enquanto a fumaça está no ar); quem sorteia é só o host.
+// Eventos: 'fartwarn' (vai soltar), 'fart' (soltou), 'fartend'.
+export function stepFart(co, people, pug, dt, level, rand, host) {
+  const events = [];
+  const crew = people.filter((p) => p && Number.isFinite(p.s));
+  if (co.fart !== null) {
+    const before = co.fart;
+    co.fart -= dt;
+    if (before > 0 && co.fart <= 0) events.push('fart');
+    if (co.fart > 0 && !crew.some((p) => p.down > 0)) co.pugJob = co.fartAt; // fica paradinho fazendo força
+    if (co.fart < -FART_TIME) { co.fart = null; co.fartAt = null; events.push('fartend'); }
+    return events;
+  }
+  if (!host || !crew.length || !pug) return events;
+  if (co.fartCool === null) co.fartCool = 25 + rand() * 20;
+  const me = crew[0];
+  const calm = co.stuck === null && co.pee === null && co.pugAway === null && co.aval === null && co.wind === null
+    && !crew.some((p) => p.down > 0) && crew.some((p) => near(p, pug, 4))
+    && !level.camps.some((c) => Math.abs(c.s - me.s) < 12) && me.s < level.length - 15
+    && !level.gates.some((g) => !co.open.has(g.id) && me.s > g.s0 - 4 && me.s < g.s1 + 2);
+  if (!calm) return events;
+  co.fartCool -= dt;
+  if (co.fartCool <= 0) {
+    co.fart = FART_WARN;
+    co.fartAt = { x: pug.x, s: pug.s };
+    co.fartCool = 45 + rand() * 30;
+    events.push('fartwarn');
+  }
+  return events;
+}
+
+// Está dentro da fumaça verde?
+export function inFart(co, p) {
+  return co.fart !== null && co.fart <= 0 && !!co.fartAt && near(p, co.fartAt, FART_R);
+}
+
 // Junta o que o outro tablet já abriu/coletou. Aceita só ids válidos.
-export function mergeCoop(co, level, openIds, itemIds, fedIds, drunkIds) {
+export function mergeCoop(co, level, openIds, itemIds, fedIds, drunkIds, peedIds) {
+  for (const id of peedIds || []) if (Number.isInteger(id) && id >= 0 && id < (level.peeSpots || []).length) co.peed.add(id);
   for (const id of drunkIds || []) if (Number.isInteger(id) && id >= 0 && id < level.wells.length) co.drunk.add(id);
   for (const id of fedIds || []) if (Number.isInteger(id) && id >= 0 && id < level.pugStops.length) { co.fed.add(id); co.eaten.add(id); }
   for (const id of openIds || []) if (Number.isInteger(id) && id >= 0 && id < level.gates.length && level.gates[id].kind !== 'ponte') co.open.add(id);

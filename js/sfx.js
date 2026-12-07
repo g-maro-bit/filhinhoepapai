@@ -32,6 +32,8 @@ const SOUNDS = {
   rumble: () => { for (let i = 0; i < 6; i++) tone(70 + (i % 2) * 18, 38, 0.9, 'sawtooth', 0.1 + i * 0.03, i * 0.85); },
   wind: () => { for (let i = 0; i < 5; i++) tone(260 + (i % 3) * 90, 110, 1.1, 'sawtooth', 0.04 + i * 0.012, i * 0.45); },
   bark: () => { tone(520, 300, 0.09, 'sawtooth', 0.12); tone(560, 320, 0.1, 'sawtooth', 0.12, 0.16); },
+  fart: () => { tone(110, 55, 0.5, 'sawtooth', 0.16); tone(90, 60, 0.35, 'square', 0.08, 0.12); tone(130, 70, 0.25, 'sawtooth', 0.1, 0.4); },
+  pee: () => { for (let i = 0; i < 4; i++) tone(1400 + i * 60, 1200, 0.12, 'sine', 0.03, i * 0.18); },
   camp: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.14, i * 0.13)),
   summit: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.14, i * 0.16)),
 };

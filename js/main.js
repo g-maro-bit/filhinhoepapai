@@ -4,7 +4,7 @@ import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH, WIND_GUST, MIN_STUCK, FEED_TIME, CALL_TIME, ANCHOR_TIME } from './coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH, WIND_GUST, MIN_STUCK, FEED_TIME, CALL_TIME, ANCHOR_TIME, stepFart, inFart, FART_SLOW, FART_TIME, PEE_TIME } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -75,6 +75,7 @@ const game = {
 Object.defineProperty(game, 'camping', { get: () => camping });
 Object.defineProperty(game, 'ending', { get: () => ending });
 Object.defineProperty(game, 'opening', { get: () => opening });
+Object.defineProperty(game, 'anim', { get: () => anim });
 window.__game = game;
 let net = null, clockOffset = 0, lastHeard = 0, sendTimer = 0, synced = false, bannerTimer = 0, anim = 'idle';
 let campDone = -1; // último acampamento em que já acamparam
@@ -227,7 +228,12 @@ function onNetMessage(raw) {
       resetCoop(0, msg.r);
       game.co.fresh = true;
     }
-    mergeCoop(game.co, level, msg.o, msg.i, msg.f, msg.d);
+    mergeCoop(game.co, level, msg.o, msg.i, msg.f, msg.d, msg.u);
+    if (game.mode === 'guest' && msg.g && game.co.fart === null && msg.g[0] > -FART_TIME + 0.5) {
+      game.co.fart = msg.g[0];
+      game.co.fartAt = { x: msg.g[1], s: msg.g[2] };
+      if (msg.g[0] > 0) handle(['fartwarn']);
+    }
     if (game.mode === 'guest' && msg.a > 0.5 && game.co.aval === null) { game.co.aval = msg.a; handle(['avalanche']); }
     if (game.mode === 'guest' && msg.w > 0.5 && game.co.wind === null) { game.co.wind = msg.w; handle(['wind']); }
     updateBag();
@@ -388,6 +394,10 @@ function handle(events) {
     else if (e === 'gate') { play('camp'); banner('Porteira aberta! 🎉'); }
     else if (e === 'boulder') { play('camp'); banner('A pedra rolou! 💪'); }
     else if (e === 'rope') { play('camp'); banner(towerText('Corda! Pode subir 🧗')); }
+    else if (e === 'pee') { play('bark'); play('pee'); banner('O Ezio foi fazer xixi na árvore! 🌳🐶', 2.2); }
+    else if (e === 'peeback') { play('item'); banner('Ezio de volta! Bora 🐶', 1.6); coopTimer = 1; }
+    else if (e === 'fartwarn') { play('bark'); banner('Ih… o Ezio vai soltar um pum! Saiam de perto! 💨', 1.8); coopTimer = 1; }
+    else if (e === 'fart') { play('fart'); }
     else if (e === 'anchor') { play('camp'); banner(towerText('Âncora presa! Rapel liberado 🧗')); }
     else if (e === 'pugaway') { play('bark'); banner('O Ezio saiu correndo! Vão buscar 🐶', 3); }
     else if (e === 'avalanche') {
@@ -748,6 +758,9 @@ function frame() {
     const nextWell = level.wells.find((w) => !game.co.drunk.has(w.id) && Math.abs(w.s - p.s) < 6);
     if (!wait && nextWell) wait = (game.co.drinkT[nextWell.id] || 0) > 0 ? 'Bebendo água… 💧' : duo() ? 'Um pocinho! Os dois pertinho dele para beber 💧' : 'Um pocinho! Chegue pertinho para beber 💧';
     if (!wait && game.co.drunk.size < level.wells.length && p.s > level.summit - 16) wait = `Antes do topo, bebam água nos ${level.wells.length} pocinhos 💧 (${game.co.drunk.size}/${level.wells.length})`;
+    if (!wait && inFart(game.co, p)) wait = 'Que fedor! Saiam da fumaça verde 🤢💨';
+    else if (!wait && game.co.fart !== null && game.co.fart > 0) wait = 'O Ezio vai soltar um pum! Saiam de perto 💨';
+    if (!wait && game.co.pee !== null) wait = game.co.peeT < PEE_TIME ? 'O Ezio está fazendo xixi na árvore… 🌳' : game.co.fetchT > 0 ? 'Buscando o Ezio… 🐶' : 'O Ezio empacou na árvore! Vão lá buscar 🌳🐶';
     const anchorG = level.gates.find((g) => g.rapel && !game.co.open.has(g.id) && (game.co.anchor[g.id] || 0) > 0);
     if (!wait && anchorG) {
       const k = Math.round((game.co.anchor[anchorG.id] / ANCHOR_TIME) * 6);
@@ -819,8 +832,8 @@ function frame() {
   const mate = duo() ? { x: game.remote.view.x, s: game.remote.view.s, y: game.remote.view.y, down: game.remote.a === 'sit' ? 1 : 0 } : null;
   const coopCtx = {
     open: co.open, held: co.held,
-    speed: co.fast > 0 ? FAST_SPEED : 1,
-    limit: Math.min(game.co.drunk.size < level.wells.length ? level.summit - 6 : Infinity, p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : Infinity, co.stuck !== null ? level.pugStops[co.stuck].s + LEASH : Infinity), // em dupla só o parceiro levanta quem caiu; sozinho, o Ezio
+    speed: (co.fast > 0 ? FAST_SPEED : 1) * (inFart(co, p) ? FART_SLOW : 1), // na fumaça do pum, mão no nariz: quase não anda
+    limit: Math.min(game.co.drunk.size < level.wells.length ? level.summit - 6 : Infinity, p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : Infinity, co.stuck !== null ? level.pugStops[co.stuck].s + LEASH : Infinity, co.pee !== null ? level.peeSpots[co.pee].s + LEASH : Infinity), // em dupla só o parceiro levanta quem caiu; sozinho, o Ezio
     // se os dois caíram, o Ezio vem socorrer
     helpers: mate ? (mate.down > 0 ? [game.pug] : [mate]) : [game.pug],
     // escadinha: o Filhinho pula mais alto quando está pertinho do Papai
@@ -834,6 +847,7 @@ function frame() {
     co.stopSeed = stopSeed();
     events.push(...stepCoop(co, [p, mate], game.pug, dt, level));
     events.push(...stepAvalanche(co, p, dt, level, Math.random, game.mode !== 'guest'));
+    events.push(...stepFart(co, [p, mate], game.pug, dt, level, Math.random, game.mode !== 'guest'));
   }
   handle(events);
   // quem está pertinho do parceiro caído faz carinho nele
@@ -860,7 +874,8 @@ function frame() {
   const wallG = p.climbing ? level.gates.find((g) => g.kind === 'degrau' && Math.abs(p.s - g.wall) < 1) : null;
   if (wallG) p.ry = 0;
   const drinking = level.wells.some((w) => (co.drinkT[w.id] || 0) > 0 && Math.hypot(w.x - p.x, w.s - p.s) < 2.3);
-  anim = wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : calling ? 'call' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  const stinky = inFart(co, p) && p.down <= 0 && p.onGround;
+  anim = wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : calling ? 'call' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
   co.shelters = game.shelter ? [{ ...game.shelterAt, k: tentK }] : [];
@@ -894,7 +909,14 @@ function frame() {
     const sad = [p.down > 0 || game.cuddle > 0 ? p : null, mate && mate.down > 0 ? mate : null].find((who) => who && Math.hypot(who.x - game.pug.x, who.s - game.pug.s) < 1.9);
     if (sad) { game.pug.anim = 'lick'; game.pug.ry = facing(game.pug, sad); }
     // empacado: senta emburrado olhando para vocês; depois de comer, pula de alegria
+    const peeSpot = co.pee !== null ? level.peeSpots[co.pee] : null;
     if (co.party > 0) game.pug.anim = 'happy';
+    else if (co.fart !== null && co.fart > -0.8 && !sad) game.pug.anim = 'fart';
+    else if (peeSpot && Math.hypot(game.pug.x - peeSpot.x, game.pug.s - peeSpot.s) < 0.6) {
+      // xixi com a perna levantada para o lado da árvore; depois fica empacado ali
+      game.pug.anim = co.peeT < PEE_TIME ? 'pee' : 'stubborn';
+      game.pug.ry = co.peeT < PEE_TIME ? (peeSpot.treeX > 0 ? Math.PI : 0) : facing(game.pug, p); // a perna levantada fica virada para a árvore
+    }
     else if (co.stuck !== null && Math.hypot(game.pug.x - level.pugStops[co.stuck].x, game.pug.s - level.pugStops[co.stuck].s) < 1.5) {
       game.pug.anim = 'stubborn';
       game.pug.ry = facing(game.pug, p);

@@ -145,6 +145,13 @@ function botRun(seconds = 900) {
         input.my = Math.abs(p.s - spot.s) < 0.3 ? 0 : (p.s < spot.s ? 1 : -1) * (off > 0.5 ? 0.3 : 1);
       }
     }
+    if (co.pee !== null) {
+      // o Ezio empacou na árvore do xixi: vai lá buscar
+      const sp = level.peeSpots[co.pee];
+      const off = steer(sp.x * 0.8);
+      input.my = Math.abs(p.s - sp.s) < 0.4 ? 0 : (p.s < sp.s ? 1 : -1) * (off > 0.5 ? 0.3 : 1);
+      input.jump = false;
+    }
     const coop = { open: co.open, held: co.held, helpers: [pug], boost: false };
     events.push(...stepPlayer(p, input, DT, level, t, coop));
     events.push(...stepCoop(co, [p], pug, DT, level));

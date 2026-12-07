@@ -169,6 +169,28 @@ try {
     await page.keyboard.up('ArrowUp');
     step('paredão: âncora no rapel e subida pela corda');
 
+    // Ezio: xixi na árvore (e ir buscar), pum com fumaça verde, e lambida do lado de quem caiu.
+    await game(page, () => { const g = window.__game; const sp = g.level.peeSpots[0]; g.co.aval = null; g.co.wind = null; g.co.fartCool = 999; g.player.camp = 0; g.player.s = sp.s - 3; g.player.x = 0; g.player.y += 0; g.player.onGround = false; g.player.vy = 0; g.player.y = 80; g.pug.s = sp.s - 4; g.pug.x = 1; });
+    await page.waitForFunction(() => window.__game.player.onGround, null, { timeout: 8000 });
+    await game(page, () => { const g = window.__game; const sp = g.level.peeSpots[0]; g.player.s = sp.s + 2; g.player.x = -1; });
+    await page.waitForFunction(() => window.__game.co.pee !== null, null, { timeout: 5000 });
+    await game(page, () => { const g = window.__game; const sp = g.level.peeSpots[0]; g.player.s = sp.s - 3.5; g.player.x = -1.5; });
+    await page.waitForTimeout(1400);
+    await shot(page, '6-xixi');
+    await game(page, () => { const g = window.__game; const sp = g.level.peeSpots[0]; g.player.s = sp.s + 0.6; g.player.x = sp.x * 0.8; });
+    await page.waitForFunction(() => window.__game.co.pee === null && window.__game.co.peed.size === 1, null, { timeout: 8000 });
+    step('Ezio: xixi na árvore e ir buscar');
+    await game(page, () => { const g = window.__game; g.co.fartCool = 0.01; g.pug.s = g.player.s + 0.8; g.pug.x = g.player.x + 0.5; });
+    await page.waitForFunction(() => window.__game.co.fart !== null && window.__game.co.fart < -0.9, null, { timeout: 8000 });
+    await shot(page, '6-pum');
+    const stinkA = await game(page, () => window.__game.anim);
+    await page.waitForFunction(() => window.__game.co.fart === null, null, { timeout: 9000 });
+    step('Ezio: pum com fumaça verde (anim ' + stinkA + ')');
+    await game(page, () => { const g = window.__game; g.co.fartCool = 999; g.player.down = 4; g.pug.s = g.player.s - 4; g.pug.x = 0; });
+    await page.waitForTimeout(1300);
+    await shot(page, '6-lambida');
+    step('Ezio: lambida do lado de quem caiu');
+
     // Ventania: separados, o vento leva de volta ao acampamento; juntos, o Papai monta a barraca.
     const windAt = await game(page, () => { const g = window.__game; g.player.camp = 9; g.player.s = g.level.camps[2].s + 40; g.player.x = 0; g.pug.s = g.player.s - 20; g.co.aval = null; g.co.wind = 0.15; return g.player.s; });
     await page.waitForFunction((at) => window.__game.player.s < at - 20, windAt);
