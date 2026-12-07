@@ -111,6 +111,9 @@ export function makePerson(who) {
     } else if (anim === 'happy') {
       lift = 2.6 + Math.sin(time * 9) * 0.3;
       bob = Math.abs(Math.sin(time * 7)) * 0.25;
+    } else if (anim === 'build') {
+      tilt = 0.15;
+      bob = Math.abs(Math.sin(time * 12)) * 0.06;
     } else if (anim === 'pet') {
       tilt = 0.22;
     } else if (anim === 'dig') {
@@ -127,7 +130,8 @@ export function makePerson(who) {
     legs[1].rotation.x = sit ? -1.35 : anim === 'jump' ? -swing * 1.4 : -swing;
     for (const arm of arms) {
       // sentado: mãos para a frente, perto do fogo, mexendo de leve
-      arm.rotation.x = anim === 'pet' ? (arm.userData.side > 0 ? -1.35 + Math.sin(time * 9) * 0.3 : 0)
+      arm.rotation.x = anim === 'build' ? (arm.userData.side > 0 ? -2.3 + Math.sin(time * 16) * 0.9 : -0.9 + Math.sin(time * 8) * 0.3)
+        : anim === 'pet' ? (arm.userData.side > 0 ? -1.35 + Math.sin(time * 9) * 0.3 : 0)
         : anim === 'dig' ? -1.3 + Math.sin(time * 24 + arm.userData.side * 1.5) * 0.7
         : sit ? -1.0 + Math.sin(time * 3 + arm.userData.side) * 0.12 : lift ? -lift : swing * arm.userData.side * 0.9;
       arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);

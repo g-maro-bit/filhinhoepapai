@@ -219,3 +219,20 @@ test('pug empacado: duas paradas sorteadas por subida; só anda com espetinho', 
   stepCoop(other, [who(0, 0), who(0, 0)], farPug, DT, level);
   assert.equal(other.stuck, null);
 });
+
+test('ventania: só na neve, sorteada no lugar de algumas avalanches', () => {
+  const snow = level.stages.find((st) => st.biome === 'neve');
+  const co = newCoop(level, level.length);
+  const got = [];
+  for (let i = 0; i < 60 / DT; i++) got.push(...stepAvalanche(co, who(0, snow.start + 40), DT, level, () => 0.1, true));
+  assert.deepEqual(got.slice(0, 2), ['wind', 'windhit']);
+  assert.ok(!got.includes('avalanche'));
+  const grass = newCoop(level, level.length);
+  for (let i = 0; i < 60 / DT; i++) assert.deepEqual(stepAvalanche(grass, who(0, 30), DT, level, () => 0.1, true), []);
+  // o convidado conta o aviso que recebeu
+  const guest = newCoop(level);
+  guest.wind = 2;
+  const ev = [];
+  for (let i = 0; guest.wind !== null; i++) ev.push(...stepAvalanche(guest, who(0, 0), DT, level, Math.random, false));
+  assert.deepEqual(ev, ['windhit']);
+});

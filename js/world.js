@@ -1,7 +1,7 @@
 // Cenário da montanha, montado a partir dos dados da trilha.
 // Jogo (x, s, y) vira mundo (x, y, -s).
 import * as THREE from '../vendor/three.module.js';
-import { TRAIL_HALF, heightAt, critterX, stageAt, mulberry32, centerX } from './level.js';
+import { TRAIL_HALF, heightAt, critterX, stageAt, mulberry32, centerX, centerSlope } from './level.js';
 import { makeCritter } from './characters.js';
 
 const FLAT_HALF = 8; // faixa plana em volta da trilha, onde ficam água e acampamentos
@@ -63,6 +63,8 @@ function hash(a, b) {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
+
+const WIND_SHOW = 3; // o vento começa a aparecer um pouco antes da rajada
 
 export function buildWorld(scene, level) {
   const H = (s) => heightAt(level, Math.min(Math.max(s, 0), level.length));
@@ -219,6 +221,26 @@ export function buildWorld(scene, level) {
   }
   avalanche.visible = false;
   scene.add(avalanche);
+  // barraca rápida da ventania
+  const quickTent = new THREE.Group();
+  const tentBody = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.9, 4), new THREE.MeshLambertMaterial({ color: 0xf2a33a, flatShading: true }));
+  tentBody.rotation.y = Math.PI / 4;
+  tentBody.position.y = 0.95;
+  const tentDoor = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.0, 3), new THREE.MeshLambertMaterial({ color: 0x2a211c, flatShading: true }));
+  tentDoor.position.set(0, 0.5, 0.95);
+  quickTent.add(tentBody, tentDoor);
+  quickTent.visible = false;
+  scene.add(quickTent);
+  // riscos brancos do vento descendo a montanha
+  const gusts = new THREE.Group();
+  const gustMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 });
+  for (let i = 0; i < 46; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.6), gustMat);
+    m.userData = { x: ((i * 37) % 25) - 12.5, y: 0.4 + ((i * 13) % 9) * 0.5, phase: (i * 7.3) % 50 };
+    gusts.add(m);
+  }
+  gusts.visible = false;
+  scene.add(gusts);
   // buracos cavados para se proteger da avalanche
   const holes = [0, 1, 2].map(() => {
     const grp = new THREE.Group();
@@ -437,6 +459,20 @@ export function buildWorld(scene, level) {
           d.mesh.rotation.x = d.flat + d.angle;
         }
         for (const r of ropes) r.mesh.visible = co.open.has(r.g.id);
+        const tent = co.shelters && co.shelters[0];
+        quickTent.visible = !!tent && tent.k > 0.02;
+        if (quickTent.visible) { quickTent.position.set(C(tent.s) + tent.x, H(tent.s), -tent.s); quickTent.scale.set(0.4 + tent.k * 0.6, Math.max(0.05, tent.k), 0.4 + tent.k * 0.6); }
+        gusts.visible = co.wind !== null && co.wind !== undefined && co.wind < WIND_SHOW;
+        if (gusts.visible) {
+          const strong = co.wind <= 0;
+          gusts.children.forEach((m, i) => {
+            const u = m.userData;
+            m.visible = strong || i % 3 === 0;
+            const s = focusS + 25 - ((t * (strong ? 42 : 18) + u.phase) % 50);
+            m.position.set(C(s) + u.x, H(Math.max(s, 0)) + u.y, -s);
+            m.rotation.y = Math.atan(-centerSlope(level, s) || 0);
+          });
+        }
         holes.forEach((grp, i) => {
           const h = co.holes && co.holes[i];
           grp.visible = !!h && h.k > 0.02;

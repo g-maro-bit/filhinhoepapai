@@ -4,7 +4,7 @@ import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH } from './coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH, WIND_GUST } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -73,9 +73,12 @@ const game = {
   time: 0,
 };
 Object.defineProperty(game, 'camping', { get: () => camping });
+Object.defineProperty(game, 'ending', { get: () => ending });
 window.__game = game;
 let net = null, clockOffset = 0, lastHeard = 0, sendTimer = 0, synced = false, bannerTimer = 0, anim = 'idle';
 let campDone = -1; // último acampamento em que já acamparam
+let ending = null; // cena final no topo: { t0, s, from, said, panel }
+let endingDone = false; // já viram o final e escolheram ficar no topo
 let camping = null; // cena do acampamento em andamento: { index, s, t0, from, withOther, said }
 const other = () => (game.me === 'pai' ? 'filho' : 'pai');
 const input = createInput($('game'));
@@ -128,6 +131,8 @@ function startPlaying(mode, me) {
   synced = false;
   campDone = game.player.camp;
   camping = null;
+  ending = null;
+  endingDone = false;
   game.co = newCoop(level, game.player.s);
   $('dot-me').className = 'dot ' + me;
   $('dot-other').className = 'dot ' + other();
@@ -183,7 +188,7 @@ function onNetClose() {
   $('dot-other').hidden = true;
   actors[other()].visible = false;
   chip((other() === 'pai' ? 'Papai' : 'Filhinho') + ' desconectou', true);
-  // O pug passa a ser cuidado aqui mesmo.
+  // O Ezio passa a ser cuidado aqui mesmo.
   game.pugTarget = null;
 }
 function onNetMessage(raw) {
@@ -221,6 +226,7 @@ function onNetMessage(raw) {
     }
     mergeCoop(game.co, level, msg.o, msg.i, msg.f);
     if (game.mode === 'guest' && msg.a > 0.5 && game.co.aval === null) { game.co.aval = msg.a; handle(['avalanche']); }
+    if (game.mode === 'guest' && msg.w > 0.5 && game.co.wind === null) { game.co.wind = msg.w; handle(['wind']); }
     updateBag();
   }
 }
@@ -309,6 +315,9 @@ on('b-respawn', () => {
 on('b-quit', () => location.reload());
 on('b-again', () => {
   saveCamp(-1);
+  ending = null;
+  endingDone = false;
+  $('hud').classList.remove('cine');
   game.player = newPlayer(level);
   game.player.x = game.me === 'pai' ? -0.8 : 0.8;
   campDone = -1;
@@ -318,10 +327,15 @@ on('b-again', () => {
   show(null);
   snapCamera();
 });
-on('b-stay', () => show(null));
+on('b-stay', () => {
+  ending = null;
+  endingDone = true;
+  $('hud').classList.remove('cine');
+  show(null);
+});
 window.addEventListener('pagehide', () => net?.close());
 
-// Semente do sorteio de onde o pug empaca: a mesma nos dois tablets (vem do código da sala) e muda a cada subida.
+// Semente do sorteio de onde o Ezio empaca: a mesma nos dois tablets (vem do código da sala) e muda a cada subida.
 const soloSeed = Math.floor(Math.random() * 1e9);
 function stopSeed() {
   let h = game.mode === 'solo' || !game.code ? soloSeed : 0;
@@ -333,6 +347,17 @@ function resetCoop(fromS, round) {
   game.co.round = round;
 }
 
+// Separados na ventania: o vento leva morro abaixo, de volta ao último acampamento.
+function blowBack() {
+  const p = game.player;
+  const back = campDone >= 0 ? level.camps[campDone].s + 0.6 : 2;
+  Object.assign(p, { x: game.me === 'pai' ? -0.8 : 0.8, s: back, y: world.heightAt(back), vy: 0, onGround: true, down: 0, stun: 0 });
+  if (!duo()) Object.assign(game.pug, { x: 1.2, s: Math.max(back - 1, 0), y: world.heightAt(Math.max(back - 1, 0)) });
+  play('splash');
+  banner('O vento levou vocês morro abaixo! 🌬️', 3);
+  snapCamera();
+}
+const WIND_BUILD = 2.4; // segundos antes da rajada em que o Papai começa a montar a barraca
 const CUDDLE = 1.5; // segundos de carinho depois do resgate
 const DIG_AT = 1.8; // segundos antes da avalanche em que começam a cavar
 
@@ -350,17 +375,17 @@ function handle(events) {
       const byMate = duo() && game.remote.a !== 'sit' && Math.hypot(game.remote.view.x - p.x, game.remote.view.s - p.s) < 2.2;
       game.cuddle = CUDDLE;
       play('item');
-      banner(byMate ? 'Carinho cura tudo ❤️' : 'Lambida do pug! 👅❤️', 1.6);
+      banner(byMate ? 'Carinho cura tudo ❤️' : 'Lambida do Ezio! 👅❤️', 1.6);
     }
     else if (e === 'item') { play('item'); coopTimer = 1; }
     else if (e === 'marsh') { play('boost'); banner('Marshmallow! Super corrida ⚡', 1.6); coopTimer = 1; }
     else if (e === 'gate') { play('camp'); banner('Porteira aberta! 🎉'); }
     else if (e === 'boulder') { play('camp'); banner('A pedra rolou! 💪'); }
     else if (e === 'rope') { play('camp'); banner('Corda! Pode subir 🧗'); }
-    else if (e === 'pugaway') { play('bark'); banner('O pug saiu correndo! Vão buscar 🐶', 3); }
+    else if (e === 'pugaway') { play('bark'); banner('O Ezio saiu correndo! Vão buscar 🐶', 3); }
     else if (e === 'avalanche') {
       play('rumble'); coopTimer = 1;
-      banner(duo() ? 'AVALANCHE! Fiquem juntinhos! ❄️' : 'AVALANCHE! Abrace o pug! ❄️', 4.5);
+      banner(duo() ? 'AVALANCHE! Fiquem juntinhos! ❄️' : 'AVALANCHE! Abrace o Ezio! ❄️', 4.5);
     } else if (e === 'avalhit') {
       const p = game.player;
       const partner = duo() ? game.remote.view : game.pug;
@@ -368,20 +393,24 @@ function handle(events) {
       else { p.down = 8; p.vy = 0; play('splash'); banner('A neve derrubou! ❄️', 2); }
     }
     else if (e === 'pughop') { play('bark'); banner('Quase! Ele fugiu de novo 🐶💨', 2.2); }
-    else if (e === 'pugstop') { play('bark'); banner('O pug empacou! Só anda com um espetinho 🍢', 3.5); }
-    else if (e === 'pugfed') { play('item'); coopTimer = 1; banner('Nham! 🍢 O pug voltou a andar 🐶', 2); }
-    else if (e === 'pugback') { play('bark'); banner('Achamos o pug! 🐶'); }
+    else if (e === 'wind') {
+      play('wind'); coopTimer = 1;
+      banner(duo() ? 'VENTANIA chegando! Fiquem juntinhos! 🌬️' : 'VENTANIA chegando! Fique junto do Ezio! 🌬️', 3.5);
+    } else if (e === 'windhit') {
+      const p = game.player;
+      const partner = duo() ? game.remote.view : game.pug;
+      if (game.shelter || avalSafe(p, partner)) { play('item'); banner('Ufa! A barraca aguentou o vento ⛺💪', 2.4); }
+      else blowBack();
+    }
+    else if (e === 'pugstop') { play('bark'); banner('O Ezio empacou! Só anda com um espetinho 🍢', 3.5); }
+    else if (e === 'pugfed') { play('item'); coopTimer = 1; banner('Nham! 🍢 O Ezio voltou a andar 🐶', 2); }
+    else if (e === 'pugback') { play('bark'); banner('Achamos o Ezio! 🐶'); }
     else if (e === 'camp') {
       saveCamp(game.player.camp);
       play('camp');
       setTimeout(() => play('bark'), 600);
     } else if (e === 'summit') {
-      saveCamp(-1);
-      play('summit');
-      $('banner').hidden = true;
-      bannerTimer = 0;
-      confetti();
-      show('p-summit');
+      play('bark');
     }
   }
 }
@@ -403,7 +432,7 @@ function sendState(dt) {
 }
 const partnerName = () => (other() === 'pai' ? 'Papai' : 'Filhinho');
 const duo = () => game.connected && !!game.remote;
-const helpText = (lead) => lead + (duo() ? ` Espere o ${partnerName()} ajudar` : ' O pug vem ajudar');
+const helpText = (lead) => lead + (duo() ? ` Espere o ${partnerName()} ajudar` : ' O Ezio vem ajudar');
 // Dica do que fazer quando alguém esbarra num desafio de dupla fechado.
 function gateHint() {
   const p = game.player;
@@ -411,11 +440,11 @@ function gateHint() {
   if (!g || game.co.open.has(g.id)) return;
   const solo = !duo();
   const text = {
-    botoes: solo ? 'Pise numa placa: o pug pisa na outra!' : 'Cada um pisa numa placa!',
-    pedra: solo ? 'Empurre: o pug vem ajudar!' : 'Empurrem a pedra juntos!',
-    pug: 'Não dá para ir sem o pug! Vão buscá-lo 🐶',
-    ponte: solo ? 'Espere: o pug segura a ponte!' : 'Um pisa na placa para baixar a ponte!',
-    degrau: solo ? 'Espere: o pug sobe e joga a corda!' : game.me === 'filho' ? 'Pule pertinho do Papai!' : 'Fique parado: o Filhinho pula em você!',
+    botoes: solo ? 'Pise numa placa: o Ezio pisa na outra!' : 'Cada um pisa numa placa!',
+    pedra: solo ? 'Empurre: o Ezio vem ajudar!' : 'Empurrem a pedra juntos!',
+    pug: 'Não dá para ir sem o Ezio! Vão buscá-lo 🐶',
+    ponte: solo ? 'Espere: o Ezio segura a ponte!' : 'Um pisa na placa para baixar a ponte!',
+    degrau: solo ? 'Espere: o Ezio sobe e joga a corda!' : game.me === 'filho' ? 'Pule pertinho do Papai!' : 'Fique parado: o Filhinho pula em você!',
   }[g.kind];
   banner(text, 3);
 }
@@ -487,6 +516,46 @@ const DOORS = { pai: [-4.7, -1.0], filho: [-4.0, -1.3], pug: [-4.4, -0.8] };
 const EXITS = { pai: [-0.8, 0.6], filho: [0.8, 0.6], pug: [1.8, 0.2] };
 const ease = (k) => k * k * (3 - 2 * k);
 
+// Cena final: os três sentados na fogueira do topo, vendo o sol se pôr atrás das montanhas.
+const END_SEATS = { pai: [4.7, -2.3], filho: [5.8, -2.5], pug: [6.8, -2.1] };
+const END_WALK = 2.4, END_SUNSET = 9, END_PANEL = 11.5;
+function startEnding() {
+  const withOther = game.connected && !!game.remote;
+  ending = {
+    t0: now(), s: level.camps[lastCamp].s, said: '', panel: false,
+    from: { [game.me]: { ...game.player }, [other()]: withOther ? { ...game.remote.view } : null, pug: { ...game.pug } },
+  };
+  saveCamp(-1);
+  $('hud').classList.add('cine');
+  chip('');
+  $('banner').hidden = true;
+  bannerTimer = 0;
+  play('summit');
+}
+function endingFrame(t, dt) {
+  const u = t - ending.t0, cs = ending.s;
+  for (const who of ['pai', 'filho']) if (!ending.from[who]) actors[who].visible = false;
+  for (const who of ['pai', 'filho', 'pug']) {
+    if (!ending.from[who]) continue;
+    const seat = [END_SEATS[who][0], cs + END_SEATS[who][1]];
+    if (u < END_WALK) walkTo(actors[who], ending.from[who], seat, u / END_WALK, t);
+    else place(actors[who], { x: seat[0], s: seat[1], y: world.heightAt(seat[1]), ry: 0 }, t, who === 'pug' ? (u > END_PANEL ? 'sleep' : 'idle') : 'sit');
+  }
+  const text = u < END_WALK ? 'Chegamos ao topo! 🏔️' : u < END_WALK + 4.5 ? 'Que pôr do sol lindo… 🌅' : 'Papai, Filhinho e Ezio: juntos lá no alto ❤️';
+  if (ending.said !== text) { ending.said = text; banner(text, 4); }
+  if (u > END_PANEL && !ending.panel) { ending.panel = true; confetti(); show('p-summit'); }
+
+  // Câmera atrás deles, olhando o pôr do sol por cima da fogueira.
+  const y = world.heightAt(cs), far = camera.aspect < 1 ? 1.6 : 1;
+  camPos.set(5.8, y + 2.4 * far, -(cs - 7 * far));
+  camLook.set(3.8, y + 3.2, -(cs + 30));
+  const ck = 1 - Math.exp(-dt * 2.5);
+  camera.position.lerp(camPos, ck);
+  camLookNow.lerp(camLook, ck);
+  camera.lookAt(camLookNow);
+  const k = Math.min(Math.max((u - END_WALK) / END_SUNSET, 0), 1);
+  world.update(game.time, cs, { s: cs, night: k * 0.5, sun: 0.7 - k * 0.85, moon: -1, cooking: false, fire: 1.5 }, game.co);
+}
 function startCamping(index) {
   const withOther = game.connected && !!game.remote;
   camping = {
@@ -525,7 +594,7 @@ function campFrame(t, dt) {
     else if (ph.phase === 'cook') place(actor, seated, t, who === 'pug' ? 'happy' : 'sit');
     else if (ph.phase === 'tent') walkTo(actor, seated, door, ph.k * 1.15, t);
     else if (ph.phase === 'night' || (ph.phase === 'dawn' && ph.k < 0.45)) {
-      actor.visible = false; // todos dentro da barraca, o pug também
+      actor.visible = false; // todos dentro da barraca, o Ezio também
     } else walkTo(actor, atDoor, exit, (ph.k - 0.45) / 0.5, t);
   }
   if (ph.phase === 'walk') say(`Acampamento ${camping.index + 1}! 🏕️`);
@@ -605,9 +674,21 @@ function frame() {
       else if (index < 0) wait = 'Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' para acampar…';
       else if (p.s < at || mateS < at) wait = 'Lenha completa! Todos para o acampamento 🏕️';
       else startCamping(index);
+    } else if (p.camp === lastCamp && !ending && !endingDone) {
+      // No topo: a cena final começa quando todos chegaram.
+      if (otherCamp === null || otherCamp === lastCamp) startEnding();
+      else wait = 'Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' no topo… 🏔️';
     }
     if (wait) { if (!game.mismatch) chip(wait); waitingChip = true; }
     else if (waitingChip) { if (!game.mismatch) chip(''); waitingChip = false; }
+  }
+  if (ending) {
+    if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
+    sendState(dt);
+    if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').hidden = true;
+    endingFrame(t, dt);
+    renderer.render(scene, camera);
+    return;
   }
   if (camping) {
     if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
@@ -628,9 +709,18 @@ function frame() {
       play('bump');
       banner('Cavem um buraco! ⛏️', 1.4);
     }
+    // Ventania chegando e os dois juntinhos: o Papai monta uma barraca rápida e se escondem dentro.
+    const w = game.co.wind;
+    if (w === null) game.shelter = false;
+    else if (!game.shelter && w < WIND_BUILD && w > 0 && p.down <= 0 && p.onGround && avalSafe(p, buddy)) {
+      game.shelter = true;
+      game.shelterAt = buddy ? { x: (p.x + buddy.x) / 2, s: (p.s + buddy.s) / 2 } : { x: p.x, s: p.s };
+      play('bump');
+      banner(game.me === 'pai' ? 'Monte a barraca rápido! ⛺' : duo() ? 'O Papai está montando a barraca! ⛺' : 'Monte a barraca rápido! ⛺', 1.6);
+    }
   }
   game.cuddle = Math.max(0, (game.cuddle || 0) - dt);
-  const inp = game.paused || game.hiding || game.cuddle > 0 ? { mx: 0, my: 0, jump: false } : input.read();
+  const inp = game.paused || game.hiding || game.shelter || game.cuddle > 0 ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
   const co = game.co;
@@ -638,8 +728,8 @@ function frame() {
   const coopCtx = {
     open: co.open, held: co.held,
     speed: co.fast > 0 ? FAST_SPEED : 1,
-    limit: Math.min(p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : Infinity, co.stuck !== null ? level.pugStops[co.stuck].s + LEASH : Infinity), // em dupla só o parceiro levanta quem caiu; sozinho, o pug
-    // se os dois caíram, o pug vem socorrer
+    limit: Math.min(p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : Infinity, co.stuck !== null ? level.pugStops[co.stuck].s + LEASH : Infinity), // em dupla só o parceiro levanta quem caiu; sozinho, o Ezio
+    // se os dois caíram, o Ezio vem socorrer
     helpers: mate ? (mate.down > 0 ? [game.pug] : [mate]) : [game.pug],
     // escadinha: o Filhinho pula mais alto quando está pertinho do Papai
     boost: game.me === 'filho' && !!mate && mate.down <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 1.5 && Math.abs(mate.y - p.y) < 1,
@@ -658,11 +748,16 @@ function frame() {
   const facing = (from, to) => Math.atan2(to.x - from.x, to.s - from.s);
   const petting = !!mate && mate.down > 0 && p.down <= 0 && game.cuddle <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 2;
   if (petting) p.ry = facing(p, mate);
-  anim = game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  const tentK = co.wind === null ? 0 : Math.max(0, Math.min(1, (WIND_BUILD - co.wind) / 1.4, (co.wind + WIND_GUST) / 0.5));
+  const builder = game.me === 'pai' || !duo();
+  anim = game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
+  co.shelters = game.shelter ? [{ ...game.shelterAt, k: tentK }] : [];
   const inHole = (actor, st, a, shown) => {
-    place(actor, st, t, a === 'hide' ? 'sit' : shown);
+    place(actor, st, t, a === 'hide' || a === 'tent' ? 'sit' : shown);
+    if (a === 'tent') actor.visible = false; // dentro da barraca
+    if ((a === 'build' || a === 'tent') && !co.shelters.length) co.shelters.push({ x: st.x, s: st.s, k: a === 'tent' ? 1 : tentK });
     if (a !== 'dig' && a !== 'hide') return;
     actor.position.y -= holeK * 1.15;
     co.holes.push({ x: st.x, s: st.s, k: holeK });
@@ -679,20 +774,23 @@ function frame() {
   }
   if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
 
-  // O pug: quem criou a sala cuida dele; o convidado só mostra.
+  // O Ezio: quem criou a sala cuida dele; o convidado só mostra.
   if (game.mode === 'guest' && game.connected && game.pugTarget) {
     smooth(game.pug, game.pugTarget, k);
     game.pug.anim = game.pugTarget.a;
   } else if (!game.paused) {
     stepPug(game.pug, [p, game.connected ? game.remote : null], dt, level, co.pugJob);
-    // o pug lambe quem está sentado no chão pertinho dele
+    // o Ezio lambe quem está sentado no chão pertinho dele
     const sad = [p.down > 0 || game.cuddle > 0 ? p : null, mate && mate.down > 0 ? mate : null].find((who) => who && Math.hypot(who.x - game.pug.x, who.s - game.pug.s) < 1.9);
     if (sad) { game.pug.anim = 'lick'; game.pug.ry = facing(game.pug, sad); }
   }
-  // o pug se esconde junto no buraco de quem está pertinho
+  // o Ezio se esconde junto no buraco de quem está pertinho
   const pugHides = (game.hiding || (game.connected && game.remote && (game.remote.a === 'dig' || game.remote.a === 'hide'))) && avalSafe(game.pug, p);
   place(actors.pug, game.pug, t, pugHides ? 'sleep' : game.pug.anim);
   if (pugHides) { actors.pug.position.y -= holeK * 0.9; if (!duo()) co.holes.push({ x: game.pug.x, s: game.pug.s, k: holeK }); }
+  // e entra na barraca da ventania se estiver pertinho
+  const tentUp = co.shelters[0];
+  if (tentUp && tentUp.k >= 0.98 && Math.hypot(tentUp.x - game.pug.x, tentUp.s - game.pug.s) < 2.4) actors.pug.visible = false;
 
   sendState(dt);
 
@@ -709,6 +807,11 @@ function frame() {
   camera.position.lerp(camPos, ck);
   camLookNow.lerp(camLook, ck);
   camera.lookAt(camLookNow);
+  if (co.wind !== null && co.wind <= 0) {
+    // a rajada sacode a câmera
+    camera.position.x += (Math.random() - 0.5) * 0.25;
+    camera.position.y += (Math.random() - 0.5) * 0.12;
+  }
   if (co.aval !== null) {
     // o chão treme, cada vez mais forte até a neve chegar
     const k = 0.05 + 0.2 * Math.max(0, 1 - Math.abs(co.aval) / 4);

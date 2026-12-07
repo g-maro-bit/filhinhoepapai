@@ -1,6 +1,6 @@
 # Filhinho e Papai na Montanha
 
-Jogo 3D de navegador para dois: papai, filhinho e o pug sobem uma montanha juntos, pulando troncos, atravessando córregos, desviando de bichos e parando nos acampamentos.
+Jogo 3D de navegador para dois: papai, filhinho e o Ezio sobem uma montanha juntos, pulando troncos, atravessando córregos, desviando de bichos e parando nos acampamentos.
 
 **Jogar:** https://g-maro-bit.github.io/filhinhoepapai/
 
@@ -38,10 +38,10 @@ npm run e2e     # navegador (precisa do Playwright instalado)
 
 - **Resgate**: quem cai no córrego ou tromba num bicho fica sentado até o parceiro chegar pertinho.
 - **Coleta**: lenha e fruta pelo caminho viram o jantar do acampamento.
-- **Pug fujão**: o pug se esconde num arbusto; achem ele para a porteira abrir.
+- **Ezio fujão**: o Ezio se esconde num arbusto; achem ele para a porteira abrir.
 - **Porteira**: um em cada placa vermelha.
 - **Ponte levadiça**: um segura a placa enquanto o outro atravessa, depois troca.
 - **Pedrona**: os dois empurram juntos.
 - **Degrau alto**: o Papai dá escadinha para o Filhinho, que joga a corda lá de cima.
 
-Jogando sozinho, o pug faz o papel do parceiro.
+Jogando sozinho, o Ezio faz o papel do parceiro.

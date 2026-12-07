@@ -140,8 +140,24 @@ try {
     await page.waitForFunction(() => window.__game.co.aval === null);
     assert.equal(await game(page, () => window.__game.player.down), 0, 'juntinho do pug aguenta a avalanche');
     step('avalanche: derruba quem está longe, poupa quem está junto');
-    await game(page, () => { const g = window.__game; g.player.s = g.level.summit - 0.5; });
-    await page.waitForSelector('#p-summit:not([hidden])');
+    // Ventania: separados, o vento leva de volta ao acampamento; juntos, o Papai monta a barraca.
+    const windAt = await game(page, () => { const g = window.__game; g.player.camp = 9; g.player.s = g.level.camps[2].s + 40; g.player.x = 0; g.pug.s = g.player.s - 20; g.co.aval = null; g.co.wind = 0.15; return g.player.s; });
+    await page.waitForFunction((at) => window.__game.player.s < at - 20, windAt);
+    assert.match(await page.textContent('#banner'), /vento levou/);
+    await game(page, () => { const g = window.__game; g.player.s = g.level.camps[2].s + 40; g.player.x = 0; g.pug.s = g.player.s - 0.8; g.pug.x = 0.3; g.co.aval = null; g.co.wind = 2.9; });
+    await page.waitForFunction(() => window.__game.shelter && window.__game.co.wind < 0.3);
+    await shot(page, '5f-barraca');
+    const tentS = await game(page, () => window.__game.player.s);
+    await page.waitForFunction(() => window.__game.co.wind === null);
+    assert.ok(Math.abs(await game(page, () => window.__game.player.s) - tentS) < 0.5, 'a barraca segura o vento');
+    step('ventania: separados o vento leva; juntos o Papai monta a barraca');
+
+    // Topo: cena final com pôr do sol, depois a tela de parabéns.
+    await game(page, () => { const g = window.__game; g.co.aval = null; g.co.wind = null; g.player.camp = -1; g.player.s = g.level.summit - 0.5; });
+    await page.waitForFunction(() => window.__game.ending);
+    await page.waitForTimeout(8000);
+    await shot(page, '5e-por-do-sol');
+    await page.waitForSelector('#p-summit:not([hidden])', { timeout: 15000 });
     await page.waitForTimeout(600);
     await shot(page, '5-topo');
     await page.click('#b-again');

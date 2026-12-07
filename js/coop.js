@@ -13,6 +13,9 @@ export const FAST_TIME = 6; // segundos de corrida rápida por marshmallow
 export const FAST_SPEED = 1.5;
 export const AVAL_WARN = 5; // segundos de aviso antes da avalanche chegar
 export const HUG_RANGE = 2.2; // quem está juntinho aguenta a avalanche
+export const WIND_WARN = 4; // segundos de aviso antes da rajada de vento
+export const WIND_GUST = 3; // quanto tempo a rajada dura
+export const WIND_CHANCE = 0.4; // das surpresas na neve, quantas são ventania (o resto é avalanche)
 export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
 export const STOPS_PER_CLIMB = 2; // quantas vezes o pug empaca em cada subida
@@ -35,7 +38,7 @@ export function treatsLeft(co, level, st) {
 }
 
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, avalCool: null, fed: new Set(), stuck: null, stopSeed: 0 };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), stuck: null, stopSeed: 0 };
   co.eaten = new Set(); // paradas em que ele comeu um espetinho de verdade (as puladas não contam)
   for (const st of level.pugStops) if (st.s < fromS) co.fed.add(st.id);
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
@@ -145,7 +148,7 @@ export function stepCoop(co, people, pug, dt, level) {
     }
   }
   // Avalanche chegando e está sozinho: o pug vem ficar junto.
-  if (alone && co.aval > 0) co.pugJob = { x: me.x, s: me.s };
+  if (alone && (co.aval > 0 || co.wind > 0)) co.pugJob = { x: me.x, s: me.s };
   // Resgate tem prioridade: o pug corre até quem caiu.
   const fallen = crew.find((p) => p.down > 0);
   if (fallen) co.pugJob = { x: fallen.x, s: fallen.s };
@@ -179,7 +182,7 @@ export function campHarvest(co, level, campIndex) {
 
 // Avalanche: na neve, de vez em quando. Quem sorteia é só o dono da sala (host); o outro recebe o aviso.
 // co.aval = segundos até a neve chegar (negativo enquanto ela passa); null = sem avalanche.
-// Eventos: 'avalanche' (começou o aviso) e 'avalhit' (a neve chegou agora).
+// Também sorteia a ventania (co.wind, mesma ideia). Eventos: 'avalanche'/'avalhit' e 'wind'/'windhit'.
 export function stepAvalanche(co, me, dt, level, rand, host) {
   const events = [];
   if (co.aval !== null) {
@@ -187,6 +190,13 @@ export function stepAvalanche(co, me, dt, level, rand, host) {
     co.aval -= dt;
     if (before > 0 && co.aval <= 0) events.push('avalhit');
     if (co.aval < -2.5) co.aval = null;
+    return events;
+  }
+  if (co.wind !== null) {
+    const before = co.wind;
+    co.wind -= dt;
+    if (before > 0 && co.wind <= 0) events.push('windhit');
+    if (co.wind < -WIND_GUST) co.wind = null;
     return events;
   }
   if (!host) return events;
@@ -199,9 +209,9 @@ export function stepAvalanche(co, me, dt, level, rand, host) {
   if (calm) return events;
   co.avalCool -= dt;
   if (co.avalCool <= 0) {
-    co.aval = AVAL_WARN;
-    co.avalCool = 12 + rand() * 9;
-    events.push('avalanche');
+    if (rand() < WIND_CHANCE) { co.wind = WIND_WARN; events.push('wind'); }
+    else { co.aval = AVAL_WARN; events.push('avalanche'); }
+    co.avalCool = 11 + rand() * 8;
   }
   return events;
 }
