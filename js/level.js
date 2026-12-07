@@ -21,8 +21,10 @@ const COOP = [
   ['botoes', 'pug'],
   ['ponte', 'pug', 'botoes'],
   ['pedra', 'degrau', 'ponte'],
-  ['botoes', 'degrau', 'pug', 'pedra', 'ponte'],
+  ['botoes', 'paredao', 'pug', 'pedra', 'ponte'],
 ];
+export const WALL_STEPS = 5; // paredão da neve: 5 degraus seguidos
+export const RAPEL_STEPS = 2; // os últimos degraus do paredão são de rapel (âncora + corda)
 export const WOOD_PER_STAGE = 5;
 export const LEDGE_H = 2.2; // altura do degrau: mais alto que um pulo normal
 export const BOOST_V = 13.2; // pulo do Filhinho com a escadinha do Papai
@@ -93,10 +95,23 @@ export function buildLevel() {
       const a = round2(cursor + BASE_GAP[index] + rand() * (2 - index * 0.4));
       // Hora de um desafio de dupla? Eles ficam espalhados pela etapa.
       if (nextCoop < coop.length && a >= start + 8 + ((nextCoop + 0.6) / (coop.length + 0.6)) * (len - 30)) {
-        const gate = makeGate(coop[nextCoop], level.gates.length, a, rand);
-        level.gates.push(gate);
+        if (coop[nextCoop] === 'paredao') {
+          // paredão: vários degraus, um em cima do outro, com um patamar entre eles
+          let at = a;
+          const tower = level.gates.length;
+          for (let k = 0; k < WALL_STEPS; k++) {
+            const gate = makeGate('degrau', level.gates.length, at, rand);
+            Object.assign(gate, { tower, step: k, rapel: k >= WALL_STEPS - RAPEL_STEPS });
+            level.gates.push(gate);
+            at = gate.s1;
+          }
+          cursor = at;
+        } else {
+          const gate = makeGate(coop[nextCoop], level.gates.length, a, rand);
+          level.gates.push(gate);
+          cursor = gate.s1;
+        }
         nextCoop++;
-        cursor = gate.s1;
         continue;
       }
       let type = pick(WEIGHTS[index], rand());

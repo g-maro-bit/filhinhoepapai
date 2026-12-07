@@ -158,10 +158,12 @@ test('a trilha inteira é vencível sozinho, com o pug ajudando nos desafios de 
   assert.ok(events.includes('summit'), `parou em s=${p.s.toFixed(1)} após ${t.toFixed(0)}s`);
   assert.equal(events.filter((e) => e === 'camp').length, 3);
   assert.equal(events.filter((e) => e === 'splash' || e === 'hit').length, 0, 'o robô não deveria errar');
-  for (const [ev, kind] of [['gate', 'botoes'], ['boulder', 'pedra'], ['rope', 'degrau'], ['pugback', 'pug']]) {
+  for (const [ev, kind] of [['gate', 'botoes'], ['boulder', 'pedra'], ['pugback', 'pug']]) {
     assert.equal(events.filter((e) => e === ev).length, level.gates.filter((g) => g.kind === kind).length, ev);
   }
-  assert.ok(events.filter((e) => e === 'climb').length >= 2, 'sobe pelos dois degraus com a corda');
+  assert.equal(events.filter((e) => e === 'rope').length, level.gates.filter((g) => g.kind === 'degrau' && !g.rapel).length, 'rope');
+  assert.equal(events.filter((e) => e === 'anchor').length, level.gates.filter((g) => g.rapel).length, 'anchor');
+  assert.ok(events.filter((e) => e === 'climb').length >= 6, 'sobe pelos degraus e pelo paredão com a corda');
   assert.ok(co.items.size > 0);
 });
 

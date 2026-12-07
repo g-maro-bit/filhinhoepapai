@@ -72,6 +72,14 @@ export function makePerson(who) {
   const torso = cyl(0.4, 0.3, 0.9, o.shirt, 0, 1.5, 0, g, 8);
   torso.scale.z = 0.62;
   box(0.5, 0.5, 0.24, 0x8a5a2b, 0, 1.5, -0.32, g); // mochila
+  // cadeirinha de escalada (só no rapel e na âncora)
+  const harness = new THREE.Group();
+  const belt = add(new THREE.TorusGeometry(0.36, 0.06, 5, 12), 0xff7a1a, 0, 1.08, 0, harness);
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.y = 0.65;
+  add(new THREE.TorusGeometry(0.1, 0.03, 4, 8), 0xc0c6cc, 0, 0.98, 0.26, harness); // mosquetão
+  harness.visible = false;
+  g.add(harness);
   cyl(0.11, 0.12, 0.14, o.skin, 0, 2.0, 0, g);
 
   const head = pivot(0, 2.4, 0, g);
@@ -122,6 +130,16 @@ export function makePerson(who) {
       bob = Math.abs(Math.sin(time * 7)) * 0.25;
     } else if (anim === 'call') {
       tilt = -0.05;
+    } else if (anim === 'anchor') {
+      // ajoelhado lá em cima, martelando a estaca da âncora
+      bob = -0.45 * o.scale;
+      tilt = 0.55;
+    } else if (anim === 'climb') {
+      bob = Math.sin(time * 10) * 0.05;
+    } else if (anim === 'rapel') {
+      // inclinado para trás, pés na parede, puxando a corda
+      tilt = -0.55;
+      bob = Math.sin(time * 6) * 0.04;
     } else if (anim === 'drink') {
       bob = -0.45 * o.scale;
       tilt = 0.75;
@@ -140,8 +158,9 @@ export function makePerson(who) {
       bob = Math.sin(time * 2) * 0.02;
     }
     const sit = anim === 'sit' || anim === 'eat' || anim === 'nod' || anim === 'talk';
-    legs[0].rotation.x = sit ? -1.45 : swing;
-    legs[1].rotation.x = sit ? -1.35 : anim === 'jump' ? -swing * 1.4 : -swing;
+    harness.visible = anim === 'rapel' || anim === 'anchor';
+    legs[0].rotation.x = sit ? -1.45 : anim === 'anchor' ? -1.5 : anim === 'rapel' ? -1.25 + Math.sin(time * 6) * 0.35 : anim === 'climb' ? -0.9 + Math.sin(time * 10) * 0.6 : swing;
+    legs[1].rotation.x = sit ? -1.35 : anim === 'anchor' ? 0.2 : anim === 'rapel' ? -1.25 - Math.sin(time * 6) * 0.35 : anim === 'climb' ? -0.9 - Math.sin(time * 10) * 0.6 : anim === 'jump' ? -swing * 1.4 : -swing;
     for (const arm of arms) {
       // sentado: mãos para a frente, perto do fogo, mexendo de leve
       if (arm.userData.sandwich) arm.userData.sandwich.visible = anim === 'eat';
@@ -149,6 +168,9 @@ export function makePerson(who) {
       arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
       if (anim === 'call' && arm.userData.side > 0) arm.rotation.z = 0.35 + Math.sin(time * 9) * 0.25;
       arm.rotation.x = anim === 'call' ? (arm.userData.side > 0 ? -1.35 - (Math.sin(time * 9) * 0.5 + 0.5) * 0.85 : 0.1)
+        : anim === 'anchor' ? (arm.userData.side > 0 ? -2.2 + Math.abs(Math.sin(time * 8)) * 1.3 : -1.1)
+        : anim === 'climb' ? -2.7 + Math.sin(time * 10 + (arm.userData.side > 0 ? 0 : Math.PI)) * 0.45
+        : anim === 'rapel' ? -1.5 + Math.sin(time * 6 + (arm.userData.side > 0 ? 0 : Math.PI)) * 0.3
         : anim === 'drink' ? (arm.userData.side > 0 ? -1.9 + Math.sin(time * 4) * 0.25 : -1.2)
         : anim === 'eat' ? (arm.userData.side > 0 ? -1.7 - 0.9 * Math.max(0, Math.sin(time * 2.4)) : -0.7)
         : anim === 'talk' ? (arm.userData.side > 0 ? -1.2 + Math.sin(time * 5) * 0.35 : -0.7)

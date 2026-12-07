@@ -302,12 +302,30 @@ export function buildWorld(scene, level) {
     } else {
       // degrau: estaca lá em cima e a corda que desce quando alguém chega
       const top = H(g.wall);
-      props.add(boxG(0.22, 0.9, 0.22), 0x5d3b1f, C(g.spot.s) + g.spot.x + 0.9, top + 0.45, -g.wall - 0.5);
-      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, g.h + 0.5, 5), solid(0xd9b98a));
+      let anchor = null;
+      if (g.rapel) {
+        // rapel: âncora de metal presa na rocha (aparece enquanto o Filhinho martela) e corda laranja
+        anchor = new THREE.Group();
+        anchor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.5, 6), solid(0x9aa3ab)));
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 5, 10), solid(0xc0c6cc));
+        ring.position.y = 0.3;
+        anchor.add(ring);
+        const clip = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.035, 4, 8), solid(0xff7a1a));
+        clip.position.set(0, 0.2, 0.1);
+        clip.rotation.y = Math.PI / 2;
+        anchor.add(clip);
+        anchor.position.set(C(g.wall) + 0.9, top + 0.15, -g.wall - 0.35);
+        anchor.visible = false;
+        scene.add(anchor);
+        props.add(new THREE.IcosahedronGeometry(0.35, 0), 0x8a8176, C(g.wall) + 0.9, top + 0.05, -g.wall - 0.4); // pedra onde a âncora entra
+      } else {
+        props.add(boxG(0.22, 0.9, 0.22), 0x5d3b1f, C(g.spot.s) + g.spot.x + 0.9, top + 0.45, -g.wall - 0.5);
+      }
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, g.h + 0.5, 5), solid(g.rapel ? 0xff7a1a : 0xd9b98a));
       rope.position.set(C(g.wall) + 0.9, top - g.h / 2 + 0.2, -g.wall + 0.12);
       rope.visible = false;
       scene.add(rope);
-      ropes.push({ g, mesh: rope });
+      ropes.push({ g, mesh: rope, anchor });
     }
   }
   // avalanche: uma onda de bolas de neve que desce a trilha
@@ -603,7 +621,13 @@ export function buildWorld(scene, level) {
           d.angle += ((co.held.has(d.g.id) ? 0 : 1.2) - d.angle) * 0.14;
           d.mesh.rotation.x = d.flat + d.angle;
         }
-        for (const r of ropes) r.mesh.visible = co.open.has(r.g.id);
+        for (const r of ropes) {
+          r.mesh.visible = co.open.has(r.g.id);
+          if (!r.anchor) continue;
+          const k = co.open.has(r.g.id) ? 1 : Math.min(1, ((co.anchor && co.anchor[r.g.id]) || 0) / 2.2);
+          r.anchor.visible = k > 0;
+          r.anchor.position.y = H(r.g.wall) + 0.15 + (1 - k) * 0.35; // vai entrando na rocha a cada martelada
+        }
         const tent = co.shelters && co.shelters[0];
         quickTent.visible = !!tent && tent.k > 0.02;
         if (quickTent.visible) { quickTent.position.set(C(tent.s) + tent.x, H(tent.s), -tent.s); quickTent.scale.set(0.4 + tent.k * 0.6, Math.max(0.05, tent.k), 0.4 + tent.k * 0.6); }

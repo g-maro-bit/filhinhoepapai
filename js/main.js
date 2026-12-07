@@ -4,7 +4,7 @@ import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH, WIND_GUST, MIN_STUCK, FEED_TIME, CALL_TIME } from './coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH, WIND_GUST, MIN_STUCK, FEED_TIME, CALL_TIME, ANCHOR_TIME } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -387,7 +387,8 @@ function handle(events) {
     else if (e === 'marsh') { play('boost'); banner('Marshmallow! Super corrida ⚡', 1.6); coopTimer = 1; }
     else if (e === 'gate') { play('camp'); banner('Porteira aberta! 🎉'); }
     else if (e === 'boulder') { play('camp'); banner('A pedra rolou! 💪'); }
-    else if (e === 'rope') { play('camp'); banner('Corda! Pode subir 🧗'); }
+    else if (e === 'rope') { play('camp'); banner(towerText('Corda! Pode subir 🧗')); }
+    else if (e === 'anchor') { play('camp'); banner(towerText('Âncora presa! Rapel liberado 🧗')); }
     else if (e === 'pugaway') { play('bark'); banner('O Ezio saiu correndo! Vão buscar 🐶', 3); }
     else if (e === 'avalanche') {
       play('rumble'); coopTimer = 1;
@@ -439,6 +440,14 @@ function sendState(dt) {
 const partnerName = () => (other() === 'pai' ? 'Papai' : 'Filhinho');
 const duo = () => game.connected && !!game.remote;
 const helpText = (lead) => lead + (duo() ? ` Espere o ${partnerName()} ajudar` : ' O Ezio vem ajudar');
+// No paredão, diz em qual degrau estão (ex.: "Corda! Pode subir 🧗 (3/5)").
+function towerText(text) {
+  const p = game.player;
+  const g = level.gates.find((x) => x.kind === 'degrau' && x.tower !== undefined && p.s > x.s0 - 3 && p.s < x.s1 + 3);
+  if (!g) return text;
+  const all = level.gates.filter((x) => x.tower === g.tower);
+  return `${text} (${all.filter((x) => game.co.open.has(x.id)).length}/${all.length})`;
+}
 // Dica do que fazer quando alguém esbarra num desafio de dupla fechado.
 function gateHint() {
   const p = game.player;
@@ -450,7 +459,9 @@ function gateHint() {
     pedra: solo ? 'Empurre: o Ezio vem ajudar!' : 'Empurrem a pedra juntos!',
     pug: duo() ? 'O Ezio está escondido no arbusto! Vão os dois até ele 🐶' : 'O Ezio está escondido no arbusto! Vá até ele 🐶',
     ponte: solo ? 'Espere: o Ezio segura a ponte!' : 'Um pisa na placa para baixar a ponte!',
-    degrau: solo ? 'Espere: o Ezio sobe e joga a corda!' : game.me === 'filho' ? 'Pule pertinho do Papai!' : 'Fique parado: o Filhinho pula em você!',
+    degrau: g.rapel
+      ? (solo ? 'Espere: o Ezio sobe e prende a âncora!' : game.me === 'filho' ? 'Pule pertinho do Papai e prenda a âncora lá em cima ⚓' : 'Fique parado: o Filhinho sobe e prende a âncora ⚓')
+      : solo ? 'Espere: o Ezio sobe e joga a corda!' : game.me === 'filho' ? 'Pule pertinho do Papai!' : 'Fique parado: o Filhinho pula em você!',
   }[g.kind];
   banner(text, 3);
 }
@@ -737,6 +748,11 @@ function frame() {
     const nextWell = level.wells.find((w) => !game.co.drunk.has(w.id) && Math.abs(w.s - p.s) < 6);
     if (!wait && nextWell) wait = (game.co.drinkT[nextWell.id] || 0) > 0 ? 'Bebendo água… 💧' : duo() ? 'Um pocinho! Os dois pertinho dele para beber 💧' : 'Um pocinho! Chegue pertinho para beber 💧';
     if (!wait && game.co.drunk.size < level.wells.length && p.s > level.summit - 16) wait = `Antes do topo, bebam água nos ${level.wells.length} pocinhos 💧 (${game.co.drunk.size}/${level.wells.length})`;
+    const anchorG = level.gates.find((g) => g.rapel && !game.co.open.has(g.id) && (game.co.anchor[g.id] || 0) > 0);
+    if (!wait && anchorG) {
+      const k = Math.round((game.co.anchor[anchorG.id] / ANCHOR_TIME) * 6);
+      wait = `Prendendo a âncora… ⚓ ${'▮'.repeat(k)}${'▯'.repeat(6 - k)}`;
+    }
     if (!wait && game.co.stuck !== null) {
       const co = game.co, treats = treatsLeft(co, level, stageAt(level, level.pugStops[co.stuck].s));
       const bar = '▮'.repeat(Math.round((co.feedT / FEED_TIME) * 6)) + '▯'.repeat(6 - Math.round((co.feedT / FEED_TIME) * 6));
@@ -829,12 +845,22 @@ function frame() {
   const feeding = co.feedT > 0 && Math.hypot(game.pug.x - p.x, game.pug.s - p.s) < 1.9;
   if (feeding) p.ry = facing(p, game.pug);
   const chase = game.co.pugAway !== null ? level.gates[game.co.pugAway] : null;
-  const calling = !!chase && game.co.pugHop === chase.spots.length - 1 && p.down <= 0 && game.co.callT > 0;
+  // na última fuga, eles chamam (só o aviso); o gesto de "vem cá" com o braço é para quando o Ezio empaca,
+  // e só com o jogador parado, para não atrapalhar a corrida
+  const lastCall = !!chase && game.co.pugHop === chase.spots.length - 1 && game.co.callT > 0;
+  if (lastCall && !game.wasCalling) banner('Vem, Ezio! 👋🐶', 1.6);
+  game.wasCalling = lastCall;
+  const still = Math.hypot(inp.mx, inp.my) < 0.1;
+  const calling = co.stuck !== null && !feeding && still && p.down <= 0 && p.onGround && Math.hypot(game.pug.x - p.x, game.pug.s - p.s) < 6;
   if (calling) p.ry = facing(p, game.pug);
-  if (calling && !game.wasCalling) banner('Vem, Ezio! 👋🐶', 1.6);
-  game.wasCalling = calling;
+  // paredão: prendendo a âncora lá em cima, ou subindo pela corda (os 2 últimos degraus são de rapel)
+  const anchoring = level.gates.some((g) => g.rapel && !co.open.has(g.id) && (co.anchor[g.id] || 0) > 0 && p.s >= g.wall
+    && Math.hypot(p.x - g.spot.x, p.s - g.spot.s) < 1.3 && p.y >= world.heightAt(g.wall) - 0.1);
+  if (anchoring) p.ry = Math.PI;
+  const wallG = p.climbing ? level.gates.find((g) => g.kind === 'degrau' && Math.abs(p.s - g.wall) < 1) : null;
+  if (wallG) p.ry = 0;
   const drinking = level.wells.some((w) => (co.drinkT[w.id] || 0) > 0 && Math.hypot(w.x - p.x, w.s - p.s) < 2.3);
-  anim = drinking && p.down <= 0 ? 'drink' : calling ? 'call' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  anim = wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : calling ? 'call' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
   co.shelters = game.shelter ? [{ ...game.shelterAt, k: tentK }] : [];

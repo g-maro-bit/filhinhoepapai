@@ -156,6 +156,19 @@ try {
     await shot(page, '4-pocinho');
     step('neve: fosso de gelo com ponte e pocinho para beber');
 
+    // Paredão: lá em cima prendendo a âncora, depois subindo de rapel.
+    await game(page, () => { const g = window.__game; const w = g.level.gates.find((x) => x.rapel); for (const x of g.level.gates) if (x.id < w.id) g.co.open.add(x.id); g.co.aval = null; g.co.wind = null; g.player.s = w.spot.s; g.player.x = w.spot.x; g.player.y += 30; g.player.vy = 0; g.player.onGround = false; g.pug.s = w.wall - 1.5; });
+    await page.waitForTimeout(1200);
+    await shot(page, '5-ancora');
+    await page.waitForFunction(() => { const g = window.__game; return g.co.open.has(g.level.gates.find((x) => x.rapel).id); }, null, { timeout: 6000 });
+    await game(page, () => { const g = window.__game; const w = g.level.gates.find((x) => x.rapel); g.co.aval = null; g.co.wind = null; g.player.s = w.wall - 0.6; g.player.x = 0.9; g.player.y -= 2.2; g.player.vy = 0; g.player.onGround = false; });
+    await page.waitForTimeout(700);
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(350);
+    await shot(page, '5-rapel');
+    await page.keyboard.up('ArrowUp');
+    step('paredão: âncora no rapel e subida pela corda');
+
     // Ventania: separados, o vento leva de volta ao acampamento; juntos, o Papai monta a barraca.
     const windAt = await game(page, () => { const g = window.__game; g.player.camp = 9; g.player.s = g.level.camps[2].s + 40; g.player.x = 0; g.pug.s = g.player.s - 20; g.co.aval = null; g.co.wind = 0.15; return g.player.s; });
     await page.waitForFunction((at) => window.__game.player.s < at - 20, windAt);

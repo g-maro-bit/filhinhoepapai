@@ -7,7 +7,8 @@ const extents = (lv) => [
   ...lv.logs.map((l) => [l.s - 0.6, l.s + 0.6]),
   ...lv.streams.map((s) => [s.s0, s.s1]),
   ...lv.critters.map((c) => [c.s, c.s]),
-  ...lv.gates.map((g) => [g.s0, g.s1]),
+  // o paredão (degraus seguidos) conta como um obstáculo só
+  ...lv.gates.filter((g) => !g.step).map((g) => [g.s0, g.tower === undefined ? g.s1 : Math.max(...lv.gates.filter((x) => x.tower === g.tower).map((x) => x.s1))]),
 ].sort((a, b) => a[0] - b[0]);
 
 test('a trilha é sempre a mesma', () => {
@@ -102,13 +103,22 @@ test('a trilha é reta no início e nos acampamentos', () => {
 
 test('cada etapa tem seus desafios de dupla, na ordem planejada', () => {
   const byStage = level.stages.map((st) => level.gates.filter((g) => g.s0 >= st.start && g.s1 <= st.end).map((g) => g.kind));
-  assert.deepEqual(byStage, [['botoes', 'pug'], ['ponte', 'pug', 'botoes'], ['pedra', 'degrau', 'ponte'], ['botoes', 'degrau', 'pug', 'pedra', 'ponte']]);
+  assert.deepEqual(byStage, [['botoes', 'pug'], ['ponte', 'pug', 'botoes'], ['pedra', 'degrau', 'ponte'], ['botoes', 'degrau', 'degrau', 'degrau', 'degrau', 'degrau', 'pug', 'pedra', 'ponte']]);
   assert.deepEqual(level.gates.map((g) => g.id), level.gates.map((_, i) => i));
   for (const g of level.gates) {
     for (const pl of g.plates || []) assert.ok(Math.abs(pl.x) <= TRAIL_HALF - 0.6 && pl.s > g.s0 && pl.s < g.s1);
     for (const sp of g.spots || (g.spot ? [g.spot] : [])) assert.ok(Math.abs(sp.x) <= TRAIL_HALF - 0.6 && sp.s > g.s0 && sp.s < g.s1);
     if (g.kind === 'ponte') assert.ok(g.plates[0].s < g.gap[0] - 1 && g.plates[1].s > g.gap[1] + 1, 'uma placa de cada lado');
   }
+});
+
+test('na neve, um paredão de 5 degraus: os 3 primeiros de corda e os 2 últimos de rapel', () => {
+  const wall = level.gates.filter((g) => g.tower !== undefined);
+  assert.equal(wall.length, 5);
+  assert.deepEqual(wall.map((g) => g.step), [0, 1, 2, 3, 4]);
+  assert.deepEqual(wall.map((g) => !!g.rapel), [false, false, false, true, true]);
+  for (let i = 1; i < 5; i++) assert.equal(wall[i].s0, wall[i - 1].s1, 'um degrau logo depois do outro');
+  assert.ok(wall.every((g) => level.stages[3].start < g.s0 && g.s1 < level.stages[3].end));
 });
 
 test('o degrau é alto demais para um pulo normal, mas não para a escadinha', () => {

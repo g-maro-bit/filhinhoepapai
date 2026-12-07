@@ -18,6 +18,7 @@ export const WIND_GUST = 3; // quanto tempo a rajada dura
 export const WIND_CHANCE = 0.4; // das surpresas na neve, quantas são ventania (o resto é avalanche)
 export const CALL_TIME = 1.6; // na última fuga, chamam o Ezio com a mão por esse tempo
 export const DRINK_TIME = 1.5; // bebendo água no pocinho
+export const ANCHOR_TIME = 2.2; // no rapel, prendendo a âncora lá em cima antes de soltar a corda
 export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
 export const STOPS_PER_CLIMB = 4;
@@ -42,7 +43,7 @@ export function treatsLeft(co, level, st) {
 }
 
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), drunk: new Set(), drinkT: {}, callT: 0, pugNear: 0, stuck: null, stuckT: 0, feedT: 0, party: 0, stopSeed: 0 };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), drunk: new Set(), drinkT: {}, callT: 0, pugNear: 0, anchor: {}, stuck: null, stuckT: 0, feedT: 0, party: 0, stopSeed: 0 };
   co.eaten = new Set(); // paradas em que ele comeu um espetinho de verdade (as puladas não contam)
   for (const st of level.pugStops) if (st.s < fromS) co.fed.add(st.id);
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
@@ -52,7 +53,7 @@ export function newCoop(level, fromS = 0) {
 
 // people = jogadores presentes [{x, s, y, down}] (o primeiro é o deste tablet); pug = {x, s}.
 // Sozinho (people.length === 1), o pug faz o papel do parceiro.
-// Devolve eventos: 'item', 'marsh', 'gate', 'boulder', 'rope', 'pugaway', 'pughop', 'pugback'.
+// Devolve eventos: 'item', 'marsh', 'gate', 'boulder', 'rope', 'anchor', 'pugaway', 'pughop', 'pugback'.
 export function stepCoop(co, people, pug, dt, level) {
   const events = [];
   const crew = people.filter((p) => p && Number.isFinite(p.s));
@@ -101,8 +102,14 @@ export function stepCoop(co, people, pug, dt, level) {
     } else if (g.kind === 'degrau') {
       const top = heightAt(level, g.wall) - 0.1;
       const up = (a) => !!a && a.s >= g.wall && near(a, g.spot, 1.3);
-      if (crew.some((p) => up(p) && p.y >= top) || (alone && up(pug))) { co.open.add(g.id); events.push('rope'); }
-      else if (alone && me.s > g.wall - 3 && me.s < g.wall) co.pugJob = g.spot; // o pug sobe e solta a corda
+      const someoneUp = crew.some((p) => up(p) && p.y >= top) || (alone && up(pug));
+      if (someoneUp && g.rapel) {
+        // rapel: quem subiu precisa prender a âncora antes de soltar a corda
+        co.anchor[g.id] = (co.anchor[g.id] || 0) + dt;
+        if (co.anchor[g.id] >= ANCHOR_TIME) { co.open.add(g.id); delete co.anchor[g.id]; events.push('anchor'); }
+      } else if (someoneUp) { co.open.add(g.id); events.push('rope'); }
+      else if (g.rapel) co.anchor[g.id] = 0;
+      if (alone && ((someoneUp && g.rapel && !co.open.has(g.id)) || (!someoneUp && me.s > g.wall - 3 && me.s < g.wall))) co.pugJob = g.spot; // o pug sobe e solta a corda
     } else if (g.kind === 'pug') {
       if (co.pugAway !== g.id && crew.some((p) => p.s > g.s0 - 4 && p.s < g.wall + 1)) {
         co.pugAway = g.id;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel, heightAt } from '../js/level.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH, STOPS_PER_CLIMB, MIN_STUCK, FEED_TIME, CALL_TIME, DRINK_TIME } from '../js/coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH, STOPS_PER_CLIMB, MIN_STUCK, FEED_TIME, CALL_TIME, DRINK_TIME, ANCHOR_TIME } from '../js/coop.js';
 
 const level = buildLevel();
 const DT = 1 / 60;
@@ -65,6 +65,21 @@ test('degrau: a corda cai quando alguém chega lá em cima', () => {
   const below = who(0, g.wall - 1);
   assert.deepEqual(stepCoop(co, [below, who(g.spot.x, g.spot.s, { y: heightAt(level, g.wall - 1) })], farPug, DT, level), [], 'ainda no ar, embaixo');
   assert.deepEqual(stepCoop(co, [below, who(g.spot.x, g.spot.s)], farPug, DT, level), ['rope']);
+});
+
+test('rapel: lá em cima, o Filhinho prende a âncora um tempinho antes da corda descer', () => {
+  const g = level.gates.find((x) => x.rapel);
+  const co = newCoop(level);
+  const below = who(0, g.wall - 1), top = who(g.spot.x, g.spot.s);
+  const ev = [];
+  for (let t = 0; t < ANCHOR_TIME - 0.2; t += DT) ev.push(...stepCoop(co, [below, top], farPug, DT, level));
+  assert.deepEqual(ev, [], 'ainda martelando');
+  assert.ok(!co.open.has(g.id));
+  stepCoop(co, [below, who(0, g.wall - 1)], farPug, DT, level);
+  assert.equal(co.anchor[g.id], 0, 'saiu de perto: começa de novo');
+  for (let t = 0; t < ANCHOR_TIME + 0.1; t += DT) ev.push(...stepCoop(co, [below, top], farPug, DT, level));
+  assert.deepEqual(ev, ['anchor']);
+  assert.ok(co.open.has(g.id));
 });
 
 test('pug fujão: só volta quando todos vão buscá-lo', () => {
