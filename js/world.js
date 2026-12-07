@@ -193,6 +193,17 @@ export function buildWorld(scene, level) {
       ropes.push({ g, mesh: rope });
     }
   }
+  // avalanche: uma onda de bolas de neve que desce a trilha
+  const avalanche = new THREE.Group();
+  const snowMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  for (let i = 0; i < 26; i++) {
+    const r = 0.9 + ((i * 7) % 5) * 0.35;
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), snowMat);
+    ball.userData = { x: -15 + (i % 13) * 2.5 + (i > 12 ? 1.2 : 0), dz: i > 12 ? 2.6 : 0, r, spin: 2 + (i % 4) };
+    avalanche.add(ball);
+  }
+  avalanche.visible = false;
+  scene.add(avalanche);
   const itemGeo = {
     lenha: () => { const grp = new THREE.Group(); for (const [dx, dy, rz] of [[-0.14, 0, 0.1], [0.14, 0, -0.1], [0, 0.2, 0]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.7, 6), solid(0x8a5a2b)); m.rotation.set(Math.PI / 2, 0, rz); m.position.set(dx, dy, 0); grp.add(m); } return grp; },
     fruta: () => { const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), solid(0xe53935))); const leaf = new THREE.Mesh(boxG(0.2, 0.05, 0.1), solid(0x3ba55d)); leaf.position.set(0.08, 0.28, 0); leaf.rotation.z = 0.5; grp.add(leaf); return grp; },
@@ -263,6 +274,7 @@ export function buildWorld(scene, level) {
       const off = side * (4.6 + far * far * 26);
       const x = C(s) + off;
       if (nearCamp && Math.abs(off) < 9) continue;
+      if (s < 9 && Math.abs(off) < 11) { rand(); continue; }
       const y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       if (r < b.trees * 0.75) {
         const k = 0.8 + rand() * 0.9;
@@ -384,6 +396,15 @@ export function buildWorld(scene, level) {
           d.mesh.rotation.x = d.flat + d.angle;
         }
         for (const r of ropes) r.mesh.visible = co.open.has(r.g.id);
+        avalanche.visible = co.aval !== null && co.aval !== undefined;
+        if (avalanche.visible) {
+          const front = focusS + co.aval * 9; // chega no jogador quando o aviso zera, e segue morro abaixo
+          for (const ball of avalanche.children) {
+            const u = ball.userData, bs = front + u.dz;
+            ball.position.set(C(bs) + u.x, H(Math.max(bs, 0)) + u.r * 0.6 + Math.abs(Math.sin(t * 5 + u.x)) * 0.8, -bs);
+            ball.rotation.x = t * u.spin;
+          }
+        }
         for (const { it, mesh, y } of items) {
           mesh.visible = !co.items.has(it.id) && Math.abs(it.s - focusS) < 70;
           if (mesh.visible) { mesh.position.y = y + Math.sin(t * 3 + it.id) * 0.12; mesh.rotation.y = t * 1.5 + it.id; }

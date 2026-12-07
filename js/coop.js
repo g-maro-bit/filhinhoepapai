@@ -1,7 +1,7 @@
 // Dinâmica de dupla: coleta, porteira de dois botões, pedra, ponte levadiça, degrau com corda,
 // o pug fujão e o resgate. Puro, sem DOM. Cada tablet calcula o seu a partir das posições que vê;
 // o que é definitivo (abertos, coletados) é trocado entre os tablets e só cresce.
-import { heightAt } from './level.js';
+import { heightAt, stageAt } from './level.js';
 
 const PLATE_R = 0.9;
 const ITEM_R = 1.0;
@@ -11,10 +11,12 @@ const near = (a, b, r) => !!a && !!b && Math.hypot(a.x - b.x, a.s - b.s) < r;
 // fromS: de onde o jogo começa; o que ficou para trás conta como feito.
 export const FAST_TIME = 6; // segundos de corrida rápida por marshmallow
 export const FAST_SPEED = 1.5;
+export const AVAL_WARN = 5; // segundos de aviso antes da avalanche chegar
+export const HUG_RANGE = 2.2; // quem está juntinho aguenta a avalanche
 export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0 };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, avalCool: null };
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
   for (const it of level.items) if (it.s < fromS) co.items.add(it.id);
   return co;
@@ -101,6 +103,8 @@ export function stepCoop(co, people, pug, dt, level) {
   }
   if (co.pugAway !== null && co.open.has(co.pugAway)) co.pugAway = null; // o outro tablet já resolveu
 
+  // Avalanche chegando e está sozinho: o pug vem ficar junto.
+  if (alone && co.aval > 0) co.pugJob = { x: me.x, s: me.s };
   // Resgate tem prioridade: o pug corre até quem caiu.
   const fallen = crew.find((p) => p.down > 0);
   if (fallen) co.pugJob = { x: fallen.x, s: fallen.s };
@@ -128,4 +132,38 @@ export function campHarvest(co, level, campIndex) {
     if (co.items.has(it.id)) out[it.kind]++;
   }
   return out;
+}
+
+// Avalanche: na neve, de vez em quando. Quem sorteia é só o dono da sala (host); o outro recebe o aviso.
+// co.aval = segundos até a neve chegar (negativo enquanto ela passa); null = sem avalanche.
+// Eventos: 'avalanche' (começou o aviso) e 'avalhit' (a neve chegou agora).
+export function stepAvalanche(co, me, dt, level, rand, host) {
+  const events = [];
+  if (co.aval !== null) {
+    const before = co.aval;
+    co.aval -= dt;
+    if (before > 0 && co.aval <= 0) events.push('avalhit');
+    if (co.aval < -2.5) co.aval = null;
+    return events;
+  }
+  if (!host) return events;
+  const biome = stageAt(level, Math.min(me.s, level.length - 0.01)).biome;
+  if (biome !== 'neve' && biome !== 'cume') { co.avalCool = null; return events; }
+  if (co.avalCool === null) co.avalCool = 6 + rand() * 8;
+  // não começa perto de acampamento, do cume, nem no meio de um desafio de dupla
+  const calm = me.down > 0 || me.s > level.length - 15 || level.camps.some((cp) => Math.abs(cp.s - me.s) < 12)
+    || level.gates.some((g) => !co.open.has(g.id) && me.s > g.s0 - 4 && me.s < g.s1 + 2);
+  if (calm) return events;
+  co.avalCool -= dt;
+  if (co.avalCool <= 0) {
+    co.aval = AVAL_WARN;
+    co.avalCool = 22 + rand() * 18;
+    events.push('avalanche');
+  }
+  return events;
+}
+
+// Na hora que a neve chega: está protegido quem está juntinho do parceiro.
+export function avalSafe(me, partner) {
+  return !!partner && Math.hypot(partner.x - me.x, partner.s - me.s) <= HUG_RANGE;
 }

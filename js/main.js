@@ -4,7 +4,7 @@ import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED } from './coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -205,7 +205,7 @@ function onNetMessage(raw) {
         game.player = newPlayer(level, msg.c);
         game.player.x = 0.8;
         campDone = msg.c;
-        game.co = newCoop(level, game.player.s);
+        resetCoop(game.player.s, game.co.round);
         saveCamp(msg.c);
         snapCamera();
       }
@@ -213,7 +213,14 @@ function onNetMessage(raw) {
   } else if (msg.t === 'p' && game.mode === 'guest') {
     game.pugTarget = msg;
   } else if (msg.t === 'k') {
+    if (msg.r < game.co.round) return; // ainda é da subida anterior
+    if (msg.r > game.co.round) {
+      // o outro recomeçou a subida: zera tudo aqui também
+      resetCoop(0, msg.r);
+      game.co.fresh = true;
+    }
     mergeCoop(game.co, level, msg.o, msg.i);
+    if (game.mode === 'guest' && msg.a > 0.5 && game.co.aval === null) { game.co.aval = msg.a; handle(['avalanche']); }
     updateBag();
   }
 }
@@ -305,12 +312,19 @@ on('b-again', () => {
   game.player = newPlayer(level);
   game.player.x = game.me === 'pai' ? -0.8 : 0.8;
   campDone = -1;
-  game.co = newCoop(level);
+  // subida nova: porteiras, cordas, pedras e coleta voltam ao começo (nos dois tablets)
+  resetCoop(0, game.co.fresh ? game.co.round : game.co.round + 1);
+  coopTimer = 1;
   show(null);
   snapCamera();
 });
 on('b-stay', () => show(null));
 window.addEventListener('pagehide', () => net?.close());
+
+function resetCoop(fromS, round) {
+  game.co = newCoop(level, fromS);
+  game.co.round = round;
+}
 
 // ---------- laço ----------
 function handle(events) {
@@ -327,6 +341,15 @@ function handle(events) {
     else if (e === 'boulder') { play('camp'); banner('A pedra rolou! 💪'); }
     else if (e === 'rope') { play('camp'); banner('Corda! Pode subir 🧗'); }
     else if (e === 'pugaway') { play('bark'); banner('O pug saiu correndo! Vão buscar 🐶', 3); }
+    else if (e === 'avalanche') {
+      play('rumble'); coopTimer = 1;
+      banner(duo() ? 'AVALANCHE! Fiquem juntinhos! ❄️' : 'AVALANCHE! Abrace o pug! ❄️', 4.5);
+    } else if (e === 'avalhit') {
+      const p = game.player;
+      const partner = duo() ? game.remote.view : game.pug;
+      if (avalSafe(p, partner)) { play('item'); banner('Ufa! Juntos aguentaram 💪'); }
+      else { p.down = 8; p.vy = 0; play('splash'); banner('A neve derrubou! ❄️', 2); }
+    }
     else if (e === 'pughop') { play('bark'); banner('Quase! Ele fugiu de novo 🐶💨', 2.2); }
     else if (e === 'pugback') { play('bark'); banner('Achamos o pug! 🐶'); }
     else if (e === 'camp') {
@@ -537,7 +560,7 @@ function frame() {
     // O painel fica à direita (deitado) ou em cima (em pé); os bonecos aparecem no espaço livre.
     camera.position.set((portrait ? 0.2 : 1.6) + Math.sin(t * 0.3) * 0.5, y + 1.7, portrait ? 6.5 : 3.6);
     camera.lookAt(portrait ? 0.2 : 2.3, y + (portrait ? 2.6 : 1.0), -2);
-    world.update(game.time, 0);
+    world.update(game.time, 0, null, game.co);
     renderer.render(scene, camera);
     return;
   }
@@ -590,7 +613,10 @@ function frame() {
     const steer = { mx: inp.mx - centerSlope(level, p.s) * inp.my, my: inp.my, jump: inp.jump };
     events.push(...stepPlayer(p, steer, Math.min(left, MAX_DT), level, game.time, coopCtx));
   }
-  if (!game.paused) events.push(...stepCoop(co, [p, mate], game.pug, dt, level));
+  if (!game.paused) {
+    events.push(...stepCoop(co, [p, mate], game.pug, dt, level));
+    events.push(...stepAvalanche(co, p, dt, level, Math.random, game.mode !== 'guest'));
+  }
   handle(events);
   anim = p.stun > 0 ? 'ouch' : p.down > 0 ? 'sit' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   place(actors[game.me], p, t, anim);
@@ -629,6 +655,12 @@ function frame() {
   camera.position.lerp(camPos, ck);
   camLookNow.lerp(camLook, ck);
   camera.lookAt(camLookNow);
+  if (co.aval !== null) {
+    // o chão treme, cada vez mais forte até a neve chegar
+    const k = 0.05 + 0.2 * Math.max(0, 1 - Math.abs(co.aval) / 4);
+    camera.position.x += (Math.random() - 0.5) * k;
+    camera.position.y += (Math.random() - 0.5) * k;
+  }
   world.update(game.time, p.s, null, co);
   renderer.render(scene, camera);
 }

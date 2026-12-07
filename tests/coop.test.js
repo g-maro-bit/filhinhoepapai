@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel, heightAt } from '../js/level.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest } from '../js/coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN } from '../js/coop.js';
 
 const level = buildLevel();
 const DT = 1 / 60;
@@ -150,4 +150,32 @@ test('marshmallow: quem come (e o parceiro) corre mais rápido por um tempo', ()
   const other = newCoop(level);
   mergeCoop(other, level, [], [m[0].id]);
   assert.ok(other.fast > 5, 'o parceiro também ganha');
+});
+
+test('avalanche: só na neve, com aviso; juntos aguentam', () => {
+  const snow = level.stages.find((st) => st.biome === 'neve');
+  const run = (s, host, secs = 60) => {
+    const co = newCoop(level, level.length); // tudo aberto: nenhum desafio segura o sorteio
+    const got = [];
+    for (let i = 0; i < secs / DT; i++) got.push(...stepAvalanche(co, who(0, s), DT, level, () => 0.5, host));
+    return got;
+  };
+  assert.deepEqual(run(30, true), [], 'na grama não tem');
+  assert.deepEqual(run(snow.start + 40, false), [], 'o convidado não sorteia');
+  assert.deepEqual(run(level.camps[2].s + 5, true), [], 'perto do acampamento não começa');
+  const got = run(snow.start + 40, true);
+  assert.deepEqual(got.slice(0, 2), ['avalanche', 'avalhit']);
+  const co = newCoop(level);
+  co.aval = AVAL_WARN;
+  let hitAt = -1;
+  for (let i = 0; co.aval !== null; i++) if (stepAvalanche(co, who(0, 0), DT, level, Math.random, false).includes('avalhit')) hitAt = i * DT;
+  assert.ok(Math.abs(hitAt - AVAL_WARN) < 0.1, 'o convidado também conta o aviso');
+  assert.ok(avalSafe(who(0, 10), who(1, 11)));
+  assert.ok(!avalSafe(who(0, 10), who(0, 14)));
+  assert.ok(!avalSafe(who(0, 10), null));
+  // sozinho: o pug vem ficar junto durante o aviso
+  const solo = newCoop(level, level.length);
+  solo.aval = 3;
+  stepCoop(solo, [who(1, snow.start + 40)], farPug, DT, level);
+  assert.deepEqual(solo.pugJob, { x: 1, s: snow.start + 40 });
 });

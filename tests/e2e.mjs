@@ -114,12 +114,22 @@ try {
     assert.ok(await game(page, () => window.__game.player.s) > after.s + 1, 'controle volta depois da cena');
     assert.equal(await game(page, () => window.__game.camping), null, 'não acampa duas vezes no mesmo lugar');
     step('cena do acampamento: jantar, noite, bom dia, e o jogo continua');
+    // Avalanche: longe do pug derruba; juntinho aguenta.
+    await game(page, () => { const g = window.__game; g.pug.s = g.player.s - 20; g.co.aval = 0.15; });
+    await page.waitForFunction(() => window.__game.player.down > 0);
+    await game(page, () => { const g = window.__game; g.player.down = 0; g.pug.s = g.player.s - 0.8; g.pug.x = g.player.x; g.co.aval = 2.2; });
+    await page.waitForTimeout(1200);
+    await shot(page, '5d-avalanche');
+    await page.waitForFunction(() => window.__game.co.aval === null);
+    assert.equal(await game(page, () => window.__game.player.down), 0, 'juntinho do pug aguenta a avalanche');
+    step('avalanche: derruba quem está longe, poupa quem está junto');
     await game(page, () => { const g = window.__game; g.player.s = g.level.summit - 0.5; });
     await page.waitForSelector('#p-summit:not([hidden])');
     await page.waitForTimeout(600);
     await shot(page, '5-topo');
     await page.click('#b-again');
     assert.ok(await game(page, () => window.__game.player.s) < 5);
+    assert.deepEqual(await game(page, () => { const c = window.__game.co; return [c.open.size, c.items.size, c.round]; }), [0, 0, 1], 'recomeço zera porteiras, cordas e coleta');
     step('cume mostra a tela final e recomeça');
     await context.close();
   }
