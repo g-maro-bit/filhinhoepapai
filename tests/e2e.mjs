@@ -118,8 +118,9 @@ try {
     await game(page, () => { const g = window.__game; g.pug.s = g.player.s - 20; g.co.aval = 0.15; });
     await page.waitForFunction(() => window.__game.player.down > 0);
     await game(page, () => { const g = window.__game; g.player.down = 0; g.pug.s = g.player.s - 0.8; g.pug.x = g.player.x; g.co.aval = 2.2; });
-    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => window.__game.hiding && window.__game.co.aval < 0.3);
     await shot(page, '5d-avalanche');
+    assert.ok(await game(page, () => window.__game.co.holes.length >= 1), 'cavam um buraco para se proteger');
     await page.waitForFunction(() => window.__game.co.aval === null);
     assert.equal(await game(page, () => window.__game.player.down), 0, 'juntinho do pug aguenta a avalanche');
     step('avalanche: derruba quem está longe, poupa quem está junto');

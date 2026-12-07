@@ -128,7 +128,9 @@ test('lenha e frutas ficam em lugar livre e alcançável', () => {
   }
   for (const st of level.stages.slice(0, -1)) {
     const here = level.items.filter((i) => i.s > st.start && i.s < st.end);
-    assert.ok(here.filter((i) => i.kind === 'lenha').length >= 5, `pouca lenha na etapa ${st.index}`);
+    const wood = here.filter((i) => i.kind === 'lenha');
+    assert.equal(wood.length, 5, `lenha na etapa ${st.index}`);
+    for (const it of wood) assert.equal(Math.abs(it.x), 2.3, 'lenha fica na beirada');
     assert.ok(here.some((i) => i.kind === 'fruta') && here.some((i) => i.kind === 'espeto'), 'toda etapa tem comida');
   }
 });

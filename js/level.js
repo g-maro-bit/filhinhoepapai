@@ -23,6 +23,7 @@ const COOP = [
   ['pedra', 'degrau', 'ponte'],
   ['botoes', 'degrau', 'pug', 'pedra', 'ponte'],
 ];
+export const WOOD_PER_STAGE = 5;
 export const LEDGE_H = 2.2; // altura do degrau: mais alto que um pulo normal
 export const BOOST_V = 13.2; // pulo do Filhinho com a escadinha do Papai
 
@@ -143,21 +144,19 @@ export function buildLevel() {
     ...level.critters.map((c) => [c.s - 1.2, c.s + 1.2]),
     ...level.camps.map((c) => [c.s - 7, c.s + 7]),
   ];
-  const KINDS = ['lenha', 'fruta', 'lenha', 'espeto'];
-  for (let s = 9; s < level.length - 8; s += 4.2 + rand() * 2.6) {
-    const at = round2(s);
-    if (busy.some(([a, b]) => at > a && at < b)) continue;
-    level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: KINDS[level.items.length % 4] });
-  }
-  // Toda etapa com acampamento precisa de lenha sobrando para a fogueira.
   const free = (at, gap) => !busy.some(([a, b]) => at > a && at < b) && !level.items.some((i) => Math.abs(i.s - at) < gap);
+  for (let s = 9; s < level.length - 8; s += 6 + rand() * 4) {
+    const at = round2(s);
+    if (!free(at, 0)) continue;
+    level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: level.items.length % 2 ? 'espeto' : 'fruta' });
+  }
+  // Lenha: pouca (5 por etapa, para precisar de 3) e na beirada da trilha, meio escondida atrás de uma moita.
   for (const st of level.stages.slice(0, -1)) {
-    let have = level.items.filter((i) => i.kind === 'lenha' && i.s >= st.start && i.s < st.end).length;
-    for (let s = st.start + 5 + rand() * 3; have < 6 && s < st.end - 8; s += 2.3 + rand() * 2) {
-      const at = round2(s);
-      if (!free(at, 1.6)) continue;
-      level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: 'lenha' });
-      have++;
+    const seg = (st.end - st.start - 26) / WOOD_PER_STAGE;
+    for (let k = 0; k < WOOD_PER_STAGE; k++) {
+      let at = round2(st.start + 12 + (k + rand() * 0.8) * seg);
+      for (let tries = 0; tries < 30 && !free(at, 1.6); tries++) at = round2(at + 1.3);
+      level.items.push({ id: level.items.length, x: rand() < 0.5 ? -2.3 : 2.3, s: at, kind: 'lenha' });
     }
   }
   // Marshmallows: quem come corre mais rápido por um tempinho.

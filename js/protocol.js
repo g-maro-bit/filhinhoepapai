@@ -2,11 +2,11 @@
 import { TRAIL_HALF } from './level.js';
 
 // Sobe a cada mudança que altera a trilha ou as regras: os dois tablets precisam ter a mesma.
-export const VERSION = 13; // manter igual em index.html (data-v e texto) e version.json
+export const VERSION = 14; // manter igual em index.html (data-v e texto) e version.json
 export const CODE_LENGTH = 3;
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem I e O, que confundem
-const ANIMS = ['idle', 'run', 'jump', 'ouch', 'happy', 'sit'];
+const ANIMS = ['idle', 'run', 'jump', 'ouch', 'happy', 'sit', 'dig', 'hide'];
 const r2 = (n) => Math.round(n * 100) / 100;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const num = (v) => typeof v === 'number' && Number.isFinite(v);

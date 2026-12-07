@@ -326,6 +326,8 @@ function resetCoop(fromS, round) {
   game.co.round = round;
 }
 
+const DIG_AT = 1.8; // segundos antes da avalanche em que começam a cavar
+
 // ---------- laço ----------
 function handle(events) {
   for (const e of events) {
@@ -347,7 +349,7 @@ function handle(events) {
     } else if (e === 'avalhit') {
       const p = game.player;
       const partner = duo() ? game.remote.view : game.pug;
-      if (avalSafe(p, partner)) { play('item'); banner('Ufa! Juntos aguentaram 💪'); }
+      if (game.hiding || avalSafe(p, partner)) { play('item'); banner('Ufa! Juntos aguentaram 💪', 2.4); }
       else { p.down = 8; p.vy = 0; play('splash'); banner('A neve derrubou! ❄️', 2); }
     }
     else if (e === 'pughop') { play('bark'); banner('Quase! Ele fugiu de novo 🐶💨', 2.2); }
@@ -598,7 +600,18 @@ function frame() {
     renderer.render(scene, camera);
     return;
   }
-  const inp = game.paused ? { mx: 0, my: 0, jump: false } : input.read();
+  // Avalanche chegando e os dois juntinhos: cavam um buraco e ficam lá até ela passar.
+  {
+    const a = game.co.aval;
+    const buddy = duo() ? (game.remote.a === 'sit' ? null : game.remote.view) : game.pug;
+    if (a === null) game.hiding = false;
+    else if (!game.hiding && a < DIG_AT && a > 0 && p.down <= 0 && p.onGround && avalSafe(p, buddy)) {
+      game.hiding = true;
+      play('bump');
+      banner('Cavem um buraco! ⛏️', 1.4);
+    }
+  }
+  const inp = game.paused || game.hiding ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
   const co = game.co;
@@ -621,14 +634,22 @@ function frame() {
     events.push(...stepAvalanche(co, p, dt, level, Math.random, game.mode !== 'guest'));
   }
   handle(events);
-  anim = p.stun > 0 ? 'ouch' : p.down > 0 ? 'sit' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
-  place(actors[game.me], p, t, anim);
+  anim = game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 ? 'sit' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
+  co.holes = [];
+  const inHole = (actor, st, a, shown) => {
+    place(actor, st, t, a === 'hide' ? 'sit' : shown);
+    if (a !== 'dig' && a !== 'hide') return;
+    actor.position.y -= holeK * 1.15;
+    co.holes.push({ x: st.x, s: st.s, k: holeK });
+  };
+  inHole(actors[game.me], p, anim, anim);
 
   // O outro jogador.
   const k = 1 - Math.exp(-dt * 12);
   if (game.connected && game.remote) {
     smooth(game.remote.view, game.remote, k);
-    place(actors[other()], game.remote.view, t, game.remote.a);
+    inHole(actors[other()], game.remote.view, game.remote.a, game.remote.a);
   } else {
     actors[other()].visible = false;
   }
@@ -641,7 +662,10 @@ function frame() {
   } else if (!game.paused) {
     stepPug(game.pug, [p, game.connected ? game.remote : null], dt, level, co.pugJob);
   }
-  place(actors.pug, game.pug, t, game.pug.anim);
+  // o pug se esconde junto no buraco de quem está pertinho
+  const pugHides = (game.hiding || (game.connected && game.remote && (game.remote.a === 'dig' || game.remote.a === 'hide'))) && avalSafe(game.pug, p);
+  place(actors.pug, game.pug, t, pugHides ? 'sleep' : game.pug.anim);
+  if (pugHides) { actors.pug.position.y -= holeK * 0.9; if (!duo()) co.holes.push({ x: game.pug.x, s: game.pug.s, k: holeK }); }
 
   sendState(dt);
 

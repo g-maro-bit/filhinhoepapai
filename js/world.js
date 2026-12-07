@@ -219,6 +219,22 @@ export function buildWorld(scene, level) {
   }
   avalanche.visible = false;
   scene.add(avalanche);
+  // buracos cavados para se proteger da avalanche
+  const holes = [0, 1, 2].map(() => {
+    const grp = new THREE.Group();
+    const pit = new THREE.Mesh(new THREE.CircleGeometry(0.95, 10), new THREE.MeshBasicMaterial({ color: 0x39424f }));
+    pit.rotation.x = -Math.PI / 2;
+    pit.position.y = 0.04;
+    grp.add(pit);
+    for (let i = 0; i < 8; i++) {
+      const lump = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3 + (i % 3) * 0.08, 0), snowMat);
+      lump.position.set(Math.cos(i * 0.785) * 1.05, 0.12, Math.sin(i * 0.785) * 1.05);
+      grp.add(lump);
+    }
+    grp.visible = false;
+    scene.add(grp);
+    return grp;
+  });
   const itemGeo = {
     lenha: () => { const grp = new THREE.Group(); for (const [dx, dy, rz] of [[-0.14, 0, 0.1], [0.14, 0, -0.1], [0, 0.2, 0]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.7, 6), solid(0x8a5a2b)); m.rotation.set(Math.PI / 2, 0, rz); m.position.set(dx, dy, 0); grp.add(m); } return grp; },
     fruta: () => { const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), solid(0xe53935))); const leaf = new THREE.Mesh(boxG(0.2, 0.05, 0.1), solid(0x3ba55d)); leaf.position.set(0.08, 0.28, 0); leaf.rotation.z = 0.5; grp.add(leaf); return grp; },
@@ -244,9 +260,16 @@ export function buildWorld(scene, level) {
   };
   const items = level.items.map((it) => {
     const mesh = itemGeo[it.kind]();
-    mesh.position.set(C(it.s) + it.x, H(it.s) + 0.6, -it.s);
+    const lift = it.kind === 'lenha' ? 0.22 : 0.6;
+    mesh.position.set(C(it.s) + it.x, H(it.s) + lift, -it.s);
+    if (it.kind === 'lenha') {
+      // deitada no chão, com uma moita (ou monte de neve) na frente: só aparece chegando perto
+      mesh.rotation.y = it.id;
+      const side = Math.sign(it.x), tint = biomeAt(it.s).tree;
+      for (const [ds, dx, r] of [[-0.9, 0.3, 0.75], [-0.6, -0.5, 0.55], [-1.1, -0.2, 0.5]]) props.add(new THREE.IcosahedronGeometry(r, 0), tint, C(it.s + ds) + it.x + side * dx, H(it.s + ds) + r * 0.55, -(it.s + ds), { sy: 0.85 });
+    }
     scene.add(mesh);
-    return { it, mesh, y: H(it.s) + 0.6 };
+    return { it, mesh, y: H(it.s) + lift };
   });
 
   const waterMesh = water.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
@@ -414,6 +437,11 @@ export function buildWorld(scene, level) {
           d.mesh.rotation.x = d.flat + d.angle;
         }
         for (const r of ropes) r.mesh.visible = co.open.has(r.g.id);
+        holes.forEach((grp, i) => {
+          const h = co.holes && co.holes[i];
+          grp.visible = !!h && h.k > 0.02;
+          if (grp.visible) { grp.position.set(C(h.s) + h.x, H(h.s), -h.s); grp.scale.setScalar(Math.min(1, h.k * 1.6)); }
+        });
         avalanche.visible = co.aval !== null && co.aval !== undefined;
         if (avalanche.visible) {
           const front = focusS + co.aval * 9; // chega no jogador quando o aviso zera, e segue morro abaixo
@@ -425,7 +453,7 @@ export function buildWorld(scene, level) {
         }
         for (const { it, mesh, y } of items) {
           mesh.visible = !co.items.has(it.id) && Math.abs(it.s - focusS) < 70;
-          if (mesh.visible) { mesh.position.y = y + Math.sin(t * 3 + it.id) * 0.12; mesh.rotation.y = t * 1.5 + it.id; }
+          if (mesh.visible && it.kind !== 'lenha') { mesh.position.y = y + Math.sin(t * 3 + it.id) * 0.12; mesh.rotation.y = t * 1.5 + it.id; }
         }
       }
       for (const { c, mesh } of critters) {
