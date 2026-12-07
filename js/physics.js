@@ -134,9 +134,11 @@ export function stepPlayer(p, input, dtRaw, level, t, coop = NO_COOP) {
 
   // Córrego: no chão, dentro da água e fora de pedra/ponte.
   const stream = level.streams.find((st) => p.s > st.s0 && p.s < st.s1);
-  if (stream && p.onGround && !isSafeInStream(stream, p.x, p.s)) {
-    p.wet += dt;
-    if (p.wet > WET_GRACE) {
+  if (stream && !isSafeInStream(stream, p.x, p.s)) {
+    // pulando dentro da água não escapa: no ar o tempo molhado não zera, e cada pouso na água conta
+    if (p.onGround) p.wet += dt;
+    if (events.includes('land')) p.wet += WET_GRACE * 0.7;
+    if (p.wet > WET_GRACE && p.onGround) {
       p.s = stream.s0 - 1.5;
       p.y = groundAt(level, p.s);
       p.vy = 0;

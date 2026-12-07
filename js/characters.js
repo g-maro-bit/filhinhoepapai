@@ -59,6 +59,15 @@ export function makePerson(who) {
     arm.rotation.z = side * 0.16;
     arm.userData.side = side;
     arms.push(arm);
+    if (side > 0) {
+      // sanduíche do café da manhã (só aparece na cena de abertura)
+      const sandwich = new THREE.Group();
+      [[0xe8c27a, 0], [0x6bbf4a, 0.07], [0xd9534f, 0.12], [0xe8c27a, 0.19]].forEach(([color, y]) => box(0.36, 0.07, 0.28, color, 0, y, 0, sandwich));
+      sandwich.position.set(0, -0.98, 0.14);
+      sandwich.visible = false;
+      arm.add(sandwich);
+      arm.userData.sandwich = sandwich;
+    }
   }
   const torso = cyl(0.4, 0.3, 0.9, o.shirt, 0, 1.5, 0, g, 8);
   torso.scale.z = 0.62;
@@ -119,18 +128,22 @@ export function makePerson(who) {
     } else if (anim === 'dig') {
       bob = -0.25 * o.scale;
       tilt = 0.6;
-    } else if (anim === 'sit') {
+    } else if (anim === 'sit' || anim === 'eat' || anim === 'nod' || anim === 'talk') {
       bob = -0.92 * o.scale;
       tilt = 0.1;
     } else {
       bob = Math.sin(time * 2) * 0.02;
     }
-    const sit = anim === 'sit';
+    const sit = anim === 'sit' || anim === 'eat' || anim === 'nod' || anim === 'talk';
     legs[0].rotation.x = sit ? -1.45 : swing;
     legs[1].rotation.x = sit ? -1.35 : anim === 'jump' ? -swing * 1.4 : -swing;
     for (const arm of arms) {
       // sentado: mãos para a frente, perto do fogo, mexendo de leve
-      arm.rotation.x = anim === 'build' ? (arm.userData.side > 0 ? -2.3 + Math.sin(time * 16) * 0.9 : -0.9 + Math.sin(time * 8) * 0.3)
+      if (arm.userData.sandwich) arm.userData.sandwich.visible = anim === 'eat';
+      arm.rotation.x = anim === 'eat' ? (arm.userData.side > 0 ? -1.7 - 0.9 * Math.max(0, Math.sin(time * 2.4)) : -0.7)
+        : anim === 'talk' ? (arm.userData.side > 0 ? -1.2 + Math.sin(time * 5) * 0.35 : -0.7)
+        : anim === 'nod' ? -0.8
+        : anim === 'build' ? (arm.userData.side > 0 ? -2.3 + Math.sin(time * 16) * 0.9 : -0.9 + Math.sin(time * 8) * 0.3)
         : anim === 'pet' ? (arm.userData.side > 0 ? -1.35 + Math.sin(time * 9) * 0.3 : 0)
         : anim === 'dig' ? -1.3 + Math.sin(time * 24 + arm.userData.side * 1.5) * 0.7
         : sit ? -1.0 + Math.sin(time * 3 + arm.userData.side) * 0.12 : lift ? -lift : swing * arm.userData.side * 0.9;
@@ -139,7 +152,8 @@ export function makePerson(who) {
     g.rotation.x = tilt;
     g.rotation.z = spin;
     g.position.y = bob;
-    head.rotation.y = anim === 'idle' ? Math.sin(time * 0.7) * 0.25 : 0;
+    head.rotation.y = anim === 'idle' ? Math.sin(time * 0.7) * 0.25 : anim === 'talk' ? 0.55 : anim === 'nod' ? -0.45 : 0;
+    head.rotation.x = anim === 'nod' ? 0.1 + Math.sin(time * 9) * 0.32 : anim === 'eat' ? Math.max(0, Math.sin(time * 2.4)) * 0.12 : 0;
   };
   return root;
 }
@@ -190,6 +204,11 @@ export function makePug() {
     g.rotation.y = happy ? Math.sin(time * 4) * 0.6 : 0;
     tail.rotation.z = sleep ? 0 : Math.sin(time * (happy ? 25 : 8)) * 0.4;
     head.rotation.z = anim === 'idle' ? Math.sin(time * 1.3) * 0.18 : 0;
+    const stub = anim === 'stubborn';
+    // emburrado: senta firme, balança a cabeça dizendo "não" e o rabo fica parado
+    g.rotation.x = stub ? -0.38 : 0;
+    head.rotation.y = stub ? Math.sin(time * 7) * 0.6 : 0;
+    if (stub) { legs[2].rotation.x = 1.1; legs[3].rotation.x = 1.1; tail.rotation.z = 0; }
     const lick = anim === 'lick';
     head.rotation.x = sleep ? 0.6 : lick ? -0.25 + Math.sin(time * 14) * 0.3 : 0;
     g.scale.y = 0.62 * (sleep ? 0.8 + Math.sin(time * 1.5) * 0.03 : 1);

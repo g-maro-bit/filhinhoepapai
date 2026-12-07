@@ -18,7 +18,9 @@ export const WIND_GUST = 3; // quanto tempo a rajada dura
 export const WIND_CHANCE = 0.4; // das surpresas na neve, quantas são ventania (o resto é avalanche)
 export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
-export const STOPS_PER_CLIMB = 2; // quantas vezes o pug empaca em cada subida
+export const STOPS_PER_CLIMB = 4;
+export const MIN_STUCK = 3.5; // o Ezio fica bravo pelo menos esse tempo, mesmo se já tiver espetinho por perto
+export const FEED_TIME = 2; // segundos oferecendo o espetinho, pertinho dele, até ele aceitar // quantas vezes o pug empaca em cada subida
 export const LEASH = 9; // até onde dá para ir sem o pug empacado
 
 // Em quais lugares o pug empaca nesta subida: sorteio pela semente (igual nos dois tablets).
@@ -38,7 +40,7 @@ export function treatsLeft(co, level, st) {
 }
 
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), stuck: null, stopSeed: 0 };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), stuck: null, stuckT: 0, feedT: 0, party: 0, stopSeed: 0 };
   co.eaten = new Set(); // paradas em que ele comeu um espetinho de verdade (as puladas não contam)
   for (const st of level.pugStops) if (st.s < fromS) co.fed.add(st.id);
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
@@ -57,6 +59,7 @@ export function stepCoop(co, people, pug, dt, level) {
   const me = crew[0];
   const actors = alone ? [...crew, pug] : crew;
   co.pressed.clear();
+  co.party = Math.max(0, (co.party || 0) - dt);
   co.fast = Math.max(0, co.fast - dt);
   co.pugJob = null;
 
@@ -132,18 +135,23 @@ export function stepCoop(co, people, pug, dt, level) {
   if (co.stuck === null && co.pugAway === null) {
     for (const id of pugStopsFor(level, co.stopSeed)) {
       const stop = level.pugStops[id];
-      if (!co.fed.has(id) && crew.some((p) => p.s > stop.s && p.s < stop.s + LEASH + 3)) { co.stuck = id; events.push('pugstop'); break; }
+      if (!co.fed.has(id) && crew.some((p) => p.s > stop.s && p.s < stop.s + LEASH + 3)) { co.stuck = id; co.stuckT = 0; co.feedT = 0; events.push('pugstop'); break; }
     }
   }
   if (co.stuck !== null) {
     const stop = level.pugStops[co.stuck];
     co.pugJob = { x: stop.x, s: stop.s };
-    const giver = crew.find((p) => p.down <= 0 && near(p, pug, 1.6));
-    if (giver && near(pug, stop, 1.5) && treatsLeft(co, level, stageAt(level, stop.s)) > 0) {
+    co.stuckT += dt;
+    const giver = crew.find((p) => p.down <= 0 && near(p, pug, 1.8));
+    const offering = !!giver && near(pug, stop, 1.5) && co.stuckT > MIN_STUCK && treatsLeft(co, level, stageAt(level, stop.s)) > 0;
+    co.feedT = offering ? co.feedT + dt : Math.max(0, co.feedT - dt * 2);
+    if (co.feedT >= FEED_TIME) {
       co.fed.add(stop.id);
       co.eaten.add(stop.id);
       co.stuck = null;
       co.pugJob = null;
+      co.feedT = 0;
+      co.party = 1.8; // pula de alegria antes de seguir
       events.push('pugfed');
     }
   }

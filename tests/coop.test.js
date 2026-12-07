@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel, heightAt } from '../js/level.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH } from '../js/coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH, STOPS_PER_CLIMB, MIN_STUCK, FEED_TIME } from '../js/coop.js';
 
 const level = buildLevel();
 const DT = 1 / 60;
@@ -184,7 +184,8 @@ test('avalanche: só na neve, com aviso; juntos aguentam', () => {
 test('pug empacado: duas paradas sorteadas por subida; só anda com espetinho', () => {
   assert.ok(level.pugStops.length >= 6);
   const picks = pugStopsFor(level, 123);
-  assert.equal(picks.length, 2);
+  assert.equal(picks.length, STOPS_PER_CLIMB);
+  assert.ok(STOPS_PER_CLIMB >= 4, 'acontece várias vezes');
   assert.deepEqual(pugStopsFor(level, 123), picks, 'mesma semente, mesmas paradas nos dois tablets');
   const seen = new Set();
   for (let seed = 0; seed < 40; seed++) pugStopsFor(level, seed).forEach((id) => seen.add(id));
@@ -206,9 +207,12 @@ test('pug empacado: duas paradas sorteadas por subida; só anda com espetinho', 
   const treat = level.items.find((i) => i.kind === 'espeto' && i.s > stop.s);
   co.items.add(treat.id);
   assert.equal(treatsLeft(co, level, st), 1);
-  assert.deepEqual(stepCoop(co, [who(0, stop.s + 6), who(0, stop.s - 6)], pug, DT, level).filter((e) => e.startsWith('pug')), [], 'precisa chegar perto dele');
+  const run = (people, secs) => { const ev = []; for (let i = 0; i < secs / DT; i++) ev.push(...stepCoop(co, people, pug, DT, level)); return ev.filter((e) => e.startsWith('pug')); };
+  assert.deepEqual(run([who(0, stop.s + 6), who(0, stop.s - 6)], 1), [], 'precisa chegar perto dele');
   const before = treatsLeft(co, level, st);
-  assert.deepEqual(stepCoop(co, [who(stop.x, stop.s + 0.5), who(0, stop.s - 3)], pug, DT, level), ['pugfed']);
+  assert.deepEqual(run([who(stop.x, stop.s + 0.5), who(0, stop.s - 3)], 1.5), [], 'logo no começo ele está bravo demais');
+  assert.ok(co.stuckT < MIN_STUCK);
+  assert.deepEqual(run([who(stop.x, stop.s + 0.5), who(0, stop.s - 3)], MIN_STUCK + FEED_TIME), ['pugfed'], 'oferecendo um tempinho, ele aceita');
   assert.equal(co.stuck, null);
   assert.equal(treatsLeft(co, level, st), before - 1, 'o espetinho foi para o pug');
   assert.deepEqual(stepCoop(co, [who(0, stop.s + 0.5), who(0, stop.s + 0.5)], pug, DT, level).filter((e) => e === 'pugstop'), [], 'não empaca de novo no mesmo lugar');

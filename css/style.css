@@ -126,3 +126,12 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; }
   #stick { top: calc(100% - 100px); }
   #hint { top: calc(100% - 190px); }
 }
+
+#fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s; z-index: 20; }
+#fade.on { opacity: 1; }
+#skip {
+  position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 21;
+  padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(255,255,255,.85); color: #24323d; font-size: 18px; font-weight: 800;
+  box-shadow: 0 2px 6px rgba(0,0,0,.25);
+}
+#skip[hidden] { display: none; }

@@ -47,6 +47,13 @@ try {
     assert.ok(await page.isVisible('#version'), 'versão visível na página inicial');
     await page.click('#b-solo');
     await page.click('#b-solo-pai');
+    await page.waitForFunction(() => window.__game.opening);
+    await page.waitForTimeout(6200);
+    await shot(page, '1b-abertura');
+    await page.waitForFunction(() => /vamos subir a montanha/.test(document.getElementById('banner').textContent), null, { timeout: 4000 });
+    await page.click('#skip');
+    await page.waitForFunction(() => !window.__game.opening, null, { timeout: 3000 });
+    step('cena de abertura: café da manhã, a pergunta do Papai, e o jogo começa');
     assert.equal(await game(page, () => window.__game.mode), 'solo');
     const logS = await game(page, () => window.__game.level.logs[0].s);
     const s0 = await game(page, () => window.__game.player.s);
@@ -173,6 +180,10 @@ try {
     const page = await newPage(context);
     await page.tap('#b-solo');
     await page.tap('#b-solo-filho');
+    await page.waitForTimeout(1500);
+    await shot(page, '1c-abertura-em-pe');
+    await page.tap('#skip');
+    await page.waitForFunction(() => !window.__game.opening, null, { timeout: 3000 });
     const client = await context.newCDPSession(page);
     const touch = (type, points) => client.send('Input.dispatchTouchEvent', { type, touchPoints: points });
     await touch('touchStart', [{ x: 150, y: 1000, id: 1 }]);
@@ -215,6 +226,7 @@ try {
     await b.click('#b-join-go');
     await b.waitForFunction(() => window.__game.connected && window.__game.remote && window.__game.mode === 'guest');
     await a.waitForFunction(() => window.__game.connected && window.__game.remote);
+    for (const pg of [a, b]) { await pg.bringToFront(); await pg.click('#skip'); await pg.waitForFunction(() => !window.__game.opening, null, { timeout: 3000 }); }
     step('convidado entra com o código em minúsculas');
 
     const seen0 = await game(b, () => window.__game.remote.s);

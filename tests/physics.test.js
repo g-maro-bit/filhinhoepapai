@@ -257,3 +257,15 @@ test('super corrida: anda mais rápido com o marshmallow', () => {
   stepPlayer(b, { mx: 0, my: 1, jump: false }, 0.05, level, 0, { open: new Set(), held: new Set(), helpers: [], boost: false, speed: 1.5 });
   assert.ok(b.s - 2 > (a.s - 2) * 1.4);
 });
+
+test('pular sem parar dentro do córrego não salva: cai na água', () => {
+  const level = buildLevel();
+  const st = level.streams.find((x) => !x.bridge && x.s1 - x.s0 > 2.5 && x.stones.length);
+  const p = newPlayer(level);
+  const s = (st.s0 + st.s1) / 2;
+  const free = [-2.8, 2.8].find((x) => !st.stones.some((k) => Math.hypot(k.x - x, k.s - s) < k.r + 0.3));
+  Object.assign(p, { s, x: free, y: heightAt(level, s), onGround: false, vy: 0 });
+  const events = [];
+  for (let t = 0; t < 4 && !events.includes('splash'); t += 0.016) events.push(...stepPlayer(p, { mx: 0, my: 0, jump: true }, 0.016, level, t));
+  assert.ok(events.includes('splash'), 'quem fica pulando na água cai');
+});

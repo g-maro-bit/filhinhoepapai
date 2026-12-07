@@ -36,6 +36,11 @@ class Batch {
       this.col.push(this.c.r, this.c.g, this.c.b);
     }
   }
+  // quadrilátero com uma cor em cada canto (THREE.Color)
+  quadC(a, b, c, d, [ca, cb, cc, cd]) {
+    const vs = [a, b, c, a, c, d], cs = [ca, cb, cc, ca, cc, cd];
+    vs.forEach((v, i) => { this.pos.push(v[0], v[1], v[2]); this.col.push(cs[i].r, cs[i].g, cs[i].b); });
+  }
   mesh(material) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -51,6 +56,7 @@ class Chunks {
   at(z) { const k = Math.floor(-z / this.size); if (!this.map.has(k)) this.map.set(k, new Batch()); return this.map.get(k); }
   add(geo, color, x, y, z, o) { this.at(z).add(geo, color, x, y, z, o); }
   quad(a, b, c, d, color) { this.at(a[2]).quad(a, b, c, d, color); }
+  quadC(a, b, c, d, colors) { this.at(a[2]).quadC(a, b, c, d, colors); }
   mesh(material) {
     const group = new THREE.Group();
     for (const [k, b] of this.map) { const m = b.mesh(material); m.userData.s = (k + 0.5) * this.size; group.add(m); }
@@ -123,15 +129,35 @@ export function buildWorld(scene, level) {
   }
 
   const water = new Chunks();
+  // Água: facetas com cor de raso nas beiradas e fundo no meio, espuma nas margens e barro em volta.
+  const DEEP = new THREE.Color(0x2a74b8), SHALLOW = new THREE.Color(0x6fcbe0), FOAM = new THREE.Color(0xeef9fc);
+  const wcol = (x, s) => SHALLOW.clone().lerp(DEEP, Math.min(1, Math.max(0, 1 - Math.abs(x) / (TRAIL_HALF + 2.5)) * 0.9 + (hash(Math.round(x * 2), Math.round(s * 2)) - 0.5) * 0.25));
+  const wy = (x, s, edge) => H(s) + 0.12 + (edge ? 0 : (hash(Math.round(x * 2) + 7, Math.round(s * 2)) - 0.5) * 0.07);
   for (const st of level.streams) {
     const y0 = H(st.s0) + 0.05, y1 = H(st.s1) + 0.05;
-    // em fatias, para a água acompanhar a curva da trilha
-    const slices = Math.ceil(st.s1 - st.s0);
+    const slices = Math.max(2, Math.ceil((st.s1 - st.s0) / 0.6));
+    const cols = 12, x0 = -TRAIL_HALF - 2.5, x1 = TRAIL_HALF + 2.5;
     for (let i = 0; i < slices; i++) {
       const a = st.s0 + ((st.s1 - st.s0) * i) / slices, b = st.s0 + ((st.s1 - st.s0) * (i + 1)) / slices;
-      const ya = H(a) + 0.05, yb = H(b) + 0.05, ca = C(a), cb = C(b);
-      water.quad([ca - 15, ya + 0.4, -a], [ca + FLAT_HALF + 6, ya - 2.6, -a], [cb + FLAT_HALF + 6, yb - 2.6, -b], [cb - 15, yb + 0.4, -b], 0x3d9be0);
-      water.quad([ca - FLAT_HALF, ya, -a], [ca + FLAT_HALF, ya, -a], [cb + FLAT_HALF, yb, -b], [cb - FLAT_HALF, yb, -b], 0x4aa8ea);
+      const ca = C(a), cb = C(b);
+      // a água que escorre morro abaixo, para fora da trilha
+      water.quadC([ca - 15, H(a) + 0.45, -a], [ca + x0, H(a) + 0.12, -a], [cb + x0, H(b) + 0.12, -b], [cb - 15, H(b) + 0.45, -b], [SHALLOW, SHALLOW, SHALLOW, SHALLOW]);
+      water.quadC([ca + x1, H(a) + 0.12, -a], [ca + FLAT_HALF + 6, H(a) - 2.6, -a], [cb + FLAT_HALF + 6, H(b) - 2.6, -b], [cb + x1, H(b) + 0.12, -b], [SHALLOW, DEEP, DEEP, SHALLOW]);
+      for (let j = 0; j < cols; j++) {
+        const xa = x0 + ((x1 - x0) * j) / cols, xb = x0 + ((x1 - x0) * (j + 1)) / cols;
+        const ea = i === 0, eb = i === slices - 1;
+        water.quadC([ca + xa, wy(xa, a, ea), -a], [ca + xb, wy(xb, a, ea), -a], [cb + xb, wy(xb, b, eb), -b], [cb + xa, wy(xa, b, eb), -b],
+          [ea ? FOAM : wcol(xa, a), ea ? FOAM : wcol(xb, a), eb ? FOAM : wcol(xb, b), eb ? FOAM : wcol(xa, b)]);
+      }
+    }
+    // barro e pedrinhas nas duas margens
+    for (const [e, dir] of [[st.s0, -1], [st.s1, 1]]) {
+      const f = e + dir * 0.45;
+      props.quad([C(e) + x0, H(e) + 0.1, -e], [C(e) + x1, H(e) + 0.1, -e], [C(f) + x1, H(f) + 0.1, -f], [C(f) + x0, H(f) + 0.1, -f], 0x8f7650);
+      for (let k = 0; k < 7; k++) {
+        const px = x0 + 0.4 + hash(k, Math.round(e * 10)) * (x1 - x0 - 0.8), ps = e + dir * (0.1 + hash(k + 3, Math.round(e * 10)) * 0.3), r = 0.08 + hash(k + 9, Math.round(e)) * 0.12;
+        props.add(new THREE.IcosahedronGeometry(r, 0), 0x9a978e, C(ps) + px, H(ps) + r * 0.5, -ps);
+      }
     }
     for (const stone of st.stones) {
       props.add(new THREE.CylinderGeometry(stone.r * 0.98, stone.r * 1.05, 0.3, 7), 0x8f8f86, C(stone.s) + stone.x, H(stone.s) + 0.1, -stone.s, { ry: hash(stone.s, 3) * 3 });
@@ -294,7 +320,20 @@ export function buildWorld(scene, level) {
     return { it, mesh, y: H(it.s) + lift };
   });
 
-  const waterMesh = water.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
+  const waterMesh = water.mesh(new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.9, flatShading: true, shininess: 90, specular: 0x9fd8ff }));
+  const rippleGeo = new THREE.PlaneGeometry(0.75, 0.07);
+  rippleGeo.rotateX(-Math.PI / 2);
+  const rippleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 });
+  const ripples = [];
+  for (const st of level.streams) {
+    for (let k = 0; k < 9; k++) {
+      const m = new THREE.Mesh(rippleGeo, rippleMat);
+      m.userData = { s: st.s0 + 0.35 + hash(k, Math.round(st.s0)) * (st.s1 - st.s0 - 0.7), ph: hash(k + 5, Math.round(st.s0)) * 20, sp: 1.1 + hash(k + 11, Math.round(st.s0)) * 1.2 };
+      m.visible = false;
+      scene.add(m);
+      ripples.push(m);
+    }
+  }
   scene.add(waterMesh);
   chunked.push(waterMesh);
 
@@ -329,13 +368,13 @@ export function buildWorld(scene, level) {
   const rand = mulberry32(777);
   for (let s = -18; s < level.length + 24; s += 1.6) {
     const b = biomeAt(s);
-    const nearCamp = level.camps.some((c) => Math.abs(c.s - s) < 4.5);
+    const nearCamp = level.camps.some((c) => s > c.s - 17 && s < c.s + 7); // clareira: as câmeras das cenas ficam aqui
     for (const side of [-1, 1]) {
       const r = rand(), far = rand();
       const off = side * (5.6 + far * far * 26);
       const x = C(s) + off;
-      if (nearCamp && Math.abs(off) < 9) continue;
-      if (s < 9 && Math.abs(off) < 11) { rand(); continue; }
+      if (nearCamp && Math.abs(off) < 15) continue;
+      if (s < 9 && Math.abs(off) < 13) { rand(); continue; }
       const y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       if (r < b.trees * 0.75) {
         const k = 0.8 + rand() * 0.9;
@@ -353,7 +392,7 @@ export function buildWorld(scene, level) {
   const fireflySpots = [];
   for (let s = 6; s < level.length; s += 1.1) {
     const b = biomeAt(s);
-    if (!b.wall || level.camps.some((c) => Math.abs(c.s - s) < 8)) continue;
+    if (!b.wall || level.camps.some((c) => s > c.s - 18 && s < c.s + 8)) continue;
     for (const side of [-1, 1]) {
       if (rand() > b.wall) continue;
       const off = side * (7 + rand() * 4.5);
@@ -361,7 +400,7 @@ export function buildWorld(scene, level) {
       const k = 1.3 + rand() * 0.9;
       props.add(boxG(0.34, 1.6, 0.34), 0x4a2f1a, x, y + 0.8 * k, z, { sx: k, sy: k, sz: k });
       for (let i = 0; i < 4; i++) props.add(cone(1.25 - i * 0.24, 1.4, 6), i % 2 ? b.tree : 0x1f6a34, x, y + (2 + i * 0.8) * k, z, { sx: k, sy: k, sz: k, ry: rand() * 3 });
-      if (b.wall === 1 && rand() < 0.3) {
+      if (b.wall === 1 && rand() < 0.3 && !level.streams.some((st) => s > st.s0 - 1 && s < st.s1 + 1)) {
         const mx = C(s) + side * (3.4 + rand() * 0.9), my = H(s) + sideY(side * 3.6, s);
         props.add(new THREE.CylinderGeometry(0.06, 0.08, 0.3, 5), 0xf4ecd8, mx, my + 0.15, z);
         props.add(cone(0.24, 0.2, 7), rand() < 0.5 ? 0xd9412f : 0x8e5bd1, mx, my + 0.38, z);
@@ -377,8 +416,31 @@ export function buildWorld(scene, level) {
   backdrop.add(cone(70, 80, 6), 0x8c97a6, -30, H(level.length) - 8, -level.length - 150);
   backdrop.add(cone(22, 26, 6), 0xffffff, -30, H(level.length) + 45.2, -level.length - 150);
   backdrop.add(cone(50, 55, 5), 0x7c8a99, 60, H(level.length) - 30, -level.length - 110);
+  // --- abertura: estrada no pé da montanha, o carro, o tronco do café da manhã ---
+  const ROAD_S = -12;
+  props.quad([-FLAT_HALF, 0.1, -(ROAD_S - 1.7)], [FLAT_HALF, 0.1, -(ROAD_S - 1.7)], [FLAT_HALF, 0.1, -(ROAD_S + 1.7)], [-FLAT_HALF, 0.1, -(ROAD_S + 1.7)], 0x5d6168);
+  for (let x = -FLAT_HALF + 0.4; x < FLAT_HALF - 0.8; x += 1.6) props.quad([x, 0.11, -(ROAD_S - 0.07)], [x + 0.8, 0.11, -(ROAD_S - 0.07)], [x + 0.8, 0.11, -(ROAD_S + 0.07)], [x, 0.11, -(ROAD_S + 0.07)], 0xf2d14a);
+  props.add(boxG(2.7, 0.7, 1.3), 0xc0392b, 4.5, 0.66, -ROAD_S - 0.6);
+  props.add(boxG(1.4, 0.6, 1.2), 0xd9e6ee, 4.2, 1.31, -ROAD_S - 0.6);
+  for (const [dx, dz] of [[-0.85, 0.66], [0.85, 0.66], [-0.85, -0.66], [0.85, -0.66]]) props.add(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 10), 0x222222, 4.5 + dx, 0.36, -ROAD_S - 0.6 + dz, { rx: Math.PI / 2 });
+  props.add(new THREE.CylinderGeometry(0.24, 0.27, 2.6, 8), 0x7a4e2a, 0, 0.24, 8.45, { rz: Math.PI / 2 });
+  props.add(new THREE.CylinderGeometry(0.12, 0.1, 0.3, 8), 0x2b8fe2, 1.55, 0.6, 8.45); // garrafa térmica
   chunked.push(props.mesh());
   scene.add(chunked[2], backdrop.mesh());
+
+  const opening = new THREE.Group();
+  const peak = (x, z, r, h, color) => {
+    const rock = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), new THREE.MeshLambertMaterial({ color, flatShading: true, fog: false }));
+    rock.position.set(x, h / 2 - 12, z);
+    const snow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.34, h * 0.34, 7), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, fog: false }));
+    snow.position.set(x, h - 12 - h * 0.17 + 0.3, z);
+    opening.add(rock, snow);
+  };
+  peak(-15, -330, 200, 195, 0x8796ab);
+  peak(150, -300, 130, 120, 0x97a5b8);
+  peak(-175, -290, 125, 110, 0x9aa8ba);
+  opening.visible = false;
+  scene.add(opening);
 
   // --- bichos ---
   const critters = level.critters.map((c) => {
@@ -431,11 +493,20 @@ export function buildWorld(scene, level) {
   const sky = new THREE.Color();
 
   return {
+    setOpening(on) { opening.visible = on; },
     heightAt: H,
     centerX: C,
     // camp = null no jogo normal; na cena do acampamento: { s, night, sun, moon, cooking, fire }.
     // co = estado da dinâmica de dupla (o que está aberto, pisado, coletado).
     update(t, focusS, camp = null, co = null) {
+      for (const m of ripples) {
+        const u = m.userData;
+        m.visible = Math.abs(u.s - focusS) < 60;
+        if (!m.visible) continue;
+        const span = TRAIL_HALF * 2 + 5;
+        const x = -TRAIL_HALF - 2.5 + ((t * u.sp + u.ph) % span);
+        m.position.set(C(u.s) + x, H(u.s) + 0.17, -u.s);
+      }
       for (const group of chunked) for (const m of group.children) m.visible = m.userData.s > focusS - 110 && m.userData.s < focusS + 190;
       if (co) {
         for (const pl of plates) {
