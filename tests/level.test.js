@@ -155,3 +155,17 @@ test('na neve todo córrego é fosso de gelo: largo demais para pular, com ponte
   }
   assert.ok(level.streams.filter((st) => st.s0 < snow.start).every((st) => !st.ice));
 });
+
+test('rapel: parede bem mais alta; nem a escadinha alcança, só o arremesso do Papai', async () => {
+  const { RAPEL_H, THROW_V } = await import('../js/level.js');
+  const apex = (v) => (v * v) / (2 * 22);
+  const rapel = level.gates.filter((g) => g.rapel);
+  assert.equal(rapel.length, 2);
+  for (const g of rapel) {
+    assert.equal(g.h, RAPEL_H);
+    assert.ok(Math.abs(heightAt(level, g.wall) - heightAt(level, g.wall - 0.001) - RAPEL_H) < 0.01);
+  }
+  assert.ok(RAPEL_H > LEDGE_H * 2, 'muito mais alta');
+  assert.ok(apex(BOOST_V) < RAPEL_H - 0.3, 'a escadinha não alcança');
+  assert.ok(apex(THROW_V) > RAPEL_H + 0.6, 'o arremesso alcança');
+});

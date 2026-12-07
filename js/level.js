@@ -27,6 +27,8 @@ export const WALL_STEPS = 5; // paredão da neve: 5 degraus seguidos
 export const RAPEL_STEPS = 2; // os últimos degraus do paredão são de rapel (âncora + corda)
 export const WOOD_PER_STAGE = 5;
 export const LEDGE_H = 2.2; // altura do degrau: mais alto que um pulo normal
+export const RAPEL_H = 5.2; // os degraus do rapel: altos demais até para a escadinha; o Papai arremessa o Filhinho
+export const THROW_V = 16.8; // arremesso do Papai
 export const BOOST_V = 13.2; // pulo do Filhinho com a escadinha do Papai
 
 export function mulberry32(seed) {
@@ -102,6 +104,7 @@ export function buildLevel() {
           for (let k = 0; k < WALL_STEPS; k++) {
             const gate = makeGate('degrau', level.gates.length, at, rand);
             Object.assign(gate, { tower, step: k, rapel: k >= WALL_STEPS - RAPEL_STEPS });
+            if (gate.rapel) gate.h = RAPEL_H;
             level.gates.push(gate);
             at = gate.s1;
           }

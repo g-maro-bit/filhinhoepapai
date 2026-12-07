@@ -135,6 +135,22 @@ export function makePerson(who) {
       tilt = 0.25;
       spin = Math.sin(time * 5) * 0.12;
       bob = Math.sin(time * 10) * 0.03;
+    } else if (anim === 'held') {
+      // nas mãos do Papai, esticadinho, pronto para voar
+      tilt = -0.08;
+      bob = Math.sin(time * 14) * 0.03;
+    } else if (anim === 'flip') {
+      // cambalhota no ar
+      tilt = (time * 11) % (Math.PI * 2);
+      lift = 2.9;
+    } else if (anim === 'lift') {
+      // Papai agachado segurando o Filhinho pelos pés
+      bob = -0.22 * o.scale + Math.sin(time * 10) * 0.02;
+      tilt = 0.18;
+    } else if (anim === 'throw') {
+      // e joga com tudo para cima
+      bob = 0.12;
+      tilt = -0.25;
     } else if (anim === 'hug') {
       // abraço: bem juntinho, balançando de leve
       tilt = 0.12;
@@ -168,8 +184,8 @@ export function makePerson(who) {
     }
     const sit = anim === 'sit' || anim === 'eat' || anim === 'nod' || anim === 'talk';
     harness.visible = anim === 'rapel' || anim === 'anchor';
-    legs[0].rotation.x = sit ? -1.45 : anim === 'anchor' ? -1.5 : anim === 'rapel' ? -1.25 + Math.sin(time * 6) * 0.35 : anim === 'climb' ? -0.9 + Math.sin(time * 10) * 0.6 : swing;
-    legs[1].rotation.x = sit ? -1.35 : anim === 'anchor' ? 0.2 : anim === 'rapel' ? -1.25 - Math.sin(time * 6) * 0.35 : anim === 'climb' ? -0.9 - Math.sin(time * 10) * 0.6 : anim === 'jump' ? -swing * 1.4 : -swing;
+    legs[0].rotation.x = anim === 'flip' ? -1.3 : anim === 'lift' ? -0.55 : anim === 'held' ? 0 : sit ? -1.45 : anim === 'anchor' ? -1.5 : anim === 'rapel' ? -1.25 + Math.sin(time * 6) * 0.35 : anim === 'climb' ? -0.9 + Math.sin(time * 10) * 0.6 : swing;
+    legs[1].rotation.x = anim === 'flip' ? -1.3 : anim === 'lift' ? 0.35 : anim === 'held' ? 0 : sit ? -1.35 : anim === 'anchor' ? 0.2 : anim === 'rapel' ? -1.25 - Math.sin(time * 6) * 0.35 : anim === 'climb' ? -0.9 - Math.sin(time * 10) * 0.6 : anim === 'jump' ? -swing * 1.4 : -swing;
     for (const arm of arms) {
       // sentado: mãos para a frente, perto do fogo, mexendo de leve
       if (arm.userData.sandwich) arm.userData.sandwich.visible = anim === 'eat';
@@ -180,6 +196,10 @@ export function makePerson(who) {
       if (anim === 'stink') arm.rotation.z = arm.userData.side > 0 ? -0.55 : -0.5 + Math.sin(time * 16) * 0.4; // mão vem até o nariz
       arm.rotation.x = anim === 'call' ? (arm.userData.side > 0 ? -1.35 - (Math.sin(time * 9) * 0.5 + 0.5) * 0.85 : 0.1)
         : anim === 'hug' ? -1.25
+        : anim === 'held' ? -3.0
+        : anim === 'flip' ? -2.6
+        : anim === 'lift' ? -2.0 + Math.sin(time * 10) * 0.08
+        : anim === 'throw' ? -3.05
         : anim === 'stink' ? (arm.userData.side > 0 ? -2.75 : -1.4 + Math.sin(time * 16) * 0.6)
         : anim === 'anchor' ? (arm.userData.side > 0 ? -2.2 + Math.abs(Math.sin(time * 8)) * 1.3 : -1.1)
         : anim === 'climb' ? -2.7 + Math.sin(time * 10 + (arm.userData.side > 0 ? 0 : Math.PI)) * 0.45

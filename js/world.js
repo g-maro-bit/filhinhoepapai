@@ -493,6 +493,7 @@ export function buildWorld(scene, level) {
   }
   // Boca da caverna dos zumbis: um buraco escuro e torto no paredão de pedra, à esquerda da trilha.
   const caveEyes = new THREE.Group();
+  const fallingTrees = []; // { pivot, side, delay }
   if (level.cave) {
     const cs = level.cave.s, at = (ds) => C(cs + ds), y0 = H(cs);
     const caveMouth = (ms, turn, eyes) => {
@@ -532,20 +533,41 @@ export function buildWorld(scene, level) {
     };
     caveMouth(cs, 0.9, true);
     caveMouth(level.cave.exitS, 0.5, false); // a saída, logo depois das árvores caídas
-    // árvores caídas atravessando a trilha: o caminho fica fechado
+    // árvores que caem atravessando a trilha quando alguém chega perto: o caminho fica fechado
     const fs = level.cave.fallenS, fy = H(fs);
-    [[-0.5, 0.55, 0.35, 0.45], [0.6, 0.5, -0.3, 0.4], [0.05, 1.25, 0.1, 0.38], [-1.2, 0.45, -0.15, 0.32]].forEach(([ds, y, rot, r], i) => {
-      const len = 17;
-      props.add(new THREE.CylinderGeometry(r, r * 1.15, len, 7), i % 2 ? 0x6b4423 : 0x5d3b1f, C(fs + ds), fy + y, -(fs + ds), { rz: Math.PI / 2, ry: rot });
-      // galhos e folhas ainda verdes, caídos junto
+    const barkMat = [0x6b4423, 0x5d3b1f].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    const leafMat = [0x2f6b35, 0x1f5a2b].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    const rootMat = new THREE.MeshLambertMaterial({ color: 0x4a3524, flatShading: true });
+    [[-0.5, 0.45, 0.35, 0.45], [0.6, 0.4, -0.3, 0.4], [0.05, 0.9, 0.1, 0.38], [-1.2, 0.32, -0.15, 0.32]].forEach(([ds, y, rot, r], i) => {
+      const side = i % 2 ? 1 : -1, len = 16;
+      const root = new THREE.Group();
+      root.position.set(C(fs + ds) + side * 8.5, fy + y, -(fs + ds));
+      root.rotation.y = rot;
+      const pivot = new THREE.Group();
+      root.add(pivot);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r * 1.15, len, 7), barkMat[i % 2]);
+      trunk.position.y = len / 2;
+      pivot.add(trunk);
+      // copa de pinheiro (em pé) que vira galhada no chão (caída)
       for (let k = 0; k < 5; k++) {
-        const along = -6 + k * 3 + hash(i, k) * 1.5;
-        const bx = C(fs + ds) + Math.cos(rot) * along, bz = -(fs + ds) + Math.sin(rot) * along;
-        props.add(new THREE.CylinderGeometry(0.06, 0.1, 1.2, 5), 0x5d3b1f, bx, fy + y + 0.5, bz, { rz: 0.6 * (k % 2 ? 1 : -1), rx: 0.4 });
-        props.add(cone(0.8, 1.4, 6), 0x2f6b35, bx, fy + y + 0.8, bz + 0.3, { rx: 1.2 * (k % 2 ? 1 : -1), ry: k });
+        const cr = 2.1 - k * 0.35;
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(cr, 2.4, 7), leafMat[k % 2]);
+        leaf.position.y = len * 0.5 + k * 1.7;
+        leaf.rotation.y = k;
+        pivot.add(leaf);
       }
-      // raiz arrancada numa ponta
-      props.add(new THREE.IcosahedronGeometry(0.9, 0), 0x4a3524, C(fs + ds) + (i % 2 ? 8.5 : -8.5), fy + y + 0.2, -(fs + ds), { sx: 0.5 });
+      for (let k = 0; k < 3; k++) {
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.3, 5), barkMat[0]);
+        br.position.set(0.4 * (k % 2 ? 1 : -1), 3 + k * 2, 0);
+        br.rotation.z = 0.8 * (k % 2 ? -1 : 1);
+        pivot.add(br);
+      }
+      const clump = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 0), rootMat);
+      clump.scale.set(1, 0.5, 1);
+      clump.position.y = -0.1;
+      pivot.add(clump);
+      scene.add(root);
+      fallingTrees.push({ pivot, side, delay: i * 0.12 });
     });
     // placa de madeira
     const cv = document.createElement('canvas');
@@ -677,6 +699,15 @@ export function buildWorld(scene, level) {
 
   return {
     setOpening(on) { opening.visible = on; },
+    // árvores caindo: k = segundos desde que começaram a cair (null = em pé; Infinity = já caídas)
+    setTreeFall(k) {
+      for (const tr of fallingTrees) {
+        const u = k === null ? 0 : Math.max(0, k - tr.delay);
+        let a = Math.min(1, (u / 1.1) ** 2) * (Math.PI / 2);
+        if (u > 1.1 && u < 1.5) a -= Math.sin(((u - 1.1) / 0.4) * Math.PI) * 0.06; // quique no chão
+        tr.pivot.rotation.z = tr.side * a;
+      }
+    },
     heightAt: H,
     centerX: C,
     // camp = null no jogo normal; na cena do acampamento: { s, night, sun, moon, cooking, fire }.

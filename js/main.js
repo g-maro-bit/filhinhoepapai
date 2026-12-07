@@ -1,6 +1,6 @@
 // Junta tudo: telas, laço do jogo, câmera e a conversa entre os dois tablets.
 import * as THREE from '../vendor/three.module.js';
-import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
+import { buildLevel, centerX, centerSlope, stageAt, THROW_V } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
@@ -141,6 +141,7 @@ function startPlaying(mode, me) {
   ending = null;
   endingDone = false;
   game.co = newCoop(level, game.player.s);
+  game.treeFall = null;
   $('dot-me').className = 'dot ' + me;
   $('dot-other').className = 'dot ' + other();
   $('hud').hidden = false;
@@ -338,6 +339,7 @@ on('b-again', () => {
   game.player = newPlayer(level);
   game.player.x = game.me === 'pai' ? -0.8 : 0.8;
   campDone = -1;
+  game.treeFall = null;
   // subida nova: porteiras, cordas, pedras e coleta voltam ao começo (nos dois tablets)
   resetCoop(0, game.co.fresh ? game.co.round : game.co.round + 1);
   coopTimer = 1;
@@ -477,7 +479,7 @@ function gateHint() {
     pug: duo() ? 'O Ezio está escondido no arbusto! Vão os dois até ele 🐶' : 'O Ezio está escondido no arbusto! Vá até ele 🐶',
     ponte: solo ? 'Espere: o Ezio segura a ponte!' : 'Um pisa na placa para baixar a ponte!',
     degrau: g.rapel
-      ? (solo ? 'Espere: o Ezio sobe e prende a âncora!' : game.me === 'filho' ? 'Pule pertinho do Papai e prenda a âncora lá em cima ⚓' : 'Fique parado: o Filhinho sobe e prende a âncora ⚓')
+      ? (solo ? 'Espere: o Ezio sobe e prende a âncora!' : game.me === 'filho' ? 'Pule pertinho do Papai: ele te arremessa lá em cima! 🚀' : 'Fique parado: o Filhinho pula e você arremessa ele! 🚀')
       : solo ? 'Espere: o Ezio sobe e joga a corda!' : game.me === 'filho' ? 'Pule pertinho do Papai!' : 'Fique parado: o Filhinho pula em você!',
   }[g.kind];
   banner(text, 3);
@@ -902,6 +904,7 @@ function frame() {
     }
     const door = caveDoor();
     if (!wait && door === 'wait') wait = `Esperando o ${partnerName()} na entrada da caverna… 🕳️`;
+    else if (!wait && door === 'near' && game.treeFall === null) wait = 'Uma caverna! 🕳️🧟';
     else if (!wait && door === 'near') wait = duo() ? 'Árvores caídas no caminho! 🌲 Entrem os dois juntos na caverna, à esquerda 🕳️' : 'Árvores caídas no caminho! 🌲 Entre na caverna, à esquerda 🕳️';
     const nextWell = level.wells.find((w) => !game.co.drunk.has(w.id) && Math.abs(w.s - p.s) < 6);
     if (!wait && nextWell) wait = (game.co.drinkT[nextWell.id] || 0) > 0 ? 'Bebendo água… 💧' : duo() ? 'Um pocinho! Os dois pertinho dele para beber 💧' : 'Um pocinho! Chegue pertinho para beber 💧';
@@ -956,6 +959,26 @@ function frame() {
     renderer.render(cave3d.scene, cave3d.camera);
     return;
   }
+  // Árvores caindo: quando alguém chega perto, elas desabam e fecham a trilha (aí, só pela caverna).
+  if (level.cave) {
+    const fs = level.cave.fallenS;
+    const coming = (o) => !!o && o.s > fs - 7 && o.s < fs + 1;
+    if (game.treeFall === null || game.treeFall === undefined) {
+      if (p.s > fs + 1) game.treeFall = Infinity; // começou mais adiante: já estão caídas
+      else if (coming(p) || (duo() && !game.remote.k && coming(game.remote.view))) {
+        game.treeFall = 0;
+        play('creak');
+        banner('Cuidado! As árvores estão caindo! 🌲💥', 2);
+      }
+    } else if (game.treeFall < 9) {
+      const before = game.treeFall;
+      game.treeFall += dt;
+      if (before < 1.15 && game.treeFall >= 1.15) { play('crash'); game.treeShake = 0.6; }
+      if (before < 2.2 && game.treeFall >= 2.2) banner('O caminho fechou! Entrem na caverna 🕳️', 3);
+    }
+    world.setTreeFall(game.treeFall ?? null);
+  }
+  game.treeShake = Math.max(0, (game.treeShake || 0) - dt);
   // Avalanche chegando e os dois juntinhos: cavam um buraco e ficam lá até ela passar.
   {
     const a = game.co.aval;
@@ -980,11 +1003,17 @@ function frame() {
   game.pugDrama = Math.max(0, (game.pugDrama || 0) - dt);
   if (game.co.stuck !== null && (game.barkT = (game.barkT || 0) - dt) <= 0) { play('bark'); game.barkT = 2.4; }
   game.hugT = Math.max(0, (game.hugT || 0) - dt);
+  // Papai: o Filhinho pulou nas mãos dele no paredão do rapel → segura pelos pés e arremessa
+  const remoteA = duo() ? game.remote.a : null;
+  if (game.lastRemoteA === 'held' && remoteA !== 'held') game.throwT = 0.7;
+  game.lastRemoteA = remoteA;
+  game.throwT = Math.max(0, (game.throwT || 0) - dt);
+  const throwing = game.me === 'pai' && duo() && (remoteA === 'held' || game.throwT > 0) && Math.hypot(game.remote.view.x - p.x, game.remote.view.s - p.s) < 3;
   // o outro começou um abraço pertinho de mim: abraço junto
   if (duo() && game.remote.a === 'hug' && game.hugT <= 0 && !game.hugSeen && hugBuddy()) startHug();
   game.hugSeen = duo() && game.remote.a === 'hug';
   $('hug').classList.toggle('near', !!hugBuddy());
-  const inp = game.paused || game.hiding || game.shelter || game.cuddle > 0 || game.pugDrama > 0 || game.hugT > 0 ? { mx: 0, my: 0, jump: false } : input.read();
+  const inp = game.paused || game.hiding || game.shelter || game.cuddle > 0 || game.pugDrama > 0 || game.hugT > 0 || throwing || game.lift || (game.treeFall !== null && game.treeFall < 1.6) ? { mx: 0, my: 0, jump: false } : input.read();
   if (inp.mx || inp.my) $('hint').classList.add('gone');
   const events = [];
   const co = game.co;
@@ -998,8 +1027,35 @@ function frame() {
     // escadinha: o Filhinho pula mais alto quando está pertinho do Papai
     boost: game.me === 'filho' && !!mate && mate.down <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 1.5 && Math.abs(mate.y - p.y) < 1,
   };
-  for (let left = game.paused ? 0 : dt; left > 1e-6; left -= MAX_DT) {
-    const steer = inp; // para frente = seguir a trilha, mesmo nas curvas
+  // Arremesso do Papai (paredão do rapel): o Filhinho pula pertinho dele, o Papai pega pelos pés e joga lá para cima.
+  const rapelWall = level.gates.find((g) => g.rapel && !co.open.has(g.id) && p.s > g.wall - 3 && p.s < g.wall && p.y < world.heightAt(g.wall) - 0.5);
+  const mateClose = !!mate && mate.down <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 1.7 && Math.abs(mate.y - p.y) < 1;
+  if (game.me === 'filho' && !game.lift && !game.paused && inp.jump && p.onGround && p.down <= 0 && mateClose && rapelWall) {
+    game.lift = { t: 0, x: p.x, s: p.s, y: p.y, wall: rapelWall.wall };
+    banner('Papai, me joga! 🤾', 1.4);
+    play('bump');
+  }
+  if (game.lift && (!mate || game.paused)) game.lift = null;
+  const lifting = !!game.lift;
+  if (lifting) {
+    const L = game.lift;
+    L.t += dt;
+    const k = Math.min(1, L.t / 0.8), e = k * k * (3 - 2 * k);
+    const hx = mate.x, hs = Math.min(mate.s + 0.4, L.wall - 0.45);
+    Object.assign(p, { x: L.x + (hx - L.x) * e, s: L.s + (hs - L.s) * e, y: L.y + 0.25 + 1.05 * e, vy: 0, onGround: true });
+    if (L.t >= 0.8) {
+      // lá vai!
+      Object.assign(p, { vy: THROW_V, onGround: false });
+      game.lift = null;
+      game.fly = 1.5;
+      play('boost');
+      banner('Uaaau! 🚀', 1.2);
+    }
+  }
+  game.fly = Math.max(0, (game.fly || 0) - dt);
+  const flyInp = game.fly > 0 ? { ...inp, my: Math.max(inp.my, 0.9), jump: false } : inp; // no ar, vai para cima da parede
+  for (let left = game.paused || lifting ? 0 : dt; left > 1e-6; left -= MAX_DT) {
+    const steer = flyInp; // para frente = seguir a trilha, mesmo nas curvas
     events.push(...stepPlayer(p, steer, Math.min(left, MAX_DT), level, game.time, coopCtx));
   }
   if (!game.paused) {
@@ -1040,7 +1096,8 @@ function frame() {
     p.ry = facing(p, buddy);
     hearts.position.set(centerX(level, (p.s + buddy.s) / 2) + (p.x + buddy.x) / 2, world.heightAt(p.s) + 2.1, -(p.s + buddy.s) / 2);
   }
-  anim = hugging ? (duo() ? 'hug' : 'pet') : wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  if (throwing) p.ry = 0;
+  anim = lifting ? 'held' : game.fly > 0 && !p.onGround ? 'flip' : throwing ? (remoteA === 'held' ? 'lift' : 'throw') : hugging ? (duo() ? 'hug' : 'pet') : wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
   co.shelters = game.shelter ? [{ ...game.shelterAt, k: tentK }] : [];
@@ -1124,6 +1181,11 @@ function frame() {
     // a rajada sacode a câmera
     camera.position.x += (Math.random() - 0.5) * 0.25;
     camera.position.y += (Math.random() - 0.5) * 0.12;
+  }
+  if (game.treeShake > 0) {
+    // as árvores batem no chão: tudo treme
+    camera.position.x += (Math.random() - 0.5) * 0.35 * game.treeShake;
+    camera.position.y += (Math.random() - 0.5) * 0.25 * game.treeShake;
   }
   if (co.aval !== null) {
     // o chão treme, cada vez mais forte até a neve chegar

@@ -233,17 +233,26 @@ try {
     await page.click('#b-solo');
     await page.click('#b-solo-pai');
     await page.waitForFunction(() => window.__game.player.camp === 0 && !window.__game.opening);
+    assert.equal(await game(page, () => window.__game.treeFall), null, 'as árvores começam em pé');
+    await game(page, () => { const g = window.__game; g.player.s = g.level.cave.fallenS - 6.5; g.player.x = 0.3; g.pug.s = g.player.s - 1; });
+    await page.waitForFunction(() => window.__game.treeFall > 0.7, null, { timeout: 3000 });
+    await shot(page, '7-arvores-caindo');
+    assert.match(await page.textContent('#banner'), /árvores estão caindo/);
+    await page.waitForFunction(() => window.__game.treeFall > 2.4, null, { timeout: 4000 });
+    await shot(page, '7-arvores-no-chao');
+    step('as árvores caem quando chegam perto e fecham a trilha');
     await game(page, () => { const g = window.__game; g.player.s = g.level.cave.s - 1.4; g.player.x = -0.5; g.pug.s = g.player.s - 1; });
     await page.waitForTimeout(1200);
     await shot(page, '7-entrada-caverna');
     assert.match(await page.textContent('#chip'), /caverna/i);
     // as árvores caídas não deixam seguir pela trilha
     await game(page, () => { const g = window.__game; g.player.s = g.level.cave.fallenS - 2; g.player.x = 0.5; });
+    await page.waitForTimeout(3200);
     await page.keyboard.down('ArrowUp');
     await page.waitForTimeout(1200);
     await page.keyboard.up('ArrowUp');
     assert.ok(await game(page, () => window.__game.player.s < window.__game.level.cave.fallenS), 'árvores fecham a trilha');
-    assert.match(await page.textContent('#banner'), /Árvores caídas/);
+    assert.match(await page.textContent('#banner'), /Árvores caídas|caminho fechou/);
     await shot(page, '7-arvores-caidas');
     await game(page, () => { const g = window.__game; g.player.s = g.level.cave.s - 1.4; g.player.x = -0.5; });
     await game(page, () => { const g = window.__game; g.player.s = g.level.cave.s; g.player.x = -2.6; });
@@ -398,6 +407,29 @@ try {
     await a.waitForTimeout(700);
     await shot(a, '8-chameguinho');
     step('chameguinho em dupla: um aperta, os dois se abraçam');
+
+    // Paredão do rapel: o Filhinho pula pertinho do Papai e é arremessado lá em cima.
+    await a.waitForTimeout(2200);
+    const wallInfo = await game(a, () => { const g = window.__game; const w = g.level.gates.find((x) => x.rapel); for (const x of g.level.gates) if (x.id < w.id) g.co.open.add(x.id); g.co.aval = null; g.co.wind = null; g.co.fartCool = 999; g.co.stuck = null; g.co.pee = null; for (const sp of g.level.peeSpots) g.co.peed.add(sp.id); for (const st of g.level.pugStops) g.co.fed.add(st.id); g.pug.s = w.wall - 2; g.pug.x = 1; Object.assign(g.player, { camp: 9, s: w.wall - 0.6, x: 0, y: g.player.y + 60, vy: 0, onGround: false }); return { id: w.id, wall: w.wall }; });
+    await game(b, (w) => { const g = window.__game; g.co.open.clear(); for (const x of g.level.gates) if (x.id < w.id) g.co.open.add(x.id); g.co.aval = null; g.co.wind = null; g.co.fartCool = 999; Object.assign(g.player, { camp: 9, s: w.wall - 1.2, x: 0.3, y: g.player.y + 60, vy: 0, onGround: false }); }, wallInfo);
+    await b.waitForFunction(() => window.__game.player.onGround, null, { timeout: 15000 });
+    await a.waitForFunction(() => window.__game.player.onGround, null, { timeout: 15000 });
+    await b.waitForTimeout(800);
+    await b.bringToFront();
+    await b.keyboard.down('Space');
+    await b.waitForFunction(() => window.__game.anim === 'held', null, { timeout: 3000 }).catch(async (e) => { console.log('DBG', JSON.stringify(await game(b, (w) => { const g = window.__game; const p = g.player; return { p: { s: p.s, x: p.x, y: p.y, on: p.onGround, down: p.down }, r: g.remote.view && { s: g.remote.view.s, x: g.remote.view.x, y: g.remote.view.y }, ra: g.remote.a, me: g.me, anim: g.anim, hugT: g.hugT, paused: g.paused, w }; }, wallInfo))); throw e; });
+    await b.keyboard.up('Space');
+    await a.bringToFront();
+    await a.waitForFunction(() => window.__game.anim === 'lift' || window.__game.anim === 'throw', null, { timeout: 3000 });
+    await shot(a, '8-papai-segura');
+    await a.waitForFunction(() => window.__game.anim === 'throw', null, { timeout: 3000 });
+    await a.waitForTimeout(150);
+    await shot(a, '8-papai-arremessa');
+    await b.bringToFront();
+    await b.waitForFunction((w) => { const g = window.__game; return g.player.s > w.wall && g.player.onGround; }, wallInfo, { timeout: 6000 });
+    step('rapel: o Papai segura o Filhinho pelos pés e arremessa lá em cima');
+    for (const pg of [a, b]) await game(pg, () => { const g = window.__game; g.co.open.clear(); Object.assign(g.player, { camp: -1, s: 12, x: 0, vy: 0, onGround: false }); });
+    await a.waitForTimeout(1500);
 
     // Acampar em dupla: quem chega primeiro espera; a cena começa quando os dois chegam.
     const toCamp = () => { const g = window.__game; g.player.s = g.level.camps[0].s - 0.5; };
