@@ -31,7 +31,7 @@ test('lixo é descartado e exageros são limitados', () => {
     assert.equal(decode(bad, level), null, JSON.stringify(bad));
   }
   const d = decode({ t: 's', x: 99, s: 1e9, y: -5, ry: 0, a: '<script>', c: 99 }, level);
-  assert.deepEqual(d, { t: 's', x: 3, s: level.length, y: 0, ry: 0, a: 'idle', c: 4, v: 0 });
+  assert.deepEqual(d, { t: 's', x: 3, s: level.length, y: 0, ry: 0, a: 'idle', c: 3, v: 0 });
   assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, v: 'x' }, level).v, 0, 'tablet com versão antiga');
 });
 

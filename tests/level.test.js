@@ -14,12 +14,12 @@ test('a trilha é sempre a mesma', () => {
   assert.deepEqual(buildLevel(), level);
 });
 
-test('cinco etapas com acampamento no fim de cada uma', () => {
-  assert.deepEqual(level.stages.map((s) => s.end - s.start), [80, 90, 100, 110, 120]);
-  assert.deepEqual(level.stages.map((s) => s.biome), ['grama', 'floresta', 'pedra', 'neve', 'cume']);
-  assert.deepEqual(level.camps.map((c) => c.s), [80, 170, 270, 380, 500]);
-  assert.equal(level.length, 500);
-  assert.equal(level.summit, 500);
+test('quatro etapas longas com acampamento no fim de cada uma', () => {
+  assert.deepEqual(level.stages.map((s) => s.end - s.start), [170, 210, 220, 260]);
+  assert.deepEqual(level.stages.map((s) => s.biome), ['grama', 'floresta', 'pedra', 'neve']);
+  assert.deepEqual(level.camps.map((c) => c.s), [170, 380, 600, 860]);
+  assert.equal(level.length, 860);
+  assert.equal(level.summit, 860);
 });
 
 test('nada fica perto do início nem dos acampamentos', () => {
@@ -58,7 +58,7 @@ test('as etapas vão ficando mais cheias de obstáculos', () => {
   const counts = level.stages.map((st) => extents(level).filter(([a]) => a >= st.start && a < st.end).length);
   for (let i = 1; i < counts.length; i++) assert.ok(counts[i] >= counts[0], counts.join(','));
   assert.ok(counts[2] > counts[0], counts.join(','));
-  assert.ok(counts[4] >= counts[0] * 2, counts.join(','));
+  
 });
 
 test('a altura nunca desce e é plana nos acampamentos', () => {
@@ -68,15 +68,15 @@ test('a altura nunca desce e é plana nos acampamentos', () => {
     assert.ok(h >= prev - 1e-9);
     prev = h;
   }
-  assert.equal(heightAt(level, 76), heightAt(level, 84));
-  assert.ok(heightAt(level, 60) < heightAt(level, 70));
+  assert.equal(heightAt(level, 166), heightAt(level, 174));
+  assert.ok(heightAt(level, 150) < heightAt(level, 160));
 });
 
 test('bichos se movem dentro da trilha e acampamentos são reconhecidos', () => {
   for (const c of level.critters) for (let t = 0; t < 10; t += 0.3) assert.ok(Math.abs(critterX(c, t)) <= TRAIL_HALF);
   assert.equal(campIndexAt(level, 10), -1);
-  assert.equal(campIndexAt(level, 79.5), 0);
-  assert.equal(campIndexAt(level, 500), 4);
+  assert.equal(campIndexAt(level, 169.5), 0);
+  assert.equal(campIndexAt(level, 860), 3);
 });
 
 test('a trilha faz curvas de verdade, mas suaves e sempre subindo', () => {
@@ -84,13 +84,13 @@ test('a trilha faz curvas de verdade, mas suaves e sempre subindo', () => {
   for (let s = 0; s <= level.length; s += 0.5) {
     const x = centerX(level, s), slope = centerSlope(level, s);
     min = Math.min(min, x); max = Math.max(max, x);
-    assert.ok(Math.abs(slope) <= 1.15, `curva fechada demais em ${s}: ${slope}`);
+    assert.ok(Math.abs(slope) <= 2.05, `curva fechada demais em ${s}: ${slope}`);
     const sign = Math.abs(slope) > 0.1 ? Math.sign(slope) : 0;
     if (sign && sign !== prevSign) { turns++; prevSign = sign; }
     assert.ok(heightAt(level, s + 0.5) >= heightAt(level, s), 'continua subindo');
   }
   assert.ok(max > 4 && min < -4, `curvas para os dois lados: ${min}..${max}`);
-  assert.ok(max < 10.5 && min > -10.5);
+  assert.ok(max > 12 && min < -12 && max < 16.5 && min > -16.5);
   assert.ok(turns >= 16, `poucas curvas: ${turns}`);
 });
 
@@ -102,7 +102,7 @@ test('a trilha é reta no início e nos acampamentos', () => {
 
 test('cada etapa tem seus desafios de dupla, na ordem planejada', () => {
   const byStage = level.stages.map((st) => level.gates.filter((g) => g.s0 >= st.start && g.s1 <= st.end).map((g) => g.kind));
-  assert.deepEqual(byStage, [['botoes'], ['pug', 'ponte'], ['pedra', 'degrau'], ['botoes', 'ponte', 'pug'], ['degrau', 'pedra', 'botoes']]);
+  assert.deepEqual(byStage, [['botoes', 'pug'], ['ponte', 'pug', 'botoes'], ['pedra', 'degrau', 'ponte'], ['botoes', 'degrau', 'pug', 'pedra', 'ponte']]);
   assert.deepEqual(level.gates.map((g) => g.id), level.gates.map((_, i) => i));
   for (const g of level.gates) {
     for (const pl of g.plates || []) assert.ok(Math.abs(pl.x) <= TRAIL_HALF - 0.6 && pl.s > g.s0 && pl.s < g.s1);

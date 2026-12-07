@@ -87,11 +87,11 @@ export function stepCoop(co, people, pug, dt, level) {
         const spot = g.spots[co.pugHop];
         co.pugJob = spot;
         if (near(pug, spot, 1)) {
+          const all = crew.every((p) => near(p, spot, 2.4)); // só vale com todo mundo junto
           if (co.pugHop < last) {
-            // alguém chegou perto: ele late e foge para o próximo arbusto
-            if (crew.some((p) => near(p, spot, 2.4))) { co.pugHop++; co.pugJob = g.spots[co.pugHop]; events.push('pughop'); }
-          } else if (crew.every((p) => near(p, spot, 2.4))) {
-            // no último, só se deixa pegar quando todos chegam
+            // chegaram perto: ele late e foge para o próximo arbusto
+            if (all) { co.pugHop++; co.pugJob = g.spots[co.pugHop]; events.push('pughop'); }
+          } else if (all) {
             co.open.add(g.id);
             co.pugAway = null;
             co.pugJob = null;
@@ -148,8 +148,8 @@ export function stepAvalanche(co, me, dt, level, rand, host) {
   }
   if (!host) return events;
   const biome = stageAt(level, Math.min(me.s, level.length - 0.01)).biome;
-  if (biome !== 'neve' && biome !== 'cume') { co.avalCool = null; return events; }
-  if (co.avalCool === null) co.avalCool = 6 + rand() * 8;
+  if (biome !== 'neve') { co.avalCool = null; return events; }
+  if (co.avalCool === null) co.avalCool = 3 + rand() * 4;
   // não começa perto de acampamento, do cume, nem no meio de um desafio de dupla
   const calm = me.down > 0 || me.s > level.length - 15 || level.camps.some((cp) => Math.abs(cp.s - me.s) < 12)
     || level.gates.some((g) => !co.open.has(g.id) && me.s > g.s0 - 4 && me.s < g.s1 + 2);
@@ -157,7 +157,7 @@ export function stepAvalanche(co, me, dt, level, rand, host) {
   co.avalCool -= dt;
   if (co.avalCool <= 0) {
     co.aval = AVAL_WARN;
-    co.avalCool = 22 + rand() * 18;
+    co.avalCool = 12 + rand() * 9;
     events.push('avalanche');
   }
   return events;

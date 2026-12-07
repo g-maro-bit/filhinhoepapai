@@ -5,25 +5,23 @@ export const TRAIL_HALF = 3;
 export const JUMP_REACH = 4.4;
 const SLOPE = 0.16;
 const CAMP_FLAT = 6; // metade do trecho plano em volta de cada acampamento
-const STAGE_LENGTHS = [80, 90, 100, 110, 120];
-const BIOMES = ['grama', 'floresta', 'pedra', 'neve', 'cume'];
+const STAGE_LENGTHS = [170, 210, 220, 260];
+const BIOMES = ['grama', 'floresta', 'pedra', 'neve'];
 const CRITTERS = { grama: 'coelho', floresta: 'capivara', pedra: 'cabra', neve: 'pinguim', cume: 'pinguim' };
 // [tronco, córrego estreito, córrego de pedras, córrego de ponte, bicho]
 const WEIGHTS = [
   [5, 3, 0, 1, 1],
   [4, 2, 2, 1, 2],
   [3, 2, 2, 2, 3],
-  [3, 1, 3, 2, 3],
   [2, 1, 3, 2, 4],
 ];
-const BASE_GAP = [9, 6.2, 6.6, 5.4, 5];
+const BASE_GAP = [8.5, 6.6, 6, 5.2];
 // Desafios de dupla em cada etapa, na ordem em que aparecem.
 const COOP = [
-  ['botoes'],
-  ['pug', 'ponte'],
-  ['pedra', 'degrau'],
-  ['botoes', 'ponte', 'pug'],
-  ['degrau', 'pedra', 'botoes'],
+  ['botoes', 'pug'],
+  ['ponte', 'pug', 'botoes'],
+  ['pedra', 'degrau', 'ponte'],
+  ['botoes', 'degrau', 'pug', 'pedra', 'ponte'],
 ];
 export const LEDGE_H = 2.2; // altura do degrau: mais alto que um pulo normal
 export const BOOST_V = 13.2; // pulo do Filhinho com a escadinha do Papai
@@ -64,8 +62,8 @@ function makeGate(kind, id, a, rand) {
   }
   if (kind === 'pug') {
     // o pug corre para um cantinho; só dá para seguir depois que todos vão buscá-lo
-    // esconde-esconde: ele foge de arbusto em arbusto (longe, depois volta) antes de se deixar pegar
-    const spots = [[side, 2], [-side, 11.5], [side, 6.5]].map(([sd, d]) => ({ x: sd * 2.3, s: round2(a + d) }));
+    // esconde-esconde: ele foge de arbusto em arbusto, um pouco mais adiante a cada vez
+    const spots = [[side, 2], [-side, 6.5], [side, 11]].map(([sd, d]) => ({ x: sd * 2.3, s: round2(a + d) }));
     return { id, kind, s0: a, s1: round2(a + 14), wall: round2(a + 14), spots };
   }
   if (kind === 'ponte') {
@@ -91,7 +89,7 @@ export function buildLevel() {
     const coop = COOP[index];
     let nextCoop = 0;
     for (;;) {
-      const a = round2(cursor + BASE_GAP[index] + rand() * (2 - index * 0.3));
+      const a = round2(cursor + BASE_GAP[index] + rand() * (2 - index * 0.4));
       // Hora de um desafio de dupla? Eles ficam espalhados pela etapa.
       if (nextCoop < coop.length && a >= start + 8 + ((nextCoop + 0.6) / (coop.length + 0.6)) * (len - 30)) {
         const gate = makeGate(coop[nextCoop], level.gates.length, a, rand);
@@ -209,7 +207,7 @@ const smooth = (v, a, b) => {
 export function centerX(level, s) {
   let w = smooth(s, 4, 30);
   for (const c of level.camps) w *= smooth(Math.abs(s - c.s), 6, 30);
-  return w * (7.5 * Math.sin(s * 0.085) + 2.2 * Math.sin(s * 0.21 + 1.3)) || 0;
+  return w * (14 * Math.sin(s * 0.105) + 2 * Math.sin(s * 0.25 + 1.3)) || 0; // voltas largas e fechadas, de serra
 }
 // Inclinação lateral da curva (quanto o meio da trilha anda para o lado a cada passo para cima).
 export function centerSlope(level, s) {

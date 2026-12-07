@@ -432,12 +432,17 @@ function cameraTargets() {
   const ground = world.heightAt(p.s);
   const y = ground + (p.y - ground) * 0.4;
   const portrait = camera.aspect < 1;
-  const back = portrait ? 14 : 12;
+  const dist = portrait ? 14 : 12;
+  // A câmera fica em cima da trilha, atrás do jogador. Nas curvas fechadas a trilha anda muito
+  // para o lado, então recua menos "morro abaixo" para manter a mesma distância de verdade.
+  let back = dist;
+  for (let i = 0; i < 4; i++) back *= dist / Math.hypot(back, centerX(level, p.s) - centerX(level, p.s - back));
   const here = centerX(level, p.s) + p.x * 0.6;
-  // A câmera fica atrás, sobre a trilha, e olha para onde a curva vai.
-  camPos.set(centerX(level, p.s - back) + p.x * 0.5, // a câmera vem pela trilha, para as árvores não taparem
-    y + (portrait ? 8.2 : 6.6), -p.s + back);
-  camLook.set(here * 0.5 + centerX(level, p.s + 7) * 0.5, y + 1.2, -p.s - 6);
+  camPos.set(centerX(level, p.s - back) + p.x * 0.5, y + (portrait ? 8.2 : 6.6), -p.s + back);
+  // Olha um pouco adiante, seguindo a curva (também medido em distância de verdade).
+  let ahead = 7;
+  for (let i = 0; i < 4; i++) ahead *= 7 / Math.hypot(ahead, centerX(level, p.s + ahead) - centerX(level, p.s));
+  camLook.set(here * 0.4 + centerX(level, p.s + ahead) * 0.6, y + 1.2, -p.s - ahead * 0.6);
 }
 function snapCamera() {
   cameraTargets();
@@ -608,9 +613,7 @@ function frame() {
     boost: game.me === 'filho' && !!mate && mate.down <= 0 && Math.hypot(mate.x - p.x, mate.s - p.s) < 1.5 && Math.abs(mate.y - p.y) < 1,
   };
   for (let left = game.paused ? 0 : dt; left > 1e-6; left -= MAX_DT) {
-    // O direcional vale na tela: numa curva, quem só empurra para frente vai saindo para a beirada
-    // e precisa virar junto com a trilha (a beirada segura, sem punição).
-    const steer = { mx: inp.mx - centerSlope(level, p.s) * inp.my, my: inp.my, jump: inp.jump };
+    const steer = inp; // para frente = seguir a trilha, mesmo nas curvas
     events.push(...stepPlayer(p, steer, Math.min(left, MAX_DT), level, game.time, coopCtx));
   }
   if (!game.paused) {

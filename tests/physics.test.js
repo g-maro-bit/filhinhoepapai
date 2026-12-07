@@ -155,7 +155,7 @@ function botRun(seconds = 900) {
 test('a trilha inteira é vencível sozinho, com o pug ajudando nos desafios de dupla', () => {
   const { p, co, events, t } = botRun();
   assert.ok(events.includes('summit'), `parou em s=${p.s.toFixed(1)} após ${t.toFixed(0)}s`);
-  assert.equal(events.filter((e) => e === 'camp').length, 4);
+  assert.equal(events.filter((e) => e === 'camp').length, 3);
   assert.equal(events.filter((e) => e === 'splash' || e === 'hit').length, 0, 'o robô não deveria errar');
   for (const [ev, kind] of [['gate', 'botoes'], ['boulder', 'pedra'], ['rope', 'degrau'], ['pugback', 'pug']]) {
     assert.equal(events.filter((e) => e === ev).length, level.gates.filter((g) => g.kind === kind).length, ev);

@@ -73,14 +73,15 @@ test('pug fujão: só volta quando todos vão buscá-lo', () => {
   const pug = { x: 0, s: g.s0 - 6 };
   assert.deepEqual(stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 8)], pug, DT, level), ['pugaway']);
   const [first, far, last] = g.spots;
-  assert.ok(far.s - first.s > 8 && last.s < far.s, 'foge para longe e depois volta');
+  assert.ok(far.s - first.s < 6 && last.s - far.s < 6, 'não foge longe demais');
   assert.deepEqual(co.pugJob, first);
   Object.assign(pug, first);
-  assert.deepEqual(stepCoop(co, [who(first.x, first.s - 1), who(0, g.s0 - 8)], pug, DT, level), ['pughop'], 'um chegou: foge de novo');
+  assert.deepEqual(stepCoop(co, [who(first.x, first.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'só um chegou: ele espera');
+  assert.deepEqual(stepCoop(co, [who(first.x, first.s - 1), who(first.x - 1, first.s)], pug, DT, level), ['pughop'], 'os dois chegaram: foge de novo');
   assert.deepEqual(co.pugJob, far);
   assert.deepEqual(stepCoop(co, [who(first.x, first.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'ainda correndo');
   Object.assign(pug, far);
-  assert.deepEqual(stepCoop(co, [who(far.x, far.s - 1), who(0, g.s0 - 8)], pug, DT, level), ['pughop']);
+  assert.deepEqual(stepCoop(co, [who(far.x, far.s - 1), who(far.x + 1, far.s)], pug, DT, level), ['pughop']);
   Object.assign(pug, last);
   assert.deepEqual(stepCoop(co, [who(last.x, last.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'no último, só um não basta');
   assert.deepEqual(stepCoop(co, [who(last.x, last.s - 1), who(last.x - 1, last.s)], pug, DT, level), ['pugback']);

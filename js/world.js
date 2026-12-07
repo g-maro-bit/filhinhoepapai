@@ -45,6 +45,19 @@ class Batch {
   }
 }
 
+// Vários Batch, um por pedaço da trilha: só os pedaços perto do jogador são desenhados.
+class Chunks {
+  constructor(size = 60) { this.size = size; this.map = new Map(); }
+  at(z) { const k = Math.floor(-z / this.size); if (!this.map.has(k)) this.map.set(k, new Batch()); return this.map.get(k); }
+  add(geo, color, x, y, z, o) { this.at(z).add(geo, color, x, y, z, o); }
+  quad(a, b, c, d, color) { this.at(a[2]).quad(a, b, c, d, color); }
+  mesh(material) {
+    const group = new THREE.Group();
+    for (const [k, b] of this.map) { const m = b.mesh(material); m.userData.s = (k + 0.5) * this.size; group.add(m); }
+    return group;
+  }
+}
+
 function hash(a, b) {
   let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -63,7 +76,7 @@ export function buildWorld(scene, level) {
   };
 
   // --- chão ---
-  const land = new Batch();
+  const land = new Chunks();
   const xs = [-44, -26, -15, -FLAT_HALF, -TRAIL_HALF - 0.2, TRAIL_HALF + 0.2, FLAT_HALF, 15, 26, 44];
   const STEP = 1;
   const EPS = 1e-4;
@@ -90,10 +103,12 @@ export function buildWorld(scene, level) {
       );
     }
   }
-  scene.add(land.mesh());
+  const chunked = [land.mesh()];
+  scene.add(chunked[0]);
 
   // --- objetos parados ---
-  const props = new Batch();
+  const props = new Chunks();
+  const backdrop = new Batch();
   const cone = (r, h, seg) => new THREE.ConeGeometry(r, h, seg);
   const boxG = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
@@ -105,7 +120,7 @@ export function buildWorld(scene, level) {
     props.add(new THREE.CylinderGeometry(0.06, 0.09, 0.6, 5), 0x5d3b1f, C(log.s) - 1.8, y + r + 0.05, -log.s, { rz: -0.8 });
   }
 
-  const water = new Batch();
+  const water = new Chunks();
   for (const st of level.streams) {
     const y0 = H(st.s0) + 0.05, y1 = H(st.s1) + 0.05;
     // em fatias, para a água acompanhar a curva da trilha
@@ -236,6 +251,7 @@ export function buildWorld(scene, level) {
 
   const waterMesh = water.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
   scene.add(waterMesh);
+  chunked.push(waterMesh);
 
   // --- acampamentos ---
   const flames = [];
@@ -271,7 +287,7 @@ export function buildWorld(scene, level) {
     const nearCamp = level.camps.some((c) => Math.abs(c.s - s) < 4.5);
     for (const side of [-1, 1]) {
       const r = rand(), far = rand();
-      const off = side * (4.6 + far * far * 26);
+      const off = side * (5.6 + far * far * 26);
       const x = C(s) + off;
       if (nearCamp && Math.abs(off) < 9) continue;
       if (s < 9 && Math.abs(off) < 11) { rand(); continue; }
@@ -295,7 +311,7 @@ export function buildWorld(scene, level) {
     if (!b.wall || level.camps.some((c) => Math.abs(c.s - s) < 8)) continue;
     for (const side of [-1, 1]) {
       if (rand() > b.wall) continue;
-      const off = side * (6 + rand() * 4.5);
+      const off = side * (7 + rand() * 4.5);
       const x = C(s) + off, y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       const k = 1.3 + rand() * 0.9;
       props.add(boxG(0.34, 1.6, 0.34), 0x4a2f1a, x, y + 0.8 * k, z, { sx: k, sy: k, sz: k });
@@ -313,10 +329,11 @@ export function buildWorld(scene, level) {
   const flies = new THREE.Points(flyGeo, new THREE.PointsMaterial({ color: 0xfff27a, size: 5, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false }));
   scene.add(flies);
   // pico ao fundo, para dar um alvo
-  props.add(cone(70, 80, 6), 0x8c97a6, -30, H(level.length) - 8, -level.length - 150);
-  props.add(cone(22, 26, 6), 0xffffff, -30, H(level.length) + 45.2, -level.length - 150);
-  props.add(cone(50, 55, 5), 0x7c8a99, 60, H(level.length) - 30, -level.length - 110);
-  scene.add(props.mesh());
+  backdrop.add(cone(70, 80, 6), 0x8c97a6, -30, H(level.length) - 8, -level.length - 150);
+  backdrop.add(cone(22, 26, 6), 0xffffff, -30, H(level.length) + 45.2, -level.length - 150);
+  backdrop.add(cone(50, 55, 5), 0x7c8a99, 60, H(level.length) - 30, -level.length - 110);
+  chunked.push(props.mesh());
+  scene.add(chunked[2], backdrop.mesh());
 
   // --- bichos ---
   const critters = level.critters.map((c) => {
@@ -374,6 +391,7 @@ export function buildWorld(scene, level) {
     // camp = null no jogo normal; na cena do acampamento: { s, night, sun, moon, cooking, fire }.
     // co = estado da dinâmica de dupla (o que está aberto, pisado, coletado).
     update(t, focusS, camp = null, co = null) {
+      for (const group of chunked) for (const m of group.children) m.visible = m.userData.s > focusS - 110 && m.userData.s < focusS + 190;
       if (co) {
         for (const pl of plates) {
           const on = co.pressed.has(pl.key);
