@@ -145,7 +145,7 @@ export function stepPlayer(p, input, dtRaw, level, t, coop = NO_COOP) {
       p.stun = STUN;
       p.down = DOWN_TIME;
       p.wet = 0;
-      events.push('splash');
+      events.push(stream.ice ? 'icefall' : 'splash');
     }
   } else {
     p.wet = 0;

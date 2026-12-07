@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel, heightAt } from '../js/level.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH, STOPS_PER_CLIMB, MIN_STUCK, FEED_TIME } from '../js/coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH, STOPS_PER_CLIMB, MIN_STUCK, FEED_TIME, CALL_TIME, DRINK_TIME } from '../js/coop.js';
 
 const level = buildLevel();
 const DT = 1 / 60;
@@ -17,6 +17,7 @@ const run = (co, people, pug, seconds) => {
 test('porteira: precisa dos dois, cada um em uma placa', () => {
   const g = gate('botoes'), [a, b] = g.plates;
   const co = newCoop(level);
+  for (const it of level.items) co.items.add(it.id); // nada de coleta atrapalhando
   assert.deepEqual(stepCoop(co, [who(a.x, a.s), who(0, a.s - 3)], farPug, DT, level), []);
   assert.deepEqual([...co.pressed], [g.id + ':0'], 'a placa pisada acende');
   assert.deepEqual(stepCoop(co, [who(a.x, a.s), who(a.x + 0.3, a.s)], farPug, DT, level), [], 'os dois na mesma placa não vale');
@@ -84,7 +85,9 @@ test('pug fujão: só volta quando todos vão buscá-lo', () => {
   assert.deepEqual(stepCoop(co, [who(far.x, far.s - 1), who(far.x + 1, far.s)], pug, DT, level), ['pughop']);
   Object.assign(pug, last);
   assert.deepEqual(stepCoop(co, [who(last.x, last.s - 1), who(0, g.s0 - 8)], pug, DT, level), [], 'no último, só um não basta');
-  assert.deepEqual(stepCoop(co, [who(last.x, last.s - 1), who(last.x - 1, last.s)], pug, DT, level), ['pugback']);
+  const called = [];
+  for (let i = 0; i < (CALL_TIME + 0.1) / DT; i++) called.push(...stepCoop(co, [who(last.x, last.s - 1), who(last.x - 1, last.s)], pug, DT, level));
+  assert.deepEqual(called.filter((e) => e.startsWith('pug')), ['pugback'], 'na última vez, chamam com a mão até ele vir');
   assert.ok(co.open.has(g.id) && co.pugAway === null);
   // o outro tablet, atrasado, acompanha quando vê o pug num esconderijo adiante
   const late = newCoop(level);
@@ -239,4 +242,33 @@ test('ventania: só na neve, sorteada no lugar de algumas avalanches', () => {
   const ev = [];
   for (let i = 0; guest.wind !== null; i++) ev.push(...stepAvalanche(guest, who(0, 0), DT, level, Math.random, false));
   assert.deepEqual(ev, ['windhit']);
+});
+
+test('Ezio fujão: estar pertinho dele vale, mesmo se ele não chegou bem no arbusto', () => {
+  const g = level.gates.find((x) => x.kind === 'pug');
+  const co = newCoop(level);
+  for (const it of level.items) co.items.add(it.id);
+  for (const st of level.pugStops) co.fed.add(st.id);
+  const pug = { x: 0, s: g.s0 - 6 };
+  stepCoop(co, [who(0, g.s0 - 2), who(0, g.s0 - 2)], pug, DT, level);
+  // ele ficou enroscado longe do esconderijo: os dois chegam juntinho dele
+  Object.assign(pug, { x: -2.8, s: g.s0 + 0.5 });
+  const ev = [];
+  for (let i = 0; i < 5 / DT; i++) ev.push(...stepCoop(co, [who(-2.5, g.s0), who(-2, g.s0 + 1)], pug, DT, level));
+  assert.ok(ev.includes('pughop'), 'não fica preso para sempre');
+});
+
+test('pocinhos: dois na neve, os dois bebem juntos', () => {
+  const snow = level.stages.find((st) => st.biome === 'neve');
+  assert.equal(level.wells.length, 2);
+  for (const w of level.wells) assert.ok(w.s > snow.start + 10 && w.s < snow.end - 10);
+  const co = newCoop(level);
+  const [w] = level.wells;
+  const run = (people, secs) => { const ev = []; for (let i = 0; i < secs / DT; i++) ev.push(...stepCoop(co, people, farPug, DT, level)); return ev.filter((e) => e === 'drink'); };
+  assert.deepEqual(run([who(w.x, w.s), who(0, w.s - 20)], 3), [], 'um só não basta');
+  assert.deepEqual(run([who(w.x, w.s), who(w.x - 1, w.s)], DRINK_TIME + 0.1), ['drink']);
+  assert.ok(co.drunk.has(w.id));
+  const other = newCoop(level);
+  mergeCoop(other, level, [], [], [], [w.id, 99]);
+  assert.deepEqual([...other.drunk], [w.id]);
 });

@@ -134,3 +134,14 @@ test('lenha e frutas ficam em lugar livre e alcançável', () => {
     assert.ok(here.some((i) => i.kind === 'fruta') && here.some((i) => i.kind === 'espeto'), 'toda etapa tem comida');
   }
 });
+
+test('na neve todo córrego é fosso de gelo: largo demais para pular, com ponte', () => {
+  const snow = level.stages.find((st) => st.biome === 'neve');
+  const ice = level.streams.filter((st) => st.s0 >= snow.start && st.s0 < snow.end);
+  assert.ok(ice.length >= 2, `poucos fossos: ${ice.length}`);
+  for (const st of ice) {
+    assert.ok(st.ice && st.bridge, 'fosso com ponte');
+    assert.ok(st.s1 - st.s0 > JUMP_REACH + 0.8, 'não dá para pular');
+  }
+  assert.ok(level.streams.filter((st) => st.s0 < snow.start).every((st) => !st.ice));
+});

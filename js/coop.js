@@ -16,6 +16,8 @@ export const HUG_RANGE = 2.2; // quem está juntinho aguenta a avalanche
 export const WIND_WARN = 4; // segundos de aviso antes da rajada de vento
 export const WIND_GUST = 3; // quanto tempo a rajada dura
 export const WIND_CHANCE = 0.4; // das surpresas na neve, quantas são ventania (o resto é avalanche)
+export const CALL_TIME = 1.6; // na última fuga, chamam o Ezio com a mão por esse tempo
+export const DRINK_TIME = 1.5; // bebendo água no pocinho
 export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
 export const STOPS_PER_CLIMB = 4;
@@ -40,7 +42,7 @@ export function treatsLeft(co, level, st) {
 }
 
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), stuck: null, stuckT: 0, feedT: 0, party: 0, stopSeed: 0 };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, wind: null, avalCool: null, fed: new Set(), drunk: new Set(), drinkT: {}, callT: 0, pugNear: 0, stuck: null, stuckT: 0, feedT: 0, party: 0, stopSeed: 0 };
   co.eaten = new Set(); // paradas em que ele comeu um espetinho de verdade (as puladas não contam)
   for (const st of level.pugStops) if (st.s < fromS) co.fed.add(st.id);
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
@@ -105,30 +107,46 @@ export function stepCoop(co, people, pug, dt, level) {
       if (co.pugAway !== g.id && crew.some((p) => p.s > g.s0 - 4 && p.s < g.wall + 1)) {
         co.pugAway = g.id;
         co.pugHop = 0;
+        co.callT = 0;
+        co.pugNear = 0;
         events.push('pugaway');
       }
       if (co.pugAway === g.id) {
         const last = g.spots.length - 1;
         // se o pug já está num esconderijo mais adiante (o outro tablet viu antes), acompanha
-        for (let j = co.pugHop + 1; j <= last; j++) if (near(pug, g.spots[j], 1.2)) { co.pugHop = j; events.push('pughop'); }
+        for (let j = co.pugHop + 1; j <= last; j++) if (near(pug, g.spots[j], 1.8)) { co.pugHop = j; co.pugNear = 0; events.push('pughop'); }
         const spot = g.spots[co.pugHop];
         co.pugJob = spot;
-        if (near(pug, spot, 1)) {
-          const all = crew.every((p) => near(p, spot, 2.4)); // só vale com todo mundo junto
-          if (co.pugHop < last) {
-            // chegaram perto: ele late e foge para o próximo arbusto
-            if (all) { co.pugHop++; co.pugJob = g.spots[co.pugHop]; events.push('pughop'); }
-          } else if (all) {
+        // todo mundo pertinho do Ezio (ou do arbusto dele); se ele ficar enroscado longe do arbusto, vale estar junto dele
+        const all = crew.every((p) => near(p, pug, 3) || near(p, spot, 3));
+        co.pugNear = all ? co.pugNear + dt : 0;
+        const ready = all && (near(pug, spot, 1.8) || co.pugNear > 4);
+        if (co.pugHop < last) {
+          // chegaram perto: ele late e foge para o próximo arbusto
+          if (ready) { co.pugHop++; co.pugNear = 0; co.pugJob = g.spots[co.pugHop]; events.push('pughop'); }
+        } else {
+          // na última vez, ele só vem quando chamam com a mão
+          co.callT = ready ? co.callT + dt : Math.max(0, co.callT - dt);
+          if (co.callT >= CALL_TIME) {
             co.open.add(g.id);
             co.pugAway = null;
             co.pugJob = null;
+            co.callT = 0;
             events.push('pugback');
           }
         }
       }
     }
   }
-  if (co.pugAway !== null && co.open.has(co.pugAway)) co.pugAway = null; // o outro tablet já resolveu
+  if (co.pugAway !== null && co.open.has(co.pugAway)) { co.pugAway = null; co.callT = 0; } // o outro tablet já resolveu
+
+  // Pocinhos: todos juntos em volta dele, bebendo um pouquinho.
+  for (const w of level.wells) {
+    if (co.drunk.has(w.id)) continue;
+    const all = crew.every((p) => p.down <= 0 && near(p, w, 2.2));
+    co.drinkT[w.id] = all ? (co.drinkT[w.id] || 0) + dt : 0;
+    if (co.drinkT[w.id] >= DRINK_TIME) { co.drunk.add(w.id); delete co.drinkT[w.id]; events.push('drink'); }
+  }
 
   // O pug empacou? Só volta a andar quando alguém chega com um espetinho.
   if (co.stuck !== null && co.fed.has(co.stuck)) co.stuck = null; // o outro tablet já deu
@@ -164,7 +182,8 @@ export function stepCoop(co, people, pug, dt, level) {
 }
 
 // Junta o que o outro tablet já abriu/coletou. Aceita só ids válidos.
-export function mergeCoop(co, level, openIds, itemIds, fedIds) {
+export function mergeCoop(co, level, openIds, itemIds, fedIds, drunkIds) {
+  for (const id of drunkIds || []) if (Number.isInteger(id) && id >= 0 && id < level.wells.length) co.drunk.add(id);
   for (const id of fedIds || []) if (Number.isInteger(id) && id >= 0 && id < level.pugStops.length) { co.fed.add(id); co.eaten.add(id); }
   for (const id of openIds || []) if (Number.isInteger(id) && id >= 0 && id < level.gates.length && level.gates[id].kind !== 'ponte') co.open.add(id);
   for (const id of itemIds || []) {

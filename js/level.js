@@ -78,7 +78,7 @@ function makeGate(kind, id, a, rand) {
 
 export function buildLevel() {
   const rand = mulberry32(20261206);
-  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], pugStops: [], summit: 0 };
+  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], pugStops: [], wells: [], summit: 0 };
   let start = 0;
   STAGE_LENGTHS.forEach((len, index) => {
     const end = start + len;
@@ -99,7 +99,9 @@ export function buildLevel() {
         cursor = gate.s1;
         continue;
       }
-      const type = pick(WEIGHTS[index], rand());
+      let type = pick(WEIGHTS[index], rand());
+      // Na neve não há rio: todo córrego vira um fosso de gelo largo demais para pular, só dá pela ponte.
+      if (biome === 'neve' && (type === 1 || type === 2)) type = 3;
       let b = a;
       if (type === 0) {
         if (a + 0.6 > limit) break;
@@ -113,7 +115,7 @@ export function buildLevel() {
           speed: round2(1.2 + rand() * (0.4 + index * 0.15)), phase: round2(rand() * 6.28),
         });
       } else {
-        const width = type === 1 ? round2(2.2 + rand() * 0.8) : round2(5 + rand() * (1.5 + index * 0.4));
+        const width = biome === 'neve' ? round2(5.6 + rand() * 1.2) : type === 1 ? round2(2.2 + rand() * 0.8) : round2(5 + rand() * (1.5 + index * 0.4));
         b = round2(a + width);
         if (b > limit) break;
         const stream = { s0: a, s1: b, stones: [] };
@@ -127,6 +129,7 @@ export function buildLevel() {
           }
         } else if (type === 3) {
           stream.bridge = { x: round2((rand() * 2 - 1) * 1.5), half: 0.8 };
+          if (biome === 'neve') stream.ice = true;
         }
         level.streams.push(stream);
       }
@@ -179,6 +182,17 @@ export function buildLevel() {
     for (let tries = 0; tries < 10 && !free(at, 1.2); tries++) at = round2(at + 1.1);
     if (!free(at, 1.2)) continue;
     level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 2.2), s: at, kind: 'marsh' });
+  }
+  // Pocinhos de água na neve: os dois precisam beber neles antes de chegar ao topo.
+  const snow = level.stages.find((st) => st.biome === 'neve');
+  const wellOk = (at) => free(at, 2) && !level.gates.some((g) => at > g.s0 - 6 && at < g.s1 + 3)
+    && !level.camps.some((c) => Math.abs(c.s - at) < 14) && !level.pugStops.some((p) => Math.abs(p.s - at) < 8);
+  for (const frac of [0.38, 0.76]) {
+    const base = snow.start + (snow.end - snow.start) * frac;
+    // procura o lugar livre mais perto, para cima e para baixo, sem chegar perto demais do topo
+    let at = round2(base);
+    for (let k = 1; k < 60 && !(wellOk(at) && at < snow.end - 18); k++) at = round2(base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.1);
+    level.wells.push({ id: level.wells.length, x: level.wells.length ? -1.7 : 1.7, s: at });
   }
   return level;
 }

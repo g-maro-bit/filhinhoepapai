@@ -85,6 +85,7 @@ export function buildWorld(scene, level) {
 
   // --- chão ---
   const land = new Chunks();
+  const iceCuts = level.streams.filter((x) => x.ice).map((x) => [x.s0, x.s1]);
   const xs = [-44, -26, -15, -FLAT_HALF, -TRAIL_HALF - 0.2, TRAIL_HALF + 0.2, FLAT_HALF, 15, 26, 44];
   const STEP = 1;
   const EPS = 1e-4;
@@ -105,6 +106,16 @@ export function buildWorld(scene, level) {
       const trail = i === 4;
       const shade = trail ? 1 : 0.92 + hash(i, s) * 0.16;
       const color = new THREE.Color(trail ? b.trail : b.ground).multiplyScalar(shade);
+      if (i >= 3 && i <= 5 && iceCuts.some(([u, v]) => u < s + STEP && v > s)) {
+        // fatia cortada pelo fosso de gelo: só o chão que fica fora do buraco
+        let parts = [[s, s + STEP - EPS]];
+        for (const [u, v] of iceCuts) parts = parts.flatMap(([a, c]) => (v <= a || u >= c ? [[a, c]] : [[a, u], [v, c]].filter(([p, q]) => q - p > 0.01)));
+        for (const [a, c] of parts) {
+          land.quad([C(a) + x0, H(a) + sideY(x0, s), -a], [C(a) + x1, H(a) + sideY(x1, s), -a],
+            [C(c) + x1, H(c) + sideY(x1, s), -c], [C(c) + x0, H(c) + sideY(x0, s), -c], color);
+        }
+        continue;
+      }
       land.quad(
         [C(s) + x0, ya + sideY(x0, s), -s], [C(s) + x1, ya + sideY(x1, s), -s],
         [C(s + STEP) + x1, yb + sideY(x1, s + STEP), -(s + STEP)], [C(s + STEP) + x0, yb + sideY(x0, s + STEP), -(s + STEP)], color,
@@ -133,7 +144,76 @@ export function buildWorld(scene, level) {
   const DEEP = new THREE.Color(0x2a74b8), SHALLOW = new THREE.Color(0x6fcbe0), FOAM = new THREE.Color(0xeef9fc);
   const wcol = (x, s) => SHALLOW.clone().lerp(DEEP, Math.min(1, Math.max(0, 1 - Math.abs(x) / (TRAIL_HALF + 2.5)) * 0.9 + (hash(Math.round(x * 2), Math.round(s * 2)) - 0.5) * 0.25));
   const wy = (x, s, edge) => H(s) + 0.12 + (edge ? 0 : (hash(Math.round(x * 2) + 7, Math.round(s * 2)) - 0.5) * 0.07);
+  // Fosso de gelo (na neve): um buracão com paredes de gelo e fundo escuro.
+  const ICE_TOP = new THREE.Color(0xd8f1fa), ICE_DEEP = new THREE.Color(0x3d7fa6), ICE_BOTTOM = new THREE.Color(0x0f2236);
+  const iceQuad = (p, q, r, t, cs) => { props.quadC(p, q, r, t, cs); props.quadC(t, r, q, p, [cs[3], cs[2], cs[1], cs[0]]); };
+  for (const st of level.streams.filter((x) => x.ice)) {
+    const xl = -FLAT_HALF, xr = FLAT_HALF, depth = 5;
+    const slices = Math.max(2, Math.ceil((st.s1 - st.s0) / 0.8));
+    for (let i = 0; i < slices; i++) {
+      const a = st.s0 + ((st.s1 - st.s0) * i) / slices, b = st.s0 + ((st.s1 - st.s0) * (i + 1)) / slices;
+      iceQuad([C(a) + xl, H(a) - depth, -a], [C(a) + xr, H(a) - depth, -a], [C(b) + xr, H(b) - depth, -b], [C(b) + xl, H(b) - depth, -b], [ICE_BOTTOM, ICE_BOTTOM, ICE_BOTTOM, ICE_BOTTOM]);
+    }
+    // paredes de gelo nas laterais do buraco
+    for (const x of [xl, xr]) {
+      for (let i = 0; i < slices; i++) {
+        const a = st.s0 + ((st.s1 - st.s0) * i) / slices, b = st.s0 + ((st.s1 - st.s0) * (i + 1)) / slices;
+        iceQuad([C(a) + x, H(a), -a], [C(b) + x, H(b), -b], [C(b) + x, H(b) - depth, -b], [C(a) + x, H(a) - depth, -a], [ICE_TOP, ICE_TOP, ICE_BOTTOM, ICE_BOTTOM]);
+      }
+    }
+    // paredes de gelo nas duas beiradas (a de baixo e a de cima)
+    for (const e of [st.s0, st.s1]) {
+      for (let j = 0; j < 10; j++) {
+        const xa = xl + ((xr - xl) * j) / 10, xb = xl + ((xr - xl) * (j + 1)) / 10;
+        const top = H(e) + 0.02, jag = (hash(j, Math.round(e)) - 0.5) * 0.4;
+        iceQuad([C(e) + xa, top, -e], [C(e) + xb, top, -e], [C(e) + xb, top - depth, -e + jag], [C(e) + xa, top - depth, -e + jag], [ICE_TOP, ICE_TOP, ICE_BOTTOM, ICE_BOTTOM]);
+        iceQuad([C(e) + xa, top - 1.2, -e - 0.01], [C(e) + xb, top - 1.2, -e - 0.01], [C(e) + xb, top - 2.2, -e - 0.01], [C(e) + xa, top - 2.2, -e - 0.01], [ICE_DEEP, ICE_DEEP, ICE_DEEP, ICE_DEEP]);
+      }
+      // montinhos de neve e pingentes na beirada
+      for (let k = 0; k < 9; k++) {
+        const px = xl + 0.5 + hash(k, Math.round(e * 10)) * (xr - xl - 1), r = 0.2 + hash(k + 4, Math.round(e)) * 0.25;
+        props.add(new THREE.IcosahedronGeometry(r, 0), 0xffffff, C(e) + px, H(e) + r * 0.4, -e + (e === st.s0 ? 0.25 : -0.25));
+        props.add(new THREE.ConeGeometry(0.09, 0.6, 4), 0xcfeefa, C(e) + px + 0.3, H(e) - 0.3, -e, { rx: Math.PI });
+      }
+    }
+    // corrimão de corda na ponte
+    for (const side of [-1, 1]) {
+      const bx = st.bridge.x + side * (st.bridge.half + 0.1);
+      for (const e of [st.s0 - 0.4, st.s1 + 0.4]) props.add(boxG(0.14, 1.1, 0.14), 0x6b4423, C(e) + bx, H(e) + 0.55, -e);
+      const n = Math.ceil(st.s1 - st.s0 + 0.8);
+      for (let i = 0; i < n; i++) {
+        const a = st.s0 - 0.4 + ((st.s1 - st.s0 + 0.8) * i) / n, b = st.s0 - 0.4 + ((st.s1 - st.s0 + 0.8) * (i + 1)) / n;
+        const sag = (u) => 0.95 - Math.sin(u * Math.PI) * 0.25, ua = i / n, ub = (i + 1) / n;
+        props.quad([C(a) + bx - 0.03, H(a) + sag(ua), -a], [C(a) + bx + 0.03, H(a) + sag(ua), -a], [C(b) + bx + 0.03, H(b) + sag(ub), -b], [C(b) + bx - 0.03, H(b) + sag(ub), -b], 0xc9a25e);
+      }
+    }
+  }
+  // tábuas da ponte (rio ou fosso de gelo)
   for (const st of level.streams) {
+    const y0 = H(st.s0) + 0.05, y1 = H(st.s1) + 0.05;
+    if (st.bridge) {
+      // ponte de tábuas, uma a uma, acompanhando a curva
+      const tilt = Math.atan2(y1 - y0, st.s1 - st.s0);
+      for (let s = st.s0 - 0.5, i = 0; s <= st.s1 + 0.5; s += 0.62, i++) {
+        props.add(boxG(st.bridge.half * 2 + 0.3, 0.16, 0.5), i % 2 ? 0x8a5a2b : 0x7a4e2a, C(s) + st.bridge.x, H(s) + 0.1, -s, { rx: tilt });
+      }
+    }
+  }
+  // Pocinhos de água na neve
+  const wellWater = [];
+  for (const wl of level.wells) {
+    const x = C(wl.s) + wl.x, y = H(wl.s), z = -wl.s;
+    for (let k = 0; k < 10; k++) {
+      const ang = (k / 10) * Math.PI * 2, r = 0.22 + hash(k, wl.id + 50) * 0.12;
+      props.add(new THREE.IcosahedronGeometry(r, 0), 0x8d8f92, x + Math.cos(ang) * 0.95, y + r * 0.5, z + Math.sin(ang) * 0.95);
+    }
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.85, 12), new THREE.MeshPhongMaterial({ color: 0x3f9fdc, shininess: 100, specular: 0xbfe8ff }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(x, y + 0.08, z);
+    scene.add(pool);
+    wellWater.push({ wl, pool });
+  }
+  for (const st of level.streams.filter((x) => !x.ice)) {
     const y0 = H(st.s0) + 0.05, y1 = H(st.s1) + 0.05;
     const slices = Math.max(2, Math.ceil((st.s1 - st.s0) / 0.6));
     const cols = 12, x0 = -TRAIL_HALF - 2.5, x1 = TRAIL_HALF + 2.5;
@@ -162,13 +242,7 @@ export function buildWorld(scene, level) {
     for (const stone of st.stones) {
       props.add(new THREE.CylinderGeometry(stone.r * 0.98, stone.r * 1.05, 0.3, 7), 0x8f8f86, C(stone.s) + stone.x, H(stone.s) + 0.1, -stone.s, { ry: hash(stone.s, 3) * 3 });
     }
-    if (st.bridge) {
-      // ponte de tábuas, uma a uma, acompanhando a curva
-      const tilt = Math.atan2(y1 - y0, st.s1 - st.s0);
-      for (let s = st.s0 - 0.5, i = 0; s <= st.s1 + 0.5; s += 0.62, i++) {
-        props.add(boxG(st.bridge.half * 2 + 0.3, 0.16, 0.5), i % 2 ? 0x8a5a2b : 0x7a4e2a, C(s) + st.bridge.x, H(s) + 0.1, -s, { rx: tilt });
-      }
-    }
+
   }
   // --- desafios de dupla e itens (peças que se mexem ficam soltas) ---
   const solid = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -325,7 +399,7 @@ export function buildWorld(scene, level) {
   rippleGeo.rotateX(-Math.PI / 2);
   const rippleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 });
   const ripples = [];
-  for (const st of level.streams) {
+  for (const st of level.streams.filter((x) => !x.ice)) {
     for (let k = 0; k < 9; k++) {
       const m = new THREE.Mesh(rippleGeo, rippleMat);
       m.userData = { s: st.s0 + 0.35 + hash(k, Math.round(st.s0)) * (st.s1 - st.s0 - 0.7), ph: hash(k + 5, Math.round(st.s0)) * 20, sp: 1.1 + hash(k + 11, Math.round(st.s0)) * 1.2 };

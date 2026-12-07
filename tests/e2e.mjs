@@ -147,6 +147,15 @@ try {
     await page.waitForFunction(() => window.__game.co.aval === null);
     assert.equal(await game(page, () => window.__game.player.down), 0, 'juntinho do pug aguenta a avalanche');
     step('avalanche: derruba quem está longe, poupa quem está junto');
+    // Neve: fosso de gelo com ponte, e o pocinho de água.
+    await game(page, () => { const g = window.__game; const st = g.level.streams.find((x) => x.ice); g.co.aval = null; g.co.wind = null; g.player.camp = 9; g.player.s = st.s0 - 2.5; g.player.x = 0; });
+    await page.waitForTimeout(1300);
+    await shot(page, '4-fosso-gelo');
+    await game(page, () => { const g = window.__game; const w = g.level.wells[0]; g.co.aval = null; g.co.wind = null; g.player.s = w.s - 0.6; g.player.x = w.x - 0.6; g.pug.s = w.s - 3; });
+    await page.waitForFunction(() => window.__game.co.drunk.size === 1, null, { timeout: 5000 });
+    await shot(page, '4-pocinho');
+    step('neve: fosso de gelo com ponte e pocinho para beber');
+
     // Ventania: separados, o vento leva de volta ao acampamento; juntos, o Papai monta a barraca.
     const windAt = await game(page, () => { const g = window.__game; g.player.camp = 9; g.player.s = g.level.camps[2].s + 40; g.player.x = 0; g.pug.s = g.player.s - 20; g.co.aval = null; g.co.wind = 0.15; return g.player.s; });
     await page.waitForFunction((at) => window.__game.player.s < at - 20, windAt);
@@ -160,7 +169,7 @@ try {
     step('ventania: separados o vento leva; juntos o Papai monta a barraca');
 
     // Topo: cena final com pôr do sol, depois a tela de parabéns.
-    await game(page, () => { const g = window.__game; g.co.aval = null; g.co.wind = null; g.player.camp = -1; g.player.s = g.level.summit - 0.5; });
+    await game(page, () => { const g = window.__game; g.co.aval = null; g.co.wind = null; for (const w of g.level.wells) g.co.drunk.add(w.id); g.player.camp = -1; g.player.s = g.level.summit - 0.5; });
     await page.waitForFunction(() => window.__game.ending);
     await page.waitForTimeout(8000);
     await shot(page, '5e-por-do-sol');

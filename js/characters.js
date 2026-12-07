@@ -120,6 +120,11 @@ export function makePerson(who) {
     } else if (anim === 'happy') {
       lift = 2.6 + Math.sin(time * 9) * 0.3;
       bob = Math.abs(Math.sin(time * 7)) * 0.25;
+    } else if (anim === 'call') {
+      tilt = -0.05;
+    } else if (anim === 'drink') {
+      bob = -0.45 * o.scale;
+      tilt = 0.75;
     } else if (anim === 'build') {
       tilt = 0.15;
       bob = Math.abs(Math.sin(time * 12)) * 0.06;
@@ -140,14 +145,18 @@ export function makePerson(who) {
     for (const arm of arms) {
       // sentado: mãos para a frente, perto do fogo, mexendo de leve
       if (arm.userData.sandwich) arm.userData.sandwich.visible = anim === 'eat';
-      arm.rotation.x = anim === 'eat' ? (arm.userData.side > 0 ? -1.7 - 0.9 * Math.max(0, Math.sin(time * 2.4)) : -0.7)
+      // chamando: braço para a frente, dobrando e esticando ("vem cá!")
+      arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
+      if (anim === 'call' && arm.userData.side > 0) arm.rotation.z = 0.35 + Math.sin(time * 9) * 0.25;
+      arm.rotation.x = anim === 'call' ? (arm.userData.side > 0 ? -1.35 - (Math.sin(time * 9) * 0.5 + 0.5) * 0.85 : 0.1)
+        : anim === 'drink' ? (arm.userData.side > 0 ? -1.9 + Math.sin(time * 4) * 0.25 : -1.2)
+        : anim === 'eat' ? (arm.userData.side > 0 ? -1.7 - 0.9 * Math.max(0, Math.sin(time * 2.4)) : -0.7)
         : anim === 'talk' ? (arm.userData.side > 0 ? -1.2 + Math.sin(time * 5) * 0.35 : -0.7)
         : anim === 'nod' ? -0.8
         : anim === 'build' ? (arm.userData.side > 0 ? -2.3 + Math.sin(time * 16) * 0.9 : -0.9 + Math.sin(time * 8) * 0.3)
         : anim === 'pet' ? (arm.userData.side > 0 ? -1.35 + Math.sin(time * 9) * 0.3 : 0)
         : anim === 'dig' ? -1.3 + Math.sin(time * 24 + arm.userData.side * 1.5) * 0.7
         : sit ? -1.0 + Math.sin(time * 3 + arm.userData.side) * 0.12 : lift ? -lift : swing * arm.userData.side * 0.9;
-      arm.rotation.z = arm.userData.side * (lift ? 0.35 : 0.16);
     }
     g.rotation.x = tilt;
     g.rotation.z = spin;
