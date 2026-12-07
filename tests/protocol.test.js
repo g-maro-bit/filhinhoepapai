@@ -19,7 +19,7 @@ test('código digitado é normalizado ou recusado', () => {
 
 test('estado vai e volta', () => {
   const p = { x: 1.23456, s: 77.777, y: 9.999, ry: -1.5, camp: 0 };
-  assert.deepEqual(decode(encodeState(p, 'run'), level), { t: 's', x: 1.23, s: 77.78, y: 10, ry: -1.5, a: 'run', c: 0, v: VERSION });
+  assert.deepEqual(decode(encodeState(p, 'run'), level), { t: 's', x: 1.23, s: 77.78, y: 10, ry: -1.5, a: 'run', c: 0, v: VERSION, k: 0 });
   assert.deepEqual(decode(encodePug({ x: 0, s: 3, y: 0.5, ry: 0, anim: 'happy' }), level), { t: 'p', x: 0, s: 3, y: 0.5, ry: 0, a: 'happy' });
   assert.deepEqual(decode(encodeClock(12.345), level), { t: 'c', time: 12.35 });
   assert.deepEqual(JSON.parse(JSON.stringify(encodeState(p, 'run'))), encodeState(p, 'run'));
@@ -31,7 +31,7 @@ test('lixo é descartado e exageros são limitados', () => {
     assert.equal(decode(bad, level), null, JSON.stringify(bad));
   }
   const d = decode({ t: 's', x: 99, s: 1e9, y: -5, ry: 0, a: '<script>', c: 99 }, level);
-  assert.deepEqual(d, { t: 's', x: 3, s: level.length, y: 0, ry: 0, a: 'idle', c: 3, v: 0 });
+  assert.deepEqual(d, { t: 's', x: 3, s: level.length, y: 0, ry: 0, a: 'idle', c: 3, v: 0, k: 0 });
   assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, v: 'x' }, level).v, 0, 'tablet com versão antiga');
 });
 
@@ -57,4 +57,10 @@ test('lista de abertos e coletados vai e volta; lixo é filtrado', () => {
   assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, a: 'sit' }, level).a, 'sit');
   assert.equal(decode({ t: 'k', w: 3 }, level).w, 3);
   assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, a: 'tent' }, level).a, 'tent');
+});
+
+test('dentro da caverna, o estado avisa (k = 1)', () => {
+  const p = { x: 0.5, s: 40, y: 0, ry: 0, camp: 0 };
+  assert.equal(decode(encodeState(p, 'run', 1), level).k, 1);
+  assert.equal(decode({ t: 's', x: 0, s: 1, y: 0, ry: 0, k: 'sim' }, level).k, 0);
 });

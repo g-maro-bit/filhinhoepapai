@@ -218,6 +218,42 @@ try {
     await context.close();
   }
 
+  // ---------- caverna dos zumbis (depois do 1º acampamento) ----------
+  {
+    const context = await newContext(browser);
+    await context.addInitScript(() => localStorage.setItem('montanha.acampamento', '0'));
+    const page = await newPage(context);
+    await page.click('#b-solo');
+    await page.click('#b-solo-pai');
+    await page.waitForFunction(() => window.__game.player.camp === 0 && !window.__game.opening);
+    await game(page, () => { const g = window.__game; g.player.s = g.level.cave.s - 1.4; g.player.x = -0.5; g.pug.s = g.player.s - 1; });
+    await page.waitForTimeout(1200);
+    await shot(page, '7-entrada-caverna');
+    assert.match(await page.textContent('#chip'), /caverna/i);
+    await game(page, () => { const g = window.__game; g.player.s = g.level.cave.s; g.player.x = -2.6; });
+    await page.waitForFunction(() => !!window.__game.cave, null, { timeout: 3000 });
+    await page.waitForTimeout(1500);
+    await shot(page, '7-caverna');
+    await game(page, () => { const c = window.__game.cave; c.st.s = 13; c.st.x = 0.8; c.pug.s = 15; });
+    await page.waitForTimeout(900);
+    await shot(page, '7-zumbi');
+    await game(page, () => { const c = window.__game.cave; const z = c.st.zombies[0]; c.st.s = z.s - 0.3; c.st.x = z.x; });
+    await page.waitForFunction(() => /zumbi pegou/.test(document.getElementById('banner').textContent), null, { timeout: 5000 });
+    assert.ok(await game(page, () => window.__game.cave.st.s < 5), 'voltou para o começo');
+    step('caverna: entra pela esquerda, primeira pessoa, zumbi pega e volta');
+    await game(page, () => { const c = window.__game.cave; c.st.s = 110; c.st.x = 0; c.pug.s = 112; });
+    await page.waitForTimeout(700);
+    await shot(page, '7-fim-caverna');
+    await game(page, () => { const c = window.__game.cave; c.st.s = 129.9; c.st.zombies.forEach((z) => { z.s = 0; }); });
+    await page.waitForFunction(() => !window.__game.cave, null, { timeout: 5000 });
+    const out = await game(page, () => ({ camp: window.__game.player.camp, s: window.__game.player.s, at: window.__game.level.camps[2].s }));
+    assert.equal(out.camp, 2, 'sai no penúltimo acampamento');
+    await page.waitForTimeout(800);
+    await shot(page, '7-saida');
+    step('caverna: sai no penúltimo acampamento');
+    await context.close();
+  }
+
   // ---------- toque: direcional + pulo ao mesmo tempo, tablet em pé ----------
   {
     const context = await newContext(browser, { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });

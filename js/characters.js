@@ -325,3 +325,61 @@ export function makeCritter(kind) {
   };
   return root;
 }
+
+// Zumbi da caverna: pele verde, roupa rasgada, braços esticados para a frente e olhos que brilham.
+export function makeZombie(seed = 0) {
+  const root = new THREE.Group();
+  const g = new THREE.Group();
+  root.add(g);
+  g.scale.setScalar(0.6);
+  const glowMat = (color, glow) => new THREE.MeshLambertMaterial({ color, emissive: glow, flatShading: true });
+  const skin = glowMat([0x8fc47a, 0x9cc888, 0x7fb873][seed % 3], 0x1f3a14), shirt = glowMat([0x6b5a80, 0x7a5a48, 0x4d6a80][seed % 3], 0x15121c);
+  const legs = [], arms = [];
+  for (const side of [-1, 1]) {
+    const leg = pivot(side * 0.19, 1.08, 0, g);
+    cyl(0.17, 0.13, 0.95, 0x34343f, 0, -0.48, 0, leg);
+    box(0.24, 0.14, 0.44, 0x2a2420, 0, -1.01, 0.06, leg);
+    legs.push(leg);
+    const arm = pivot(side * 0.5, 1.9, 0, g);
+    cyl(0.12, 0.1, 0.55, shirt, 0, -0.27, 0, arm); // manga rasgada
+    cyl(0.09, 0.08, 0.4, skin, 0, -0.68, 0, arm);
+    ball(0.12, skin, 0, -0.9, 0, arm);
+    arm.userData.side = side;
+    arms.push(arm);
+  }
+  const torso = cyl(0.4, 0.3, 0.9, shirt, 0, 1.5, 0, g, 8);
+  torso.scale.z = 0.62;
+  box(0.22, 0.3, 0.05, skin, 0.12, 1.35, 0.26, g); // buraco na camisa
+  box(0.5, 0.06, 0.3, 0x8a1010, 0, 1.12, 0.2, g); // mancha escura
+  cyl(0.11, 0.12, 0.14, skin, 0, 2.0, 0, g);
+  const head = pivot(0, 2.4, 0, g);
+  const skull = add(new THREE.IcosahedronGeometry(0.4, 0), skin, 0, 0, 0, head);
+  skull.scale.set(0.95, 1.1, 0.98);
+  add(new THREE.IcosahedronGeometry(0.2, 0), 0x2b3a24, 0.16, 0.3, -0.05, head); // cabelo ralo
+  add(new THREE.IcosahedronGeometry(0.16, 0), 0x2b3a24, -0.2, 0.28, 0.02, head);
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff3b2f, fog: false });
+  for (const side of [-1, 1]) {
+    ball(0.085, 0x1a1a1a, side * 0.15, 0.06, 0.32, head, 6);
+    add(new THREE.SphereGeometry(0.07, 6, 5), glow, side * 0.15, 0.06, 0.38, head);
+  }
+  box(0.26, 0.08, 0.05, 0x3a0f0f, 0, -0.17, 0.36, head); // boca aberta
+  const shadow = blobShadow(0.55);
+  shadow.position.y = 0.03;
+  root.add(shadow);
+  root.userData.shadow = shadow;
+  root.userData.animate = (anim, time) => {
+    // andando torto, arrastando os pés, com os braços para a frente
+    const w = anim === 'chase' ? 6 : 3.2;
+    legs[0].rotation.x = Math.sin(time * w) * 0.45;
+    legs[1].rotation.x = -Math.sin(time * w) * 0.45;
+    for (const arm of arms) {
+      arm.rotation.x = -1.45 + Math.sin(time * w * 0.7 + arm.userData.side) * (anim === 'chase' ? 0.35 : 0.12);
+      arm.rotation.z = arm.userData.side * 0.08;
+    }
+    g.rotation.z = Math.sin(time * w * 0.5) * 0.12;
+    g.rotation.x = 0.12;
+    head.rotation.z = 0.35 + Math.sin(time * 1.7) * 0.15;
+    head.rotation.x = Math.sin(time * 2.3) * 0.1;
+  };
+  return root;
+}

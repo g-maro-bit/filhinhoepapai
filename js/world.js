@@ -476,6 +476,7 @@ export function buildWorld(scene, level) {
       const off = side * (5.6 + far * far * 26);
       const x = C(s) + off;
       if (nearCamp && Math.abs(off) < 15) continue;
+      if (level.cave && side < 0 && Math.abs(s - level.cave.s) < 8 && Math.abs(off) < 16) continue; // a boca da caverna fica livre
       if (s < 9 && Math.abs(off) < 13) { rand(); continue; }
       const y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       if (r < b.trees * 0.75) {
@@ -489,6 +490,58 @@ export function buildWorld(scene, level) {
         props.add(new THREE.IcosahedronGeometry(0.5, 0), b.tree, x, y + 0.3, z, { sy: 0.7 });
       }
     }
+  }
+  // Boca da caverna dos zumbis: um buraco escuro e torto no paredão de pedra, à esquerda da trilha.
+  const caveEyes = new THREE.Group();
+  if (level.cave) {
+    const cs = level.cave.s, at = (ds) => C(cs + ds), y0 = H(cs);
+    // tudo num grupo virado para quem vem subindo a trilha (meio de frente, meio de lado)
+    const mouth = new THREE.Group();
+    mouth.position.set(C(cs) - 4.3, y0, -cs);
+    mouth.rotation.y = 0.9;
+    scene.add(mouth);
+    const rockMat = [0x6e665c, 0x5f584f].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    [[0, 1.6, -2.6, 2.8], [-2.1, 1.1, -0.9, 1.6], [2.1, 1.1, -0.9, 1.6], [0, 3.6, -1.2, 1.6], [-1.7, 0.45, 0.2, 0.9], [1.7, 0.45, 0.2, 0.9],
+      [-1.2, 2.7, -0.6, 1.0], [1.2, 2.7, -0.6, 1.0], [-3.1, 2, -2.5, 2.3], [3.1, 2, -2.5, 2.3], [0, 3.2, -4.6, 3.3], [-0.7, 0.15, 0.7, 0.35]]
+      .forEach(([x, y, z, r], i) => {
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), rockMat[i % 2]);
+        m.position.set(x, y, z);
+        m.rotation.set(i, i * 2, 0);
+        m.scale.y = 0.92;
+        mouth.add(m);
+      });
+    // o buraco: várias manchas pretas sobrepostas, para a borda ficar irregular
+    const dark = new THREE.MeshBasicMaterial({ color: 0x050403 });
+    [[0, 1.15, 1.25, 1.3], [0, 1.95, 0.95, 0.75], [0.45, 0.65, 0.8, 0.7], [-0.45, 0.7, 0.85, 0.75], [0.15, 2.35, 0.55, 0.4]].forEach(([x, y, sx, sy], i) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(1, 9), dark);
+      m.scale.set(sx, sy, 1);
+      m.position.set(x, y, 0.3 + i * 0.005);
+      mouth.add(m);
+    });
+    // olhinhos vermelhos piscando lá dentro
+    for (const [x, y] of [[-0.5, 1.3], [0.55, 0.85]]) {
+      for (const e of [-0.09, 0.09]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff3b2f }));
+        eye.position.set(x + e, y, 0.34);
+        caveEyes.add(eye);
+      }
+    }
+    mouth.add(caveEyes);
+    // placa de madeira
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 96;
+    const g2 = cv.getContext('2d');
+    g2.fillStyle = '#7a4e2a'; g2.fillRect(0, 0, 256, 96);
+    g2.fillStyle = '#f4e4c1'; g2.font = 'bold 44px system-ui, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillText('CAVERNA', 128, 40);
+    g2.font = 'bold 22px system-ui, sans-serif'; g2.fillStyle = '#ffb3a8'; g2.fillText('cuidado: zumbis!', 128, 78);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.56), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) }));
+    board.position.set(at(-3) - 3.1, y0 + 1.35, -(cs - 3));
+    board.rotation.y = Math.PI / 2 - 0.5;
+    scene.add(board);
+    props.add(boxG(0.12, 1.3, 0.12), 0x5d3b1f, at(-3) - 3.15, y0 + 0.65, -(cs - 3));
+    // ossinhos na entrada
+    for (const [ds, r] of [[-0.8, 0.3], [0.7, -0.6]]) props.add(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 5), 0xece6d6, at(ds) - 3.2, y0 + 0.06, -(cs + ds), { rz: Math.PI / 2, ry: r });
   }
   // árvores do xixi do Ezio, coladas na beira da trilha (com uma pocinha amarela embaixo)
   for (const sp of level.peeSpots || []) {
@@ -504,6 +557,7 @@ export function buildWorld(scene, level) {
     if (!b.wall || level.camps.some((c) => s > c.s - 18 && s < c.s + 8)) continue;
     for (const side of [-1, 1]) {
       if (rand() > b.wall) continue;
+      if (level.cave && side < 0 && Math.abs(s - level.cave.s) < 6) continue;
       const off = side * (7 + rand() * 4.5);
       const x = C(s) + off, y = H(s) + sideY(off, s) - 0.1, z = -s - rand();
       const k = 1.3 + rand() * 0.9;
@@ -657,6 +711,7 @@ export function buildWorld(scene, level) {
             m.scale.setScalar(u.z * (0.3 + grow * 0.9));
           });
         }
+        caveEyes.visible = Math.sin(t * 1.3) > -0.6 && Math.sin(t * 7.1) < 0.97; // piscam
         const tent = co.shelters && co.shelters[0];
         quickTent.visible = !!tent && tent.k > 0.02;
         if (quickTent.visible) { quickTent.position.set(C(tent.s) + tent.x, H(tent.s), -tent.s); quickTent.scale.set(0.4 + tent.k * 0.6, Math.max(0.05, tent.k), 0.4 + tent.k * 0.6); }

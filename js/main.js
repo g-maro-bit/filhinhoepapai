@@ -7,6 +7,8 @@ import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoo
 import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH, WIND_GUST, MIN_STUCK, FEED_TIME, CALL_TIME, ANCHOR_TIME, stepFart, inFart, FART_SLOW, FART_TIME, PEE_TIME } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
+import { buildCave } from './caveworld.js';
+import { newCaveState, stepCave, CAVE_LEN, ZOMBIE_SEE } from './cave.js';
 import { createInput } from './input.js';
 import { createNet } from './net.js';
 import { campPhase, campToPlay, CAMP_TOTAL } from './camp.js';
@@ -43,6 +45,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 const world = buildWorld(scene, level);
+const cave3d = buildCave();
 const actors = { pai: makePerson('pai'), filho: makePerson('filho'), pug: makePug() };
 Object.values(actors).forEach((a) => scene.add(a));
 
@@ -52,6 +55,7 @@ function resize() {
   camera.aspect = w / h;
   camera.fov = w < h ? 70 : 52;
   camera.updateProjectionMatrix();
+  cave3d.resize(w / h);
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -203,7 +207,10 @@ function onNetMessage(raw) {
     clockOffset = msg.time - now();
   } else if (msg.t === 's') {
     if (!game.remote) game.remote = { ...msg, view: { ...msg } };
-    else Object.assign(game.remote, msg);
+    else {
+      if ((game.remote.k || 0) !== msg.k) Object.assign(game.remote.view, msg); // entrou ou saiu da caverna: pula direto
+      Object.assign(game.remote, msg);
+    }
     // Versões diferentes mostram trilhas e regras diferentes: avisa em vez de deixar confuso.
     game.mismatch = msg.v !== VERSION;
     if (game.mismatch) chip('Versões diferentes: recarreguem a página nos dois tablets', true);
@@ -438,7 +445,7 @@ function sendState(dt) {
   sendTimer += dt;
   if (sendTimer < SEND_EVERY) return;
   sendTimer = 0;
-  net.send(encodeState(game.player, anim));
+  net.send(inCave ? encodeState({ ...game.player, x: inCave.st.x, s: inCave.st.s, y: 0, ry: inCave.ry }, anim, 1) : encodeState(game.player, anim));
   coopTimer += SEND_EVERY;
   if (coopTimer >= 1) { coopTimer = 0; net.send(encodeCoop(game.co)); }
   updateBag();
@@ -712,6 +719,101 @@ function campFrame(t, dt) {
   return false;
 }
 
+// ---------- caverna dos zumbis (primeira pessoa) ----------
+let inCave = null;
+const zone = (o) => !!o && Math.abs(o.s - level.cave.s) < 1.5 && o.x < -2.1;
+// 'go' = entrar agora, 'wait' = esperando o parceiro na entrada, 'near' = a caverna está ali, '' = nada
+function caveDoor() {
+  const p = game.player;
+  if (!level.cave || p.camp !== 0 || campDone < 0 || p.down > 0) return '';
+  if (zone(p)) return !duo() || game.remote.k === 1 || zone(game.remote.view) ? 'go' : 'wait';
+  return Math.abs(p.s - level.cave.s) < 7 ? 'near' : '';
+}
+function enterCave() {
+  const st = newCaveState();
+  st.x = game.me === 'pai' ? -0.6 : 0.6;
+  inCave = { st, ry: 0, pug: { x: 0.9, s: 0.2, y: 0, ry: 0, anim: 'run' }, leaving: 0, barkT: 0, groanT: 0, dripT: 1, scare: 0, warned: false };
+  cave3d.scene.add(actors.pug, actors[other()]);
+  $('hud').classList.add('cave');
+  $('fade').classList.add('on');
+  setTimeout(() => $('fade').classList.remove('on'), 350);
+  play('groan');
+  banner('Caverna dos zumbis! 🧟 Desviem deles!', 3);
+}
+function leaveCave() {
+  const exitCamp = level.cave.exitCamp;
+  scene.add(actors.pug, actors[other()]);
+  game.player = newPlayer(level, exitCamp);
+  game.player.x = game.me === 'pai' ? -0.8 : 0.8;
+  game.player.s += 1.2;
+  game.player.y = world.heightAt(game.player.s);
+  campDone = Math.max(campDone, exitCamp);
+  saveCamp(campDone);
+  resetCoop(game.player.s, game.co.round); // o que ficou para trás conta como feito
+  game.pug = newPug(level, game.player.s);
+  inCave = null;
+  $('hud').classList.remove('cave');
+  $('fade').classList.remove('on', 'red');
+  chip('');
+  updateBag();
+  snapCamera();
+  play('camp');
+  banner(`Saíram da caverna! 🌄 Acampamento ${exitCamp + 1}`, 3);
+}
+function caveFrame(t, dt) {
+  if (game.connected && t - lastHeard > SILENCE_LIMIT) onNetClose();
+  const c = inCave, st = c.st;
+  const inp = game.paused || c.leaving ? { mx: 0, my: 0, jump: false } : input.read();
+  if (inp.mx || inp.my) $('hint').classList.add('gone');
+  const mate = duo() && game.remote.k === 1 ? game.remote.view : null;
+  if (mate) smooth(mate, game.remote, 1 - Math.exp(-dt * 12));
+  const events = game.paused ? [] : stepCave(st, inp, dt, game.time, mate ? [mate] : []);
+  c.scare = Math.max(0, c.scare - dt);
+  c.groanT -= dt;
+  for (const e of events) {
+    if (e === 'caught') {
+      play('scare');
+      c.scare = 0.6;
+      $('fade').classList.add('on', 'red');
+      setTimeout(() => $('fade').classList.remove('on', 'red'), 260);
+      banner('Um zumbi pegou você! 🧟 Voltando um pouquinho…', 2.2);
+    } else if (e === 'groan' && c.groanT <= 0) { play('groan'); c.groanT = 2.5; }
+    else if (e === 'exit') play('item');
+  }
+  const moving = Math.hypot(inp.mx, inp.my) > 0.1 && st.stun <= 0;
+  if (moving) c.ry = Math.atan2(inp.mx, Math.max(inp.my, 0.2));
+  anim = moving ? 'run' : 'idle';
+  // Ezio vai um pouquinho na frente, farejando; late quando tem zumbi perto
+  const pug = c.pug, target = { x: Math.max(-1.6, Math.min(1.6, st.x + (st.x > 0 ? -1.3 : 1.3))), s: Math.min(CAVE_LEN, st.s + 3.4) };
+  const dx = target.x - pug.x, ds = target.s - pug.s, d = Math.hypot(dx, ds);
+  if (d > 0.2) { const k = Math.min(1, (6 * dt) / d); pug.x += dx * k; pug.s += ds * k; pug.ry = Math.atan2(dx, ds); }
+  if (pug.s < st.s - 6) { pug.s = st.s + 1; pug.x = target.x; } // voltou para o começo: o Ezio vem junto
+  const zNear = st.zombies.some((z) => Math.hypot(z.x - st.x, z.s - st.s) < ZOMBIE_SEE);
+  c.barkT -= dt;
+  pug.anim = zNear ? 'stubborn' : d > 0.3 ? 'run' : 'idle';
+  if (zNear) {
+    pug.ry = 0;
+    if (c.barkT <= 0) { play('bark'); c.barkT = 1.6; }
+    if (!c.warned) { c.warned = true; banner('O Ezio está latindo: zumbi perto! 🐶🧟', 2); }
+  }
+  // pingos ecoando
+  if ((c.dripT -= dt) <= 0) { play('drip'); c.dripT = 0.9 + Math.random() * 1.6; }
+  cave3d.place(actors.pug, pug, t, pug.anim);
+  if (mate) cave3d.place(actors[other()], { ...mate, y: 0 }, t, game.remote.a);
+  else actors[other()].visible = false;
+  // saída: em dupla, espera o outro chegar também
+  if (st.done) {
+    const mateOut = !duo() || game.remote.k !== 1 || game.remote.s >= CAVE_LEN - 1;
+    if (!mateOut) chip(`Esperando o ${partnerName()} sair da caverna… 🕳️`);
+    else if (!c.leaving) { c.leaving = t; $('fade').classList.add('on'); }
+  } else chip(`Caverna dos zumbis 🧟 · ${Math.round((st.s / CAVE_LEN) * 100)}% do caminho`);
+  sendState(dt);
+  if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').hidden = true;
+  cave3d.update(game.time, st, game.me === 'pai' ? 1.55 : 1.1, moving ? 1 : 0, c.scare);
+  if (c.leaving && t - c.leaving > 0.7) leaveCave();
+}
+Object.defineProperty(game, 'cave', { get: () => inCave });
+
 let last = now();
 function frame() {
   requestAnimationFrame(frame);
@@ -755,6 +857,9 @@ function frame() {
       if (otherCamp === null || otherCamp === lastCamp) startEnding();
       else wait = 'Esperando o ' + (other() === 'pai' ? 'Papai' : 'Filhinho') + ' no topo… 🏔️';
     }
+    const door = caveDoor();
+    if (!wait && door === 'wait') wait = `Esperando o ${partnerName()} na entrada da caverna… 🕳️`;
+    else if (!wait && door === 'near') wait = duo() ? 'Uma caverna! 🕳️🧟 Os dois juntos na entrada (à esquerda) para entrar' : 'Uma caverna! 🕳️🧟 Entre pela esquerda';
     const nextWell = level.wells.find((w) => !game.co.drunk.has(w.id) && Math.abs(w.s - p.s) < 6);
     if (!wait && nextWell) wait = (game.co.drinkT[nextWell.id] || 0) > 0 ? 'Bebendo água… 💧' : duo() ? 'Um pocinho! Os dois pertinho dele para beber 💧' : 'Um pocinho! Chegue pertinho para beber 💧';
     if (!wait && game.co.drunk.size < level.wells.length && p.s > level.summit - 16) wait = `Antes do topo, bebam água nos ${level.wells.length} pocinhos 💧 (${game.co.drunk.size}/${level.wells.length})`;
@@ -800,6 +905,12 @@ function frame() {
     if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').hidden = true;
     campFrame(t, dt);
     renderer.render(scene, camera);
+    return;
+  }
+  if (!inCave && !game.paused && caveDoor() === 'go') enterCave();
+  if (inCave) {
+    caveFrame(t, dt);
+    renderer.render(cave3d.scene, cave3d.camera);
     return;
   }
   // Avalanche chegando e os dois juntinhos: cavam um buraco e ficam lá até ela passar.
@@ -887,7 +998,7 @@ function frame() {
 
   // O outro jogador.
   const k = 1 - Math.exp(-dt * 12);
-  if (game.connected && game.remote) {
+  if (game.connected && game.remote && !game.remote.k) {
     smooth(game.remote.view, game.remote, k);
     inHole(actors[other()], game.remote.view, game.remote.a, game.remote.a);
   } else {
@@ -930,7 +1041,7 @@ function frame() {
 
   // HUD
   $('dot-me').style.left = (p.s / level.length) * 100 + '%';
-  if (game.connected && game.remote) $('dot-other').style.left = (game.remote.s / level.length) * 100 + '%';
+  if (game.connected && game.remote) $('dot-other').style.left = ((game.remote.k ? level.cave.s : game.remote.s) / level.length) * 100 + '%';
   if (bannerTimer > 0) {
     bannerTimer -= dt;
     if (bannerTimer <= 0) $('banner').hidden = true;

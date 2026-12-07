@@ -80,7 +80,7 @@ function makeGate(kind, id, a, rand) {
 
 export function buildLevel() {
   const rand = mulberry32(20261206);
-  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], pugStops: [], wells: [], peeSpots: [], summit: 0 };
+  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], pugStops: [], wells: [], peeSpots: [], cave: null, summit: 0 };
   let start = 0;
   STAGE_LENGTHS.forEach((len, index) => {
     const end = start + len;
@@ -218,6 +218,14 @@ export function buildLevel() {
     for (let k = 1; k < 60 && !(wellOk(at) && at < snow.end - 18); k++) at = round2(base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.1);
     level.wells.push({ id: level.wells.length, x: level.wells.length ? -1.7 : 1.7, s: at });
   }
+  // Caverna dos zumbis: logo depois do 1º acampamento, à esquerda, entrando na montanha.
+  // É um atalho: sai no penúltimo acampamento.
+  const caveOk = (at) => free(at, 1.5) && !level.gates.some((g) => at > g.s0 - 3 && at < g.s1 + 3)
+    && !level.pugStops.some((p) => Math.abs(p.s - at) < 6) && !level.peeSpots.some((p) => Math.abs(p.s - at) < 6)
+    && !level.streams.some((st) => at > st.s0 - 2 && at < st.s1 + 2);
+  let caveS = round2(level.camps[0].s + 14);
+  while (!caveOk(caveS) && caveS < level.camps[0].s + 60) caveS = round2(caveS + 1);
+  level.cave = { s: caveS, x: -2.7, exitCamp: level.camps.length - 2 };
   return level;
 }
 
