@@ -859,14 +859,10 @@ function frame() {
   const feeding = co.feedT > 0 && Math.hypot(game.pug.x - p.x, game.pug.s - p.s) < 1.9;
   if (feeding) p.ry = facing(p, game.pug);
   const chase = game.co.pugAway !== null ? level.gates[game.co.pugAway] : null;
-  // na última fuga, eles chamam (só o aviso); o gesto de "vem cá" com o braço é para quando o Ezio empaca,
-  // e só com o jogador parado, para não atrapalhar a corrida
+  // na última fuga, eles chamam o Ezio (só o aviso, sem gesto de braço)
   const lastCall = !!chase && game.co.pugHop === chase.spots.length - 1 && game.co.callT > 0;
   if (lastCall && !game.wasCalling) banner('Vem, Ezio! 👋🐶', 1.6);
   game.wasCalling = lastCall;
-  const still = Math.hypot(inp.mx, inp.my) < 0.1;
-  const calling = co.stuck !== null && !feeding && still && p.down <= 0 && p.onGround && Math.hypot(game.pug.x - p.x, game.pug.s - p.s) < 6;
-  if (calling) p.ry = facing(p, game.pug);
   // paredão: prendendo a âncora lá em cima, ou subindo pela corda (os 2 últimos degraus são de rapel)
   const anchoring = level.gates.some((g) => g.rapel && !co.open.has(g.id) && (co.anchor[g.id] || 0) > 0 && p.s >= g.wall
     && Math.hypot(p.x - g.spot.x, p.s - g.spot.s) < 1.3 && p.y >= world.heightAt(g.wall) - 0.1);
@@ -875,7 +871,7 @@ function frame() {
   if (wallG) p.ry = 0;
   const drinking = level.wells.some((w) => (co.drinkT[w.id] || 0) > 0 && Math.hypot(w.x - p.x, w.s - p.s) < 2.3);
   const stinky = inFart(co, p) && p.down <= 0 && p.onGround;
-  anim = wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : calling ? 'call' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
+  anim = wallG ? (wallG.rapel ? 'rapel' : 'climb') : anchoring ? 'anchor' : drinking && p.down <= 0 ? 'drink' : feeding && p.down <= 0 ? 'pet' : game.shelter ? (tentK >= 0.98 ? 'tent' : builder ? 'build' : 'sit') : game.hiding ? (co.aval > 0.7 ? 'dig' : 'hide') : p.stun > 0 ? 'ouch' : p.down > 0 || game.cuddle > 0 ? 'sit' : petting ? 'pet' : stinky ? 'stink' : !p.onGround ? 'jump' : Math.hypot(inp.mx, inp.my) > 0.1 ? 'run' : p.camp === lastCamp ? 'happy' : 'idle';
   const holeK = co.aval === null ? 0 : Math.max(0, Math.min(1, (DIG_AT - co.aval) / 1.1, (co.aval + 2.5) / 0.5));
   co.holes = [];
   co.shelters = game.shelter ? [{ ...game.shelterAt, k: tentK }] : [];
