@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLevel, heightAt } from '../js/level.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN } from '../js/coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, stepAvalanche, avalSafe, AVAL_WARN, pugStopsFor, treatsLeft, LEASH } from '../js/coop.js';
 
 const level = buildLevel();
 const DT = 1 / 60;
@@ -179,4 +179,43 @@ test('avalanche: só na neve, com aviso; juntos aguentam', () => {
   solo.aval = 3;
   stepCoop(solo, [who(1, snow.start + 40)], farPug, DT, level);
   assert.deepEqual(solo.pugJob, { x: 1, s: snow.start + 40 });
+});
+
+test('pug empacado: duas paradas sorteadas por subida; só anda com espetinho', () => {
+  assert.ok(level.pugStops.length >= 6);
+  const picks = pugStopsFor(level, 123);
+  assert.equal(picks.length, 2);
+  assert.deepEqual(pugStopsFor(level, 123), picks, 'mesma semente, mesmas paradas nos dois tablets');
+  const seen = new Set();
+  for (let seed = 0; seed < 40; seed++) pugStopsFor(level, seed).forEach((id) => seen.add(id));
+  assert.equal(seen.size, level.pugStops.length, 'todas as paradas podem ser sorteadas');
+  for (const stop of level.pugStops) {
+    assert.ok(level.items.some((i) => i.kind === 'espeto' && i.s > stop.s && i.s < stop.s + LEASH - 1), 'tem espetinho ao alcance');
+    assert.ok(!level.gates.some((g) => stop.s > g.s0 - 6 && stop.s < g.s1 + 3), 'longe dos desafios');
+  }
+  const stop = level.pugStops[picks[0]], st = level.stages.find((x) => stop.s >= x.start && stop.s < x.end);
+  const co = newCoop(level, stop.s - 1); // começa logo antes: nada coletado nesta etapa a partir daqui
+  for (const it of level.items) if (it.kind !== 'espeto') co.items.add(it.id);
+  for (const it of level.items) if (it.kind === 'espeto' && it.s >= st.start) co.items.delete(it.id);
+  co.stopSeed = 123;
+  const pug = { x: stop.x, s: stop.s };
+  assert.deepEqual(stepCoop(co, [who(0, stop.s + 0.5), who(0, stop.s - 3)], pug, DT, level), ['pugstop']);
+  assert.equal(co.stuck, stop.id);
+  assert.deepEqual(co.pugJob, { x: stop.x, s: stop.s });
+  assert.deepEqual(stepCoop(co, [who(stop.x, stop.s + 0.5), who(0, stop.s - 3)], pug, DT, level), [], 'sem espetinho ele não sai');
+  const treat = level.items.find((i) => i.kind === 'espeto' && i.s > stop.s);
+  co.items.add(treat.id);
+  assert.equal(treatsLeft(co, level, st), 1);
+  assert.deepEqual(stepCoop(co, [who(0, stop.s + 6), who(0, stop.s - 6)], pug, DT, level).filter((e) => e.startsWith('pug')), [], 'precisa chegar perto dele');
+  const before = treatsLeft(co, level, st);
+  assert.deepEqual(stepCoop(co, [who(stop.x, stop.s + 0.5), who(0, stop.s - 3)], pug, DT, level), ['pugfed']);
+  assert.equal(co.stuck, null);
+  assert.equal(treatsLeft(co, level, st), before - 1, 'o espetinho foi para o pug');
+  assert.deepEqual(stepCoop(co, [who(0, stop.s + 0.5), who(0, stop.s + 0.5)], pug, DT, level).filter((e) => e === 'pugstop'), [], 'não empaca de novo no mesmo lugar');
+  // o outro tablet fica sabendo
+  const other = newCoop(level);
+  other.stuck = stop.id;
+  mergeCoop(other, level, [], [], [stop.id]);
+  stepCoop(other, [who(0, 0), who(0, 0)], farPug, DT, level);
+  assert.equal(other.stuck, null);
 });

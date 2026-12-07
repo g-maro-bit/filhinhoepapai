@@ -4,7 +4,7 @@ import { buildLevel, centerX, centerSlope, stageAt } from './level.js';
 import { newPlayer, stepPlayer, MAX_DT } from './physics.js';
 import { newPug, stepPug } from './pug.js';
 import { makeCode, normalizeCode, encodeState, encodePug, encodeClock, encodeCoop, decode, VERSION } from './protocol.js';
-import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe } from './coop.js';
+import { newCoop, stepCoop, mergeCoop, campHarvest, FAST_TIME, FAST_SPEED, WOOD_NEED, stepAvalanche, avalSafe, treatsLeft, LEASH } from './coop.js';
 import { makePerson, makePug } from './characters.js';
 import { buildWorld } from './world.js';
 import { createInput } from './input.js';
@@ -219,7 +219,7 @@ function onNetMessage(raw) {
       resetCoop(0, msg.r);
       game.co.fresh = true;
     }
-    mergeCoop(game.co, level, msg.o, msg.i);
+    mergeCoop(game.co, level, msg.o, msg.i, msg.f);
     if (game.mode === 'guest' && msg.a > 0.5 && game.co.aval === null) { game.co.aval = msg.a; handle(['avalanche']); }
     updateBag();
   }
@@ -321,6 +321,13 @@ on('b-again', () => {
 on('b-stay', () => show(null));
 window.addEventListener('pagehide', () => net?.close());
 
+// Semente do sorteio de onde o pug empaca: a mesma nos dois tablets (vem do código da sala) e muda a cada subida.
+const soloSeed = Math.floor(Math.random() * 1e9);
+function stopSeed() {
+  let h = game.mode === 'solo' || !game.code ? soloSeed : 0;
+  if (!h) for (const ch of game.code) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (h + game.co.round * 7919) >>> 0;
+}
 function resetCoop(fromS, round) {
   game.co = newCoop(level, fromS);
   game.co.round = round;
@@ -361,6 +368,8 @@ function handle(events) {
       else { p.down = 8; p.vy = 0; play('splash'); banner('A neve derrubou! ❄️', 2); }
     }
     else if (e === 'pughop') { play('bark'); banner('Quase! Ele fugiu de novo 🐶💨', 2.2); }
+    else if (e === 'pugstop') { play('bark'); banner('O pug empacou! Só anda com um espetinho 🍢', 3.5); }
+    else if (e === 'pugfed') { play('item'); coopTimer = 1; banner('Nham! 🍢 O pug voltou a andar 🐶', 2); }
     else if (e === 'pugback') { play('bark'); banner('Achamos o pug! 🐶'); }
     else if (e === 'camp') {
       saveCamp(game.player.camp);
@@ -415,6 +424,7 @@ function updateBag() {
   const st = stageAt(level, Math.min(game.player.s, level.length - 0.01));
   const n = { lenha: 0, fruta: 0, espeto: 0 };
   for (const it of level.items) if (it.kind in n && it.s >= st.start && it.s < st.end && game.co.items.has(it.id)) n[it.kind]++;
+  n.espeto = treatsLeft(game.co, level, st);
   for (const kind of ['lenha', 'fruta', 'espeto']) {
     const el = $('bag-' + kind), b = el.querySelector('b');
     const text = kind === 'lenha' ? `${Math.min(n.lenha, WOOD_NEED)}/${WOOD_NEED}` : String(n[kind]);
@@ -628,7 +638,7 @@ function frame() {
   const coopCtx = {
     open: co.open, held: co.held,
     speed: co.fast > 0 ? FAST_SPEED : 1,
-    limit: p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : undefined, // em dupla só o parceiro levanta quem caiu; sozinho, o pug
+    limit: Math.min(p.camp > campDone && p.camp < lastCamp ? level.camps[p.camp].s + 4 : Infinity, co.stuck !== null ? level.pugStops[co.stuck].s + LEASH : Infinity), // em dupla só o parceiro levanta quem caiu; sozinho, o pug
     // se os dois caíram, o pug vem socorrer
     helpers: mate ? (mate.down > 0 ? [game.pug] : [mate]) : [game.pug],
     // escadinha: o Filhinho pula mais alto quando está pertinho do Papai
@@ -639,6 +649,7 @@ function frame() {
     events.push(...stepPlayer(p, steer, Math.min(left, MAX_DT), level, game.time, coopCtx));
   }
   if (!game.paused) {
+    co.stopSeed = stopSeed();
     events.push(...stepCoop(co, [p, mate], game.pug, dt, level));
     events.push(...stepAvalanche(co, p, dt, level, Math.random, game.mode !== 'guest'));
   }

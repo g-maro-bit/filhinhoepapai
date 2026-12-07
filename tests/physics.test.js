@@ -114,6 +114,7 @@ function botRun(seconds = 900) {
   const p = newPlayer(level);
   const pug = newPug(level);
   const co = newCoop(level);
+  for (const st of level.pugStops) co.fed.add(st.id); // aqui o pug não empaca: isso tem teste próprio
   const events = [];
   let t = 0;
   for (; t < seconds && !events.includes('summit'); t += DT) {

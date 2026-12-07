@@ -78,7 +78,7 @@ function makeGate(kind, id, a, rand) {
 
 export function buildLevel() {
   const rand = mulberry32(20261206);
-  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], summit: 0 };
+  const level = { length: 0, stages: [], camps: [], logs: [], streams: [], critters: [], gates: [], items: [], pugStops: [], summit: 0 };
   let start = 0;
   STAGE_LENGTHS.forEach((len, index) => {
     const end = start + len;
@@ -157,6 +157,20 @@ export function buildLevel() {
       let at = round2(st.start + 12 + (k + rand() * 0.8) * seg);
       for (let tries = 0; tries < 30 && !free(at, 1.6); tries++) at = round2(at + 1.3);
       level.items.push({ id: level.items.length, x: rand() < 0.5 ? -2.3 : 2.3, s: at, kind: 'lenha' });
+    }
+  }
+  // Lugares onde o pug pode empacar (só alguns valem em cada subida). Logo adiante sempre há um espetinho,
+  // para ninguém ficar preso sem ter o que dar para ele.
+  const calmSpot = (at) => free(at, 1.2) && !level.gates.some((g) => at > g.s0 - 8 && at < g.s1 + 4) && !level.camps.some((c) => Math.abs(c.s - at) < 16);
+  for (const st of level.stages) {
+    for (const frac of [0.3, 0.68]) {
+      let at = round2(st.start + (st.end - st.start) * frac);
+      const treatFor = (from) => [3, 4, 5, 6, 2.2, 6.8].map((d) => round2(from + d)).find((t) => free(t, 1.2));
+      for (let tries = 0; tries < 40 && !(calmSpot(at) && treatFor(at)); tries++) at = round2(at + 1.4);
+      const treat = calmSpot(at) && treatFor(at);
+      if (!treat) continue;
+      level.items.push({ id: level.items.length, x: round2((rand() * 2 - 1) * 1.8), s: treat, kind: 'espeto' });
+      level.pugStops.push({ id: level.pugStops.length, s: at, x: 1.2 });
     }
   }
   // Marshmallows: quem come corre mais rápido por um tempinho.

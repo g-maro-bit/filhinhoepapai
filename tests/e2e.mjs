@@ -114,6 +114,22 @@ try {
     assert.ok(await game(page, () => window.__game.player.s) > after.s + 1, 'controle volta depois da cena');
     assert.equal(await game(page, () => window.__game.camping), null, 'não acampa duas vezes no mesmo lugar');
     step('cena do acampamento: jantar, noite, bom dia, e o jogo continua');
+    // Pug empacado: sem espetinho não anda e ninguém vai longe; com espetinho ele volta.
+    const stop = await game(page, () => { const g = window.__game; const id = g.level.pugStops.find((st) => st.s > g.player.s + 5).id; return g.level.pugStops[id]; });
+    await game(page, (stop) => {
+      const g = window.__game;
+      for (const st of g.level.pugStops) if (st.id !== stop.id) g.co.fed.add(st.id);
+      for (const it of g.level.items) if (it.kind === 'espeto') g.co.items.delete(it.id);
+      g.co.stuck = stop.id; g.pug.s = stop.s; g.pug.x = stop.x; g.player.s = stop.s + 30; g.player.x = -2.5;
+    }, stop);
+    await page.waitForTimeout(400);
+    assert.ok(await game(page, (stop) => { const g = window.__game; return g.co.stuck === stop.id && g.player.s <= stop.s + 9.01; }, stop), 'não dá para ir longe sem o pug');
+    await game(page, (stop) => { const g = window.__game; g.co.items.add(g.level.items.find((i) => i.kind === 'espeto' && i.s > stop.s).id); g.player.s = stop.s + 0.6; g.player.x = stop.x - 0.6; }, stop);
+    await page.waitForFunction(() => window.__game.co.stuck === null);
+    assert.match(await page.textContent('#banner'), /Nham/);
+    assert.equal(await page.textContent('#bag-espeto b'), '0', 'o espetinho foi para o pug');
+    step('pug empacado: só anda com espetinho');
+
     // Avalanche: longe do pug derruba; juntinho aguenta.
     await game(page, () => { const g = window.__game; g.pug.s = g.player.s - 20; g.co.aval = 0.15; });
     await page.waitForFunction(() => window.__game.player.down > 0);

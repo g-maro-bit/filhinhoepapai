@@ -1,7 +1,7 @@
 // Dinâmica de dupla: coleta, porteira de dois botões, pedra, ponte levadiça, degrau com corda,
 // o pug fujão e o resgate. Puro, sem DOM. Cada tablet calcula o seu a partir das posições que vê;
 // o que é definitivo (abertos, coletados) é trocado entre os tablets e só cresce.
-import { heightAt, stageAt } from './level.js';
+import { heightAt, stageAt, mulberry32 } from './level.js';
 
 const PLATE_R = 0.9;
 const ITEM_R = 1.0;
@@ -15,8 +15,29 @@ export const AVAL_WARN = 5; // segundos de aviso antes da avalanche chegar
 export const HUG_RANGE = 2.2; // quem está juntinho aguenta a avalanche
 export const WOOD_NEED = 3; // lenhas para acender a fogueira de cada acampamento
 
+export const STOPS_PER_CLIMB = 2; // quantas vezes o pug empaca em cada subida
+export const LEASH = 9; // até onde dá para ir sem o pug empacado
+
+// Em quais lugares o pug empaca nesta subida: sorteio pela semente (igual nos dois tablets).
+export function pugStopsFor(level, seed) {
+  const rand = mulberry32(seed >>> 0);
+  const ids = level.pugStops.map((st) => st.id);
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  return ids.slice(0, STOPS_PER_CLIMB).sort((a, b) => a - b);
+}
+
+// Espetinhos na mão na etapa: os coletados menos os que o pug já comeu.
+export function treatsLeft(co, level, st) {
+  let n = 0;
+  for (const it of level.items) if (it.kind === 'espeto' && it.s >= st.start && it.s < st.end && co.items.has(it.id)) n++;
+  for (const stop of level.pugStops) if (co.fed.has(stop.id) && co.eaten && co.eaten.has(stop.id) && stop.s >= st.start && stop.s < st.end) n--;
+  return Math.max(0, n);
+}
+
 export function newCoop(level, fromS = 0) {
-  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, avalCool: null };
+  const co = { open: new Set(), held: new Set(), items: new Set(), pressed: new Set(), push: {}, pugAway: null, pugHop: 0, pugJob: null, fast: 0, round: 0, aval: null, avalCool: null, fed: new Set(), stuck: null, stopSeed: 0 };
+  co.eaten = new Set(); // paradas em que ele comeu um espetinho de verdade (as puladas não contam)
+  for (const st of level.pugStops) if (st.s < fromS) co.fed.add(st.id);
   for (const g of level.gates) if (g.s1 < fromS) co.open.add(g.id);
   for (const it of level.items) if (it.s < fromS) co.items.add(it.id);
   return co;
@@ -103,6 +124,26 @@ export function stepCoop(co, people, pug, dt, level) {
   }
   if (co.pugAway !== null && co.open.has(co.pugAway)) co.pugAway = null; // o outro tablet já resolveu
 
+  // O pug empacou? Só volta a andar quando alguém chega com um espetinho.
+  if (co.stuck !== null && co.fed.has(co.stuck)) co.stuck = null; // o outro tablet já deu
+  if (co.stuck === null && co.pugAway === null) {
+    for (const id of pugStopsFor(level, co.stopSeed)) {
+      const stop = level.pugStops[id];
+      if (!co.fed.has(id) && crew.some((p) => p.s > stop.s && p.s < stop.s + LEASH + 3)) { co.stuck = id; events.push('pugstop'); break; }
+    }
+  }
+  if (co.stuck !== null) {
+    const stop = level.pugStops[co.stuck];
+    co.pugJob = { x: stop.x, s: stop.s };
+    const giver = crew.find((p) => p.down <= 0 && near(p, pug, 1.6));
+    if (giver && near(pug, stop, 1.5) && treatsLeft(co, level, stageAt(level, stop.s)) > 0) {
+      co.fed.add(stop.id);
+      co.eaten.add(stop.id);
+      co.stuck = null;
+      co.pugJob = null;
+      events.push('pugfed');
+    }
+  }
   // Avalanche chegando e está sozinho: o pug vem ficar junto.
   if (alone && co.aval > 0) co.pugJob = { x: me.x, s: me.s };
   // Resgate tem prioridade: o pug corre até quem caiu.
@@ -112,7 +153,8 @@ export function stepCoop(co, people, pug, dt, level) {
 }
 
 // Junta o que o outro tablet já abriu/coletou. Aceita só ids válidos.
-export function mergeCoop(co, level, openIds, itemIds) {
+export function mergeCoop(co, level, openIds, itemIds, fedIds) {
+  for (const id of fedIds || []) if (Number.isInteger(id) && id >= 0 && id < level.pugStops.length) { co.fed.add(id); co.eaten.add(id); }
   for (const id of openIds || []) if (Number.isInteger(id) && id >= 0 && id < level.gates.length && level.gates[id].kind !== 'ponte') co.open.add(id);
   for (const id of itemIds || []) {
     if (!Number.isInteger(id) || id < 0 || id >= level.items.length || co.items.has(id)) continue;
@@ -131,6 +173,7 @@ export function campHarvest(co, level, campIndex) {
     out.total++;
     if (co.items.has(it.id)) out[it.kind]++;
   }
+  out.espeto = treatsLeft(co, level, st); // o que o pug comeu não vai para o jantar
   return out;
 }
 
@@ -151,7 +194,7 @@ export function stepAvalanche(co, me, dt, level, rand, host) {
   if (biome !== 'neve') { co.avalCool = null; return events; }
   if (co.avalCool === null) co.avalCool = 3 + rand() * 4;
   // não começa perto de acampamento, do cume, nem no meio de um desafio de dupla
-  const calm = me.down > 0 || me.s > level.length - 15 || level.camps.some((cp) => Math.abs(cp.s - me.s) < 12)
+  const calm = me.down > 0 || co.stuck !== null || me.s > level.length - 15 || level.camps.some((cp) => Math.abs(cp.s - me.s) < 12)
     || level.gates.some((g) => !co.open.has(g.id) && me.s > g.s0 - 4 && me.s < g.s1 + 2);
   if (calm) return events;
   co.avalCool -= dt;
