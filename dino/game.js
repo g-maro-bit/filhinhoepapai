@@ -1,6 +1,6 @@
 // Terra dos Dinos: escolha um dinossauro, nasça filhote e cresça comendo.
 import * as THREE from '../vendor/three.module.js';
-import { SPECIES, STAGES, MAX_HP, species, newDino, eat, canEat, isThreat, hurt, stageOf, critterSize } from './logic.js';
+import { SPECIES, STAGES, MAX_HP, MAX_ENERGY, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, predatorSize, preyChoices, preySize, stepEnergy } from './logic.js';
 
 // ---------- ruído e terreno ----------
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -39,7 +39,7 @@ function scaleTex(stripes) {
       g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0, 0, 7); g.fill();
       g.strokeStyle = 'rgba(40,40,40,.35)'; g.lineWidth = 1; g.stroke();
     }
-    if (stripes) { g.fillStyle = 'rgba(30,25,20,.45)'; for (let i = 0; i < 9; i++) { const x = i * n / 9 + Math.random() * 8; g.fillRect(x, 0, 7 + Math.random() * 6, n); } }
+    if (stripes) { g.fillStyle = 'rgba(30,25,20,.22)'; for (let i = 0; i < 6; i++) { const x = i * n / 9 + Math.random() * 8; g.fillRect(x, 0, 7 + Math.random() * 6, n); } }
   });
 }
 function glowTex() {
@@ -250,6 +250,47 @@ function limb(mat, r0, r1, len, parent, y = 0) {
   return m;
 }
 
+// Tubo liso passando por pontos [x, y, z, raioX, raioY]: pernas, crânio, corpo dos bichos.
+function tubeGeo(pts, rings = 18, segs = 14, cap = true) {
+  const center = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])), false, 'centripetal');
+  const radii = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[3], p[4] ?? p[3], 0)));
+  const pos = [], uv = [], idx = [], ref = new THREE.Vector3(1, 0, 0), n = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings, p = center.getPoint(t), tan = center.getTangent(t), r = radii.getPoint(t);
+    b.crossVectors(tan, ref).normalize(); n.crossVectors(b, tan).normalize();
+    for (let j = 0; j <= segs; j++) { const a = j / segs * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); pos.push(p.x + n.x * ca * r.x + b.x * sa * r.y, p.y + n.y * ca * r.x + b.y * sa * r.y, p.z + n.z * ca * r.x + b.z * sa * r.y); uv.push(j / segs, t * 2); }
+  }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) { const a = i * (segs + 1) + j, c = a + segs + 1; idx.push(a, a + 1, c, c, a + 1, c + 1); }
+  if (cap) for (const [i, p] of [[0, pts[0]], [rings, pts[pts.length - 1]]]) { const ci = pos.length / 3; pos.push(...center.getPoint(i / rings).toArray()); uv.push(0.5, 0.5); for (let j = 0; j < segs; j++) { const a = i * (segs + 1) + j; idx.push(...(i ? [ci, a + 1, a] : [ci, a, a + 1])); } void p; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function tube(mat, pts, parent, rings, segs) { const m = new THREE.Mesh(tubeGeo(pts, rings, segs), mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+
+// Perna com coxa musculosa, joelho, canela e pé. H = altura do quadril ao chão.
+// 'dedo': bípede, anda na ponta dos dedos (canela inclinada, tornozelo alto). 'coluna': quadrúpede grandão. 'fino': bicho (vaca, ovelha).
+function buildLeg(g, mat, footMat, H, r, style, front) {
+  let upper, lower;
+  if (style === 'dedo') {
+    upper = [[0, 0, -.02, r * 1.5, r * 1.7], [0, -.2 * H, .06 * H, r * 1.25, r * 1.3], [0, -.42 * H, .15 * H, r * .62]];
+    lower = [[0, 0, 0, r * .62], [0, -.17 * H, -.07 * H, r * .48], [0, -.34 * H, -.14 * H, r * .4], [0, -.45 * H, -.1 * H, r * .34], [0, -.58 * H + r * .3, -.02 * H, r * .32]];
+  } else if (style === 'coluna') {
+    upper = front ? [[0, 0, 0, r * 1.3], [0, -.25 * H, .02 * H, r * 1.05], [0, -.46 * H, -.04 * H, r * .82]]
+                  : [[0, 0, -.03, r * 1.6, r * 1.7], [0, -.22 * H, -.06 * H, r * 1.25], [0, -.46 * H, .03 * H, r * .82]];
+    lower = [[0, 0, 0, r * .82], [0, -.28 * H, front ? .03 * H : -.03 * H, r * .7], [0, -.5 * H, 0, r * .75], [0, -.54 * H + .01, .01, r * .95, r * .9]];
+  } else {
+    upper = [[0, 0, 0, r * 1.4], [0, -.25 * H, front ? .02 : -.04, r * .9], [0, -.45 * H, 0, r * .55]];
+    lower = [[0, 0, 0, r * .55], [0, -.3 * H, front ? -.02 : .03, r * .45], [0, -.55 * H + .02, 0, r * .5]];
+  }
+  upper.unshift([0, r * 1.6, upper[0][2], r * 0.5], [0, r * 0.8, upper[0][2], r * 1.25, r * 1.35]);
+  tube(mat, upper, g, 22);
+  const shin = new THREE.Group(); const k = upper[upper.length - 1]; shin.position.set(k[0], k[1], k[2]); g.add(shin);
+  tube(mat, lower, shin);
+  const f = lower[lower.length - 1];
+  if (style === 'dedo') { for (const a of [-0.35, 0, 0.35]) { const t = cone(footMat, r * .22, r * 1.7, Math.sin(a) * r * .6, f[1] - r * .12, f[2] + r * .9, Math.PI / 2 + 0.15, 0, shin); t.rotation.y = a; } }
+  else { const pad = new THREE.Mesh(sph, footMat); pad.scale.set(r * 1.05, r * .3, r * 1.1); pad.position.set(0, f[1] - r * .1, f[2] + r * .05); pad.castShadow = true; shin.add(pad); }
+  return shin;
+}
+
 // Monta um dinossauro virado para +Z, com ~2 de comprimento no tamanho 1.
 function makeDino(kind, tint) {
   const pal = { ...PALETTE[kind] }; if (tint) Object.assign(pal, tint);
@@ -264,33 +305,47 @@ function makeDino(kind, tint) {
     return { p: loft.center.getPoint(best), r: loft.radii.getPoint(best) };
   };
   // pernas: coxa grossa que entra no corpo, canela e pé
-  const addLeg = (z, len, th, side) => {
-    const s = at(z), g = new THREE.Group(); g.position.set(side * s.r.x * 0.7, s.p.y - s.r.y * 0.2, z); body.add(g);
-    const thigh = limb(skin, th * 1.25, th * 0.7, len * 0.5, g);
-    const shin = new THREE.Group(); shin.position.y = -len * 0.5; g.add(shin);
-    limb(skin, th * 0.7, th * 0.5, (s.p.y - s.r.y * 0.2) - len * 0.5 - 0.03, shin);
-    const foot = new THREE.Mesh(sph, belly); foot.scale.set(th * 0.9, 0.045, th * 1.5); foot.position.set(0, -((s.p.y - s.r.y * 0.2) - len * 0.5) + 0.02, th * 0.5); foot.castShadow = true; shin.add(foot);
-    if (kind === 'raptor') cone(new THREE.MeshStandardMaterial({ color: 0x222018 }), 0.02, 0.1, 0, foot.position.y + 0.06, th * 1.3, 1.2, 0, shin);
-    legs.push(g); void thigh;
+  const claw = new THREE.MeshStandardMaterial({ color: 0x2a251c, roughness: 0.4 });
+  const addLeg = (z, len, th, side, front) => {
+    const s = at(z), H = s.p.y - s.r.y * 0.25, g = new THREE.Group(); g.position.set(side * s.r.x * 0.58, H, z); body.add(g);
+    const shin = buildLeg(g, skin, biped ? claw : belly, H, th, biped ? 'dedo' : 'coluna', front);
+    if (kind === 'raptor') cone(claw, 0.022, 0.12, side * -0.01, -0.5 * H, -0.06 * H, -0.6, 0, shin);
+    legs.push(g); void len;
   };
   const L = LEGS[kind];
   for (const sd of [1, -1]) addLeg(L.back[0], L.back[1], L.back[2], sd);
-  if (L.front) for (const sd of [1, -1]) addLeg(L.front[0], L.front[1], L.front[2], sd);
+  if (L.front) for (const sd of [1, -1]) addLeg(L.front[0], L.front[1], L.front[2], sd, true);
   // bracinhos dos bípedes
   if (biped) { const s = at(SPINES[kind][5][0]); for (const sd of [-1, 1]) { const a = new THREE.Group(); a.position.set(sd * s.r.x * 0.8, s.p.y - s.r.y * 0.35, s.p.z + 0.04); a.rotation.x = -0.9; body.add(a); limb(skin, 0.045, 0.03, kind === 'rex' ? 0.13 : 0.22, a); } }
   // cabeça na ponta do pescoço
   const last = SPINES[kind][SPINES[kind].length - 1];
   const head = new THREE.Group(); head.position.set(0, last[1], last[0]); body.add(head);
-  const hs = { rex: 1.35, raptor: 0.85, alien: 1.15, tri: 1.1, stego: 0.7, braqui: 0.6 }[kind];
+  const hs = { rex: 1.15, raptor: 0.85, alien: 1.15, tri: 1.1, stego: 0.7, braqui: 0.6 }[kind];
   const skull = new THREE.Group(); skull.scale.setScalar(hs); head.add(skull);
-  // crânio liso: cunha arredondada que já começa na grossura do pescoço
-  const sk = new THREE.Mesh(sph, skin); sk.scale.set(0.15, 0.14, 0.27); sk.position.set(0, 0.02, 0.14); sk.castShadow = true; skull.add(sk);
-  const snout = new THREE.Mesh(sph, skin); snout.scale.set(0.1, 0.09, 0.16); snout.position.set(0, -0.01, 0.32); snout.castShadow = true; skull.add(snout);
-  const jaw = new THREE.Group(); jaw.position.set(0, -0.05, 0.02); skull.add(jaw);
-  const jm = new THREE.Mesh(sph, belly); jm.scale.set(0.11, 0.05, 0.28); jm.position.set(0, -0.02, 0.2); jm.castShadow = true; jaw.add(jm);
-  if (species(kind).diet !== 'herb') for (let i = 0; i < 6; i++) for (const s of [-1, 1]) cone(toothMat, 0.01, 0.045, s * (0.085 - i * 0.004), -0.06, 0.2 + i * 0.045, Math.PI, 0, skull);
+  const jaw = new THREE.Group(); skull.add(jaw);
+  if (kind === 'rex') {
+    // crânio alto e comprido, focinho quadrado, sobrancelha fechada e muitos dentes
+    tube(skin, [[0, .01, -.1, .12, .13], [0, .05, .06, .15, .17], [0, .06, .2, .15, .16], [0, .03, .36, .12, .13], [0, .0, .5, .1, .1], [0, -.02, .58, .08, .075], [0, -.025, .615, .035, .03]], skull, 26, 18);
+    for (const sd of [-1, 1]) {
+      const brow = new THREE.Mesh(sph, skin); brow.scale.set(.06, .035, .1); brow.position.set(sd * .1, .17, .2); brow.rotation.set(.1, sd * .2, sd * -.45); brow.castShadow = true; skull.add(brow);
+      const cheek = new THREE.Mesh(sph, skin); cheek.scale.set(.06, .08, .1); cheek.position.set(sd * .12, .0, .08); skull.add(cheek);
+      const eye = new THREE.Mesh(sph, new THREE.MeshStandardMaterial({ color: 0xd08a18, roughness: .2, emissive: 0x3a1800 })); eye.scale.set(.022, .02, .024); eye.position.set(sd * .135, .12, .22); skull.add(eye);
+      const pupil = new THREE.Mesh(sph, eyeMat); pupil.scale.set(.008, .018, .01); pupil.position.set(sd * .152, .12, .228); skull.add(pupil);
+      for (let i = 0; i < 9; i++) cone(toothMat, .014 - i * .0006, .075 - i * .003, sd * (.1 - i * .004), -.06, .52 - i * .045, Math.PI, sd * -.08, skull);
+      for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(sph, skin); b.scale.setScalar(.022); b.position.set(sd * .045, .1 - i * .012, .34 + i * .06); skull.add(b); }
+    }
+    jaw.position.set(0, -.06, -.04);
+    tube(belly, [[0, 0, 0, .1, .07], [0, -.03, .2, .11, .07], [0, -.03, .42, .08, .05], [0, -.01, .56, .06, .035], [0, -.005, .59, .02, .015]], jaw, 18, 14);
+    for (const sd of [-1, 1]) for (let i = 0; i < 7; i++) cone(toothMat, .012, .055, sd * (.08 - i * .004), .045, .5 - i * .05, 0, 0, jaw);
+  } else {
+    // crânio liso: cunha arredondada que já começa na grossura do pescoço
+    tube(skin, [[0, .0, -.06, .1, .11], [0, .03, .1, .14, .13], [0, .02, .26, .11, .1], [0, -.01, .4, .07, .07], [0, -.02, .46, .04, .04], [0, -.02, .48, .015, .015]], skull, 20, 16);
+    jaw.position.set(0, -0.05, 0.02);
+    tube(belly, [[0, 0, -.02, .09, .05], [0, -.02, .2, .09, .045], [0, -.01, .42, .045, .03]], jaw, 14, 12);
+    if (species(kind).diet !== 'herb') for (let i = 0; i < 6; i++) for (const s of [-1, 1]) cone(toothMat, 0.01, 0.045, s * (0.075 - i * 0.004), -0.05, 0.2 + i * 0.04, Math.PI, 0, skull);
+  }
   if (kind === 'alien') { for (const s of [-1, 1]) for (const k of [0, 1]) blob(alienEye, 0.028, 0.028, 0.028, s * 0.12, 0.08 - k * 0.045, 0.2 + k * 0.06, skull); }
-  else for (const s of [-1, 1]) { blob(eyeMat, 0.028, 0.032, 0.028, s * 0.125, 0.08, 0.2, skull); }
+  else if (kind !== 'rex') for (const s of [-1, 1]) { blob(eyeMat, 0.026, 0.03, 0.026, s * 0.115, 0.08, 0.2, skull); }
   if (kind === 'tri') {
     const frill = new THREE.Mesh(new THREE.CircleGeometry(0.34, 24, 0, Math.PI), new THREE.MeshStandardMaterial({ color: pal.extra, roughness: 0.7, side: THREE.DoubleSide })); frill.position.set(0, 0.1, -0.02); frill.rotation.x = -0.55; frill.castShadow = true; skull.add(frill);
     for (const s of [-1, 1]) cone(toothMat, 0.03, 0.32, s * 0.08, 0.2, 0.2, 1.1, 0, skull);
@@ -316,12 +371,13 @@ function makeDino(kind, tint) {
 function animateDino(d, dt, speed, t) {
   d.phase += dt * (2 + speed * 7);
   const w = Math.min(1, speed);
-  d.legs.forEach((l, i) => { const ph = d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0); l.rotation.x = Math.sin(ph) * 0.55 * w; l.children[1].rotation.x = Math.max(0, -Math.cos(ph)) * 0.6 * w; });
+  d.legs.forEach((l, i) => { const ph = d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0); l.rotation.x = Math.sin(ph) * 0.55 * w; if (l.children[1]) l.children[1].rotation.x = Math.max(0, -Math.cos(ph)) * 0.6 * w; });
   d.body.position.y = Math.abs(Math.sin(d.phase)) * 0.025 * w + Math.sin(t * 2) * 0.005;
   d.head.rotation.x = Math.sin(d.phase * 2) * 0.04 * w + Math.sin(t * 0.9) * 0.03;
   d.chomp = Math.max(0, d.chomp - dt * 4);
   d.jaw.rotation.x = Math.sin(Math.min(1, d.chomp) * Math.PI) * 0.6 + (d.roar || 0) * 0.7;
   // rabo balança dobrando a própria pele (sem emenda)
+  if (!d.loft) return;
   const amp = (0.08 + 0.1 * w) * Math.sin(t * 1.6 + d.phase * 0.5);
   if (Math.abs(amp - d.swayAmp) < 0.002) return;
   d.swayAmp = amp;
@@ -329,6 +385,47 @@ function animateDino(d, dt, speed, t) {
   for (let i = 0; i < p.count; i++) { const z = b[i * 3 + 2]; if (z < TAIL_END) p.setX(i, b[i * 3] + sway(z, amp)); }
   p.needsUpdate = true;
   for (const m of d.backDeco) if (m.position.z < TAIL_END) m.position.x = m.userData.x0 + sway(m.position.z, amp);
+}
+
+// Bichos que não são dinossauros: roedor, lagarto, ovelha, vaca. Mesmo formato de modelo do dinossauro.
+const furCache = {};
+function fur(color, rough = 1) { return furCache[color] ||= new THREE.MeshStandardMaterial({ color, roughness: rough, map: groundTex, bumpMap: groundTex, bumpScale: 0.6 }); }
+function makeAnimal(type) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const head = new THREE.Group(), jaw = new THREE.Group(), legs = []; body.add(head); head.add(jaw);
+  const four = (mat, footMat, H, r, zf, zb, x) => { for (const [z, front] of [[zf, true], [zb, false]]) for (const sd of [-1, 1]) { const g = new THREE.Group(); g.position.set(sd * x, H, z); body.add(g); buildLeg(g, mat, footMat, H, r, 'fino', front); legs.push(g); } };
+  if (type === 'roedor') { // ~1 de comprimento, tamanho dado pela escala
+    const m = fur(0x7a6248); tube(m, [[0, .28, -.42, .06], [0, .32, -.3, .2, .2], [0, .34, -.05, .26, .25], [0, .32, .2, .2, .2], [0, .3, .32, .12]], body, 20, 14);
+    tube(fur(0xb08a78), [[0, .3, -.4, .03], [0, .2, -.7, .025], [0, .1, -1.0, .012]], body, 12, 6);
+    head.position.set(0, .34, .3); tube(m, [[0, 0, -.05, .14], [0, -.01, .12, .13, .12], [0, -.03, .26, .05]], head, 14, 12);
+    for (const sd of [-1, 1]) { blob(fur(0xb08a78), .07, .08, .02, sd * .1, .14, .02, head); blob(eyeMat, .025, .025, .025, sd * .08, .04, .14, head); }
+    four(m, fur(0xb08a78), .2, .045, .18, -.2, .14);
+  } else if (type === 'lagarto') {
+    const m = new THREE.MeshStandardMaterial({ color: 0x6f7a3a, roughness: .6, map: scaleTex(true), bumpMap: scaleTex(false), bumpScale: 1 });
+    tube(m, [[0, .12, -1.2, .01], [0, .12, -.7, .05], [0, .14, -.3, .12, .09], [0, .15, .05, .14, .1], [0, .15, .3, .09, .07]], body, 24, 12);
+    head.position.set(0, .15, .32); tube(m, [[0, 0, -.04, .09, .07], [0, 0, .12, .08, .055], [0, -.01, .24, .03, .02]], head, 12, 10);
+    for (const sd of [-1, 1]) blob(eyeMat, .018, .018, .018, sd * .065, .03, .08, head);
+    for (const [z, sd] of [[.15, 1], [.15, -1], [-.25, 1], [-.25, -1]]) { const g = new THREE.Group(); g.position.set(sd * .12, .14, z); body.add(g); tube(m, [[0, 0, 0, .04], [sd * .14, -.03, .03, .03], [sd * .18, -.14, .05, .025]], g, 8, 8); const sh = new THREE.Group(); g.add(sh); legs.push(g); }
+  } else if (type === 'ovelha') {
+    const wool = new THREE.MeshStandardMaterial({ color: 0xe4ddcc, roughness: 1, flatShading: true });
+    const wg = new THREE.IcosahedronGeometry(1, 2), wp = wg.attributes.position; for (let i = 0; i < wp.count; i++) { const k = 1 + (hash(wp.getX(i) * 5, wp.getY(i) * 7 + wp.getZ(i) * 3) - .5) * .25; wp.setXYZ(i, wp.getX(i) * k, wp.getY(i) * k, wp.getZ(i) * k); } wg.computeVertexNormals();
+    const w = new THREE.Mesh(wg, wool); w.scale.set(.3, .28, .45); w.position.set(0, .55, 0); w.castShadow = true; body.add(w);
+    const face = fur(0x2a2420, .8); head.position.set(0, .62, .42);
+    tube(face, [[0, .02, -.08, .1], [0, 0, .08, .1, .11], [0, -.06, .2, .07, .07]], head, 14, 12);
+    for (const sd of [-1, 1]) { blob(face, .08, .03, .04, sd * .13, .03, .0, head).rotation.z = sd * .4; blob(eyeMat, .018, .018, .018, sd * .075, .03, .12, head); }
+    four(face, face, .38, .032, .25, -.25, .14);
+  } else { // vaca
+    const hide = new THREE.MeshStandardMaterial({ color: 0xf2eee6, roughness: .9, map: canvasTex(256, (g, n) => { g.fillStyle = '#eee'; g.fillRect(0, 0, n, n); g.fillStyle = '#1e1a18'; for (let i = 0; i < 9; i++) { g.beginPath(); g.ellipse(Math.random() * n, Math.random() * n, 15 + Math.random() * 35, 10 + Math.random() * 25, Math.random() * 3, 0, 7); g.fill(); } }) });
+    tube(hide, [[0, .9, -.68, .12], [0, .96, -.55, .3, .34], [0, .96, -.1, .34, .38], [0, .98, .35, .31, .36], [0, 1.0, .55, .18, .2]], body, 26, 18);
+    tube(hide, [[0, .95, -.7, .03], [0, .6, -.78, .025], [0, .45, -.78, .04]], body, 10, 6);
+    const pink = fur(0xd9a49a, .6), dark = fur(0x2a2420, .8); head.position.set(0, 1.05, .62);
+    tube(hide, [[0, .05, -.1, .14], [0, .02, .12, .14, .16], [0, -.12, .3, .12, .12]], head, 16, 14);
+    blob(pink, .12, .08, .07, 0, -.15, .32, head);
+    for (const sd of [-1, 1]) { blob(dark, .09, .03, .05, sd * .18, .06, .0, head); cone(toothMat, .025, .14, sd * .12, .16, .0, 0, sd * -1.0, head); blob(eyeMat, .022, .022, .022, sd * .1, .06, .15, head); }
+    blob(pink, .12, .06, .1, 0, .62, -.3, body);
+    four(hide, dark, .72, .055, .38, -.4, .2);
+  }
+  return { root, body, head, jaw, legs, hide: null, loft: null, backDeco: [], kind: type, phase: 0, chomp: 0, swayAmp: 0 };
 }
 
 // ---------- som ----------
@@ -351,7 +448,7 @@ function sound(type, size = 1) {
 
 // ---------- entrada ----------
 const keys = new Set(); let stick = null; const joy = { x: 0, y: 0 };
-addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'KeyR') roar(); });
+addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'KeyR') roar(); if (e.code === 'KeyE') setRest(!resting); });
 addEventListener('keyup', (e) => keys.delete(e.code));
 const stickEl = document.getElementById('stick'), knob = document.getElementById('knob');
 canvas.addEventListener('pointerdown', (e) => { if (state !== 'play' || stick) return; stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; stickEl.style.left = e.clientX + 'px'; stickEl.style.top = e.clientY + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); document.getElementById('hint').hidden = true; });
@@ -367,10 +464,10 @@ function readInput() {
 
 // ---------- estado do jogo ----------
 const Q = new URLSearchParams(location.search), VIEW = Q.has('vista') ? { frente: Math.PI / 2, lado: 0, costas: -Math.PI / 2 }[Q.get('vista')] ?? 0 : null;
-let state = 'menu', picked = Q.get('dino') || 'rex', player = null, me = null, msgTimer = 0, camYaw = 0, roarCd = 0, hurtCd = 0;
+let walkSpeed = 3, state = 'menu', picked = Q.get('dino') || 'rex', player = null, me = null, msgTimer = 0, camYaw = 0, roarCd = 0, hurtCd = 0;
 const pos = new THREE.Vector3(), critters = [], plants = [];
 const hud = document.getElementById('hud'), menu = document.getElementById('menu');
-const ui = { name: document.getElementById('sp-name'), stage: document.getElementById('stage'), grow: document.getElementById('grow'), hp: document.getElementById('hp'), msg: document.getElementById('msg') };
+const ui = { en: document.getElementById('en'), name: document.getElementById('sp-name'), stage: document.getElementById('stage'), grow: document.getElementById('grow'), hp: document.getElementById('hp'), msg: document.getElementById('msg') };
 function say(text, secs = 2.5) { ui.msg.textContent = text; ui.msg.hidden = false; msgTimer = secs; }
 
 // menu: cartões + dinossauro girando
@@ -378,7 +475,9 @@ const preview = { group: new THREE.Group(), dino: null };
 scene.add(preview.group);
 function showPreview(id) {
   if (preview.dino) preview.group.remove(preview.dino.root);
-  preview.dino = makeDino(id); preview.dino.root.scale.setScalar(2.6); preview.group.add(preview.dino.root);
+  const isAnimal = ['roedor', 'lagarto', 'ovelha', 'vaca'].includes(id);
+  preview.dino = isAnimal ? makeAnimal(id) : makeDino(id); preview.dino.root.scale.setScalar(isAnimal ? 3.2 : 2.6); preview.group.add(preview.dino.root);
+  if (isAnimal) return;
   document.getElementById('pick-desc').innerHTML = `<b>${species(id).name}</b> · ${{ herb: 'herbívoro', carn: 'carnívoro', oni: 'come de tudo' }[species(id).diet]}<br>${species(id).desc}`;
 }
 const cards = document.getElementById('cards');
@@ -394,6 +493,12 @@ document.getElementById('start').onclick = start;
 if (VIEW !== null) menu.hidden = true;
 document.getElementById('menu-btn').onclick = () => { state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
 document.getElementById('roar').onclick = roar;
+const runBtn = document.getElementById('run'), restBtn = document.getElementById('rest');
+let runHeld = false, resting = false;
+runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); runHeld = true; runBtn.classList.add('on'); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; runBtn.classList.remove('on'); });
+restBtn.onclick = () => setRest(!resting);
+function setRest(on) { if (state !== 'play') return; resting = on; restBtn.classList.toggle('on', on); if (on) say('Descansando… 💤 recupera vida e fôlego', 2); }
 
 function clearWorld() { if (player) scene.remove(player.root); for (const c of critters) scene.remove(c.model.root); for (const p of plants) scene.remove(p.mesh); critters.length = 0; plants.length = 0; player = null; }
 
@@ -402,7 +507,7 @@ function start() {
   me = newDino(picked); player = makeDino(picked); scene.add(player.root);
   pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0;
   ui.name.textContent = species(picked).name;
-  state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
+  resting = false; restBtn.classList.remove('on'); state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
   say('Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
 }
 
@@ -425,15 +530,20 @@ function spawnPlant(near) {
 
 // bichos: presas fogem, grandões caçam
 const PREY_TINTS = [{ skin: 0x8f7a58, belly: 0xc8b898 }, { skin: 0x5e6e4a, belly: 0xa2ac88 }, { skin: 0x7a5a48, belly: 0xb89c88 }, { skin: 0x9a8a62, belly: 0xd0c4a0 }];
-function spawnCritter(r) {
-  const size = critterSize(me.size, r), threat = r >= 0.7;
-  const kinds = threat ? ['rex', 'raptor', 'rex'] : ['raptor', 'tri', 'stego', 'braqui', 'raptor'];
-  const kind = kinds[Math.floor(Math.random() * kinds.length)];
-  const model = makeDino(kind, threat ? { skin: 0x4a3c2c, belly: 0x8a7a60, stripes: true } : PREY_TINTS[Math.floor(Math.random() * 4)]);
+function spawnCritter(threat) {
+  let size, model, type;
+  if (threat) { size = predatorSize(me.size, Math.random()); type = Math.random() < 0.6 ? 'rex' : 'raptor'; model = makeDino(type, { skin: 0x4a3c2c, belly: 0x8a7a60, stripes: true }); }
+  else {
+    const ch = preyChoices(me.size); type = ch[Math.floor(Math.random() * ch.length)]; size = preySize(type, me.size, Math.random());
+    const tint = PREY_TINTS[Math.floor(Math.random() * 4)];
+    if (type === 'compy') model = makeDino('raptor', tint);
+    else if (type === 'herbivoro') model = makeDino(['tri', 'stego', 'braqui'][Math.floor(Math.random() * 3)], tint);
+    else model = makeAnimal(type);
+  }
   let x, z, n = 0;
   do { const a = Math.random() * 6.28, rr = (threat ? 45 : 18) * Math.sqrt(me.size) + Math.random() * 40 * Math.sqrt(me.size); x = pos.x + Math.cos(a) * rr; z = pos.z + Math.sin(a) * rr; } while ((heightAt(x, z) < WATER || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30 || Math.hypot(x, z) < 14) && n++ < 20);
-  model.root.scale.setScalar(size); scene.add(model.root);
-  critters.push({ kind: 'critter', size, model, x, z, heading: Math.random() * 6.28, speed: 0, wander: 0, threat, bite: 0 });
+  model.root.scale.setScalar(size * ({ roedor: 2, lagarto: 1.4, ovelha: 1.8, vaca: 1.3 }[type] || 1)); scene.add(model.root);
+  critters.push({ kind: 'critter', type, size, model, x, z, heading: Math.random() * 6.28, speed: 0, wander: 0, threat, bite: 0 });
 }
 
 function roar() {
@@ -461,13 +571,19 @@ function update(dt) {
   const sp = species(me.species), size = me.size, inp = readInput();
   roarCd -= dt; hurtCd -= dt; player.roar = Math.max(0, (player.roar || 0) - dt * 1.2);
   // andar (tanque: lados giram, frente anda)
-  player.heading -= inp.x * dt * 2.4 / Math.pow(size, 0.15);
+  if (resting && Math.hypot(inp.x, inp.y) > 0.3) setRest(false);
+  const wantRun = (runHeld || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !resting && inp.y < -0.2;
+  const running = stepEnergy(me, dt, { running: wantRun, resting });
+  if (wantRun && !running && !player.tiredSaid) { say('Sem fôlego! Descanse um pouco 😮‍💨', 2); player.tiredSaid = true; } if (me.energy > 30) player.tiredSaid = false;
+  player.heading -= (resting ? 0 : inp.x) * dt * 2.4 / Math.pow(size, 0.15);
   const inWater = heightAt(pos.x, pos.z) < WATER - 0.3 * size;
-  const fwd = -inp.y, speed = 3.2 * sp.speed * Math.pow(size, 0.6) * (inWater ? 0.55 : 1) * (fwd < 0 ? 0.5 : 1);
+  walkSpeed = 3.2 * sp.speed * Math.pow(size, 0.6);
+  const fwd = resting ? 0 : -inp.y, speed = walkSpeed * (running ? 1.9 : 1) * (inWater ? 0.55 : 1) * (fwd < 0 ? 0.5 : 1);
   const nx = pos.x + Math.sin(player.heading) * fwd * speed * dt, nz = pos.z + Math.cos(player.heading) * fwd * speed * dt;
   if (!moveBlocked(nx, nz, size) && Math.abs(nx) < WORLD - 15 && Math.abs(nz) < WORLD - 15) { pos.x = nx; pos.z = nz; }
   pos.y = Math.max(heightAt(pos.x, pos.z), WATER - 0.55 * size);
-  player.root.position.copy(pos); player.root.rotation.y = player.heading; player.root.scale.setScalar(size);
+  player.rest = (player.rest || 0) + ((resting ? 1 : 0) - (player.rest || 0)) * Math.min(1, dt * 3);
+  player.root.position.copy(pos); player.root.position.y -= player.rest * 0.3 * size; player.root.rotation.y = player.heading; player.root.scale.setScalar(size);
   const babyHead = 1 + 0.5 * Math.max(0, 1 - (size - 1) / 3); player.head.scale.setScalar(babyHead);
   animateDino(player, dt, Math.abs(fwd) * Math.min(1.5, speed / (3 * Math.pow(size, 0.6))), t);
 
@@ -493,7 +609,7 @@ function update(dt) {
     else if (threat && d < 26 * Math.sqrt(c.size)) { want = Math.atan2(dx, dz); run = 0.85; }
     else { c.wander -= dt; if (c.wander < 0) { c.wander = 2 + Math.random() * 4; c.heading += (Math.random() - 0.5) * 2; c.walk = Math.random() < 0.6 ? 0.35 : 0; } want = c.heading; run = c.walk || 0; }
     let dh = ((want - c.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI; c.heading += dh * Math.min(1, dt * 4);
-    const v = run * 3 * Math.pow(c.size, 0.55) * (threat ? 0.92 : 0.82) * sp.speed;
+    const v = run * walkSpeed * (threat ? 1.2 : prey ? 1.05 : 0.8);
     const cx = c.x + Math.sin(c.heading) * v * dt, cz = c.z + Math.cos(c.heading) * v * dt;
     if (heightAt(cx, cz) > WATER - 0.2 && Math.abs(cx) < WORLD - 20 && Math.abs(cz) < WORLD - 20 && !moveBlocked(cx, cz, c.size)) { c.x = cx; c.z = cz; } else c.heading += 1.5;
     c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading;
@@ -509,7 +625,7 @@ function update(dt) {
   const plantWant = sp.diet === 'carn' ? 40 : 70, preyWant = sp.diet === 'herb' ? 8 : 12, predWant = size < 1.4 ? 2 : 3;
   while (plants.length < plantWant) spawnPlant(true);
   const preds = critters.filter((c) => c.threat).length, preys = critters.length - preds;
-  if (preys < preyWant) spawnCritter(Math.random() * 0.69); if (preds < predWant) spawnCritter(0.7 + Math.random() * 0.3);
+  if (preys < preyWant) spawnCritter(false); if (preds < predWant) spawnCritter(true);
   if (Math.hypot(pos.x - grassAt.x, pos.z - grassAt.z) > 25) placeGrass(pos.x, pos.z);
 
   // câmera atrás, mais longe quanto maior
@@ -526,7 +642,7 @@ function update(dt) {
   // hud
   const st = stageOf(me.size), next = STAGES[st + 1];
   ui.stage.textContent = STAGES[st].name; ui.grow.style.width = (next ? (me.size - STAGES[st].size) / (next.size - STAGES[st].size) * 100 : 100) + '%';
-  ui.hp.style.width = (me.hp / MAX_HP * 100) + '%';
+  ui.hp.style.width = (me.hp / MAX_HP * 100) + '%'; ui.en.style.width = (me.energy / MAX_ENERGY * 100) + '%';
   if (msgTimer > 0 && (msgTimer -= dt) <= 0) ui.msg.hidden = true;
   player.lastStage = st;
 }
@@ -537,4 +653,4 @@ function onAte(r) {
 let flashEl; function flash() { flashEl ||= Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;inset:0;background:rgba(200,0,0,.35);pointer-events:none;transition:opacity .4s;opacity:0' }); flashEl.style.opacity = 1; setTimeout(() => flashEl.style.opacity = 0, 80); }
 
 renderer.setAnimationLoop(() => { update(Math.min(clock.getDelta(), 0.05)); renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };
+if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 3 * me.size; pos.z = c.z; c.x = pos.x + 3 * me.size; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };

@@ -22,7 +22,7 @@ export const MAX_HP = 100;
 export const species = (id) => SPECIES.find((s) => s.id === id) || SPECIES[0];
 
 export function newDino(id) {
-  return { species: id, size: 1, food: 0, hp: MAX_HP, eaten: 0 };
+  return { species: id, size: 1, food: 0, hp: MAX_HP, energy: 100, eaten: 0 };
 }
 
 // Tamanho cresce com a comida, cada vez mais devagar.
@@ -34,12 +34,45 @@ export function stageOf(size) {
   return i;
 }
 
+// Bichos que dá para caçar, com o tamanho natural (no tamanho 1 o filhote tem ~2 de comprimento)
+// e quanto rendem por mordida. Planta rende pouco; carne rende mais.
+export const PREY = {
+  roedor:   { name: 'roedor', size: 0.18, meat: 1.6 },
+  lagarto:  { name: 'lagarto', size: 0.3, meat: 1.6 },
+  compy:    { name: 'dinossauro pequeno', size: 0.5, meat: 1.5 },
+  ovelha:   { name: 'ovelha', size: 0.75, meat: 1.5 },
+  vaca:     { name: 'vaca', size: 1.4, meat: 1.4 },
+  herbivoro:{ name: 'dinossauro herbívoro', size: 3, meat: 1.3 },
+};
+export const PLANT_VALUE = 0.4;
+export const MAX_ENERGY = 100;
+
+// Quais bichos aparecem perto de um dinossauro desse tamanho: os que cabem na boca dele,
+// e o herbívoro grande que acompanha o tamanho do jogador.
+export function preyChoices(playerSize) {
+  const out = Object.keys(PREY).filter((k) => k !== 'herbivoro' && PREY[k].size <= playerSize * 0.72 && PREY[k].size >= playerSize * 0.06);
+  if (playerSize >= 2.5) out.push('herbivoro');
+  return out.length ? out : ['roedor'];
+}
+export function preySize(type, playerSize, r) {
+  if (type === 'herbivoro') return playerSize * (0.35 + r * 0.35);
+  return PREY[type].size * (0.85 + r * 0.3);
+}
+
 // Comida da dieta certa rende mais; a outra ainda ajuda um pouco.
 export function foodValue(dietId, food) {
   const fits = dietId === 'oni' || (dietId === 'herb' ? food.kind === 'plant' : food.kind === 'critter');
-  return food.size * food.size * 4 * (fits ? 1 : 0.35);
+  const k = food.kind === 'plant' ? PLANT_VALUE : (PREY[food.type]?.meat ?? 1.4);
+  return food.size * food.size * 4 * k * (fits ? 1 : 0.2);
 }
 
+// Fôlego: correr gasta, descansar enche rápido, andar enche devagar.
+export function stepEnergy(dino, dt, { running = false, resting = false } = {}) {
+  if (running && dino.energy > 0) dino.energy = Math.max(0, dino.energy - 22 * dt);
+  else dino.energy = Math.min(MAX_ENERGY, dino.energy + (resting ? 30 : 6) * dt);
+  if (resting) dino.hp = Math.min(MAX_HP, dino.hp + 12 * dt);
+  return running && dino.energy > 0;
+}
 // Só dá para engolir o que é bem menor que você.
 export const canEat = (dino, food) => food.kind === 'plant' ? food.size <= dino.size * 1.2 : food.size < dino.size * 0.75;
 export const isThreat = (dino, critter) => critter.size > dino.size * 1.25;
@@ -63,8 +96,5 @@ export function hurt(dino, amount) {
   return true;
 }
 
-// Bichos em volta acompanham o seu tamanho: sempre tem presa e sempre tem perigo.
-export function critterSize(playerSize, r) {
-  if (r < 0.7) return playerSize * (0.25 + r * 0.6);       // presas
-  return playerSize * (1.4 + (r - 0.7) * 3);               // predadores
-}
+// Predadores acompanham o seu tamanho: sempre tem perigo por perto.
+export const predatorSize = (playerSize, r) => playerSize * (1.4 + r * 0.9);
