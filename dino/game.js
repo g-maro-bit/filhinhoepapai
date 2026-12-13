@@ -13,28 +13,34 @@ function vnoise(x, z) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 function fbm(x, z) { let s = 0, a = 1, f = 1, n = 0; for (let i = 0; i < 5; i++) { s += vnoise(x * f, z * f) * a; n += a; a *= 0.5; f *= 2.03; } return s / n; }
-const WORLD = 300, WATER = -1.6, MOUNT = [-100, 30, 34, 34];
+const WORLD = 900, WATER = -1.6;
+const MOUNTS = [[-300, 90, 90, 70], [380, -380, 70, 50], [-520, 560, 60, 40]]; // [x, z, raio, altura]
+// Parque-laboratório no canto do mapa, cercado. Dinossauros não passam pela cerca.
+const FAC = { x: 620, z: 620, hx: 110, hz: 80, h: 2 };
+const inFence = (x, z) => Math.abs(x - FAC.x) < FAC.hx && Math.abs(z - FAC.z) < FAC.hz;
+const facDist = (x, z) => Math.hypot(Math.max(0, Math.abs(x - FAC.x) - FAC.hx), Math.max(0, Math.abs(z - FAC.z) - FAC.hz));
 function heightAt(x, z) {
-  let h = (fbm(x * 0.012 + 3, z * 0.012 - 7) - 0.45) * 26 + (fbm(x * 0.05, z * 0.05) - 0.5) * 3;
+  let h = (fbm(x * 0.012 + 3, z * 0.012 - 7) - 0.39) * 26 + (fbm(x * 0.05, z * 0.05) - 0.5) * 3;
   const d = Math.hypot(x, z);
   const nest = Math.min(1, d / 25);           // ninho plano no centro
   h = h * nest + 1.2 * (1 - nest);
-  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 60);
-  h += edge * edge * 0.02;                    // morros na borda do mundo
-  const md = Math.hypot(x - MOUNT[0], z - MOUNT[1]);     // montanha no meio do mapa
-  h += MOUNT[3] * Math.exp(-((md / MOUNT[2]) ** 2)) * (0.85 + 0.3 * fbm(x * 0.06 + 5, z * 0.06));
+  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 110);
+  h += edge * edge * 0.007;                   // morros na borda do mundo
+  for (const [mx, mz, mr, mh] of MOUNTS) { const md = Math.hypot(x - mx, z - mz); if (md < mr * 2.5) h += mh * Math.exp(-((md / mr) ** 2)) * (0.85 + 0.3 * fbm(x * 0.04 + 5, z * 0.04)); }
   // rios e lagoas: cava o leito abaixo do nível da água, com margem suave
   const w = waterDist(x, z);
   if (w < 0) h = Math.min(h, WATER - 0.4 - Math.min(1, -w / 5) * 2.4);
   else if (w < 10) h = Math.min(h, WATER + 0.15 + (h - WATER - 0.15) * (w / 10) ** 1.5);
+  const fd = facDist(x, z); if (fd < 50) { const k = (fd / 50) ** 1.5; h = h * k + FAC.h * (1 - k); } // chão plano do parque
   return h;
 }
 // Distância até a água (negativa dentro do rio ou da lagoa).
 const RIVERS = [
-  { along: 'x', f: (t) => -45 + 38 * Math.sin(t * 0.013) + 14 * Math.sin(t * 0.037 + 1), w: (t) => 7 + 3 * Math.sin(t * 0.02) },
-  { along: 'z', f: (t) => 85 + 30 * Math.sin(t * 0.016 + 2) + 10 * Math.sin(t * 0.045), w: (t) => 6 + 2.5 * Math.sin(t * 0.03 + 1) },
+  { along: 'x', f: (t) => -45 + 110 * Math.sin(t * 0.0045) + 30 * Math.sin(t * 0.014 + 1), w: (t) => 8 + 3 * Math.sin(t * 0.007) },
+  { along: 'z', f: (t) => 85 + 90 * Math.sin(t * 0.0053 + 2) + 25 * Math.sin(t * 0.015), w: (t) => 7 + 2.5 * Math.sin(t * 0.01 + 1) },
+  { along: 'x', f: (t) => -560 + 70 * Math.sin(t * 0.006 + 4) + 20 * Math.sin(t * 0.02), w: (t) => 7 + 2 * Math.sin(t * 0.012) },
 ];
-const LAKES = [[-120, 95, 30], [150, -140, 26], [-60, -170, 20], [40, 150, 18]];
+const LAKES = [[-120, 95, 30], [150, -140, 26], [-60, -170, 20], [40, 150, 18], [-380, 300, 50], [450, -150, 45], [-650, -250, 50], [250, 420, 35], [-300, -380, 40], [650, 250, 40]];
 function waterDist(x, z) {
   let d = 1e9;
   for (const r of RIVERS) { const t = r.along === 'x' ? x : z, c = r.along === 'x' ? z : x; d = Math.min(d, Math.abs(c - r.f(t)) - r.w(t)); }
@@ -103,7 +109,7 @@ const SUN_DIR = new THREE.Vector3(0.5, 0.45, 0.3).normalize();
 
 // terreno com cor por altura e inclinação
 {
-  const geo = new THREE.PlaneGeometry(WORLD * 2, WORLD * 2, 260, 260); geo.rotateX(-Math.PI / 2);
+  const geo = new THREE.PlaneGeometry(WORLD * 2, WORLD * 2, 480, 480); geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position, col = [];
   for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
@@ -125,7 +131,7 @@ const SUN_DIR = new THREE.Vector3(0.5, 0.45, 0.3).normalize();
 }
 
 // árvores, cicas e pedras espalhadas (instanciadas)
-function scatter(count, ok) { const out = []; let tries = 0; while (out.length < count && tries++ < count * 20) { const x = (rnd() * 2 - 1) * (WORLD - 20), z = (rnd() * 2 - 1) * (WORLD - 20), y = heightAt(x, z); if (ok(x, y, z)) out.push([x, y, z]); } return out; }
+function scatter(count, ok) { const out = []; let tries = 0; while (out.length < count && tries++ < count * 20) { const x = (rnd() * 2 - 1) * (WORLD - 20), z = (rnd() * 2 - 1) * (WORLD - 20), y = heightAt(x, z); if (facDist(x, z) > 8 && ok(x, y, z)) out.push([x, y, z]); } return out; }
 function instanced(geo, mat, spots, place) {
   const m = new THREE.InstancedMesh(geo, mat, spots.length), o = new THREE.Object3D();
   spots.forEach((s, i) => { o.position.set(s[0], s[1], s[2]); o.rotation.set(0, rnd() * 6.28, 0); o.scale.setScalar(1); place(o, s, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
@@ -133,7 +139,7 @@ function instanced(geo, mat, spots, place) {
 }
 const solids = []; // troncos que bloqueiam passagem
 {
-  const pines = scatter(520, (x, y, z) => y > WATER + 1 && Math.hypot(x, z) > 18 && fbm(x * 0.02, z * 0.02 + 9) > 0.47);
+  const pines = scatter(2600, (x, y, z) => y > WATER + 1 && Math.hypot(x, z) > 18 && fbm(x * 0.02, z * 0.02 + 9) > 0.47);
   const scl = pines.map(() => 0.8 + rnd() * 1.1);
   const trunk = new THREE.CylinderGeometry(0.25, 0.5, 6, 7); trunk.translate(0, 3, 0);
   instanced(trunk, new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 1 }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
@@ -142,14 +148,14 @@ const solids = []; // troncos que bloqueiam passagem
   instanced(crown, new THREE.MeshStandardMaterial({ color: 0x24391f, roughness: 0.9, flatShading: true }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
   pines.forEach((s, i) => solids.push({ x: s[0], z: s[2], r: 0.5 * scl[i] }));
 
-  const cyc = scatter(380, (x, y, z) => y > WATER + 0.5 && y < 10 && Math.hypot(x, z) > 10);
+  const cyc = scatter(1900, (x, y, z) => y > WATER + 0.5 && y < 14 && Math.hypot(x, z) > 10);
   const stem = new THREE.CylinderGeometry(0.22, 0.32, 1.6, 8); stem.translate(0, 0.8, 0);
   instanced(stem, new THREE.MeshStandardMaterial({ color: 0x5c4a32, roughness: 1 }), cyc, () => {});
   const fronds = new THREE.BufferGeometry();
   { const parts = []; for (let k = 0; k < 9; k++) { const f = new THREE.PlaneGeometry(0.5, 2.4, 1, 4); f.translate(0, 1.2, 0); const fp = f.attributes.position; for (let i = 0; i < fp.count; i++) { const yy = fp.getY(i); fp.setZ(i, -yy * yy * 0.12); } f.rotateX(-1.0); f.rotateY(k / 9 * Math.PI * 2); f.translate(0, 1.6, 0); parts.push(f); } fronds.copy(mergeGeos(parts)); }
   instanced(fronds, new THREE.MeshStandardMaterial({ color: 0x3e6b26, roughness: 0.8, side: THREE.DoubleSide }), cyc, () => {});
 
-  const rocks = scatter(260, (x, y, z) => Math.hypot(x, z) > 12);
+  const rocks = scatter(1300, (x, y, z) => Math.hypot(x, z) > 12);
   const rg = new THREE.DodecahedronGeometry(1, 1); const rp = rg.attributes.position; for (let i = 0; i < rp.count; i++) { const k = 0.8 + hash(rp.getX(i) * 9, rp.getZ(i) * 7 + rp.getY(i)) * 0.4; rp.setXYZ(i, rp.getX(i) * k, rp.getY(i) * k * 0.7, rp.getZ(i) * k); } rg.computeVertexNormals();
   instanced(rg, new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 0.95, flatShading: true }), rocks, (o) => { o.scale.setScalar(0.4 + rnd() * 2.2); o.position.y -= 0.3; });
 }
@@ -196,6 +202,7 @@ const PALETTE = {
   raptor: { skin: 0x8a6b44, belly: 0xc9b48c, stripes: true },
   braqui: { skin: 0x6d7764, belly: 0xa2a690 },
   stego: { skin: 0x5d6a43, belly: 0x9fa47c, extra: 0xa4623a },
+  ptero: { skin: 0x7a5a3e, belly: 0xc9b38e, extra: 0xb8402a },
   alien: { skin: 0x2b1846, belly: 0x4a2f6e, extra: 0x34ffd2, glow: true },
 };
 const skinCache = {};
@@ -322,6 +329,7 @@ function buildLeg(g, mat, footMat, H, r, style, front) {
 
 // Monta um dinossauro virado para +Z, com ~2 de comprimento no tamanho 1.
 function makeDino(kind, tint, opts = {}) {
+  if (kind === 'ptero') return makeFlyer(tint);
   const pal = { ...PALETTE[kind] }; if (tint) Object.assign(pal, tint);
   const skin = skinMat(pal.skin, !!pal.stripes, !!pal.glow), belly = skinMat(pal.belly, false, false);
   const extra = pal.extra ? new THREE.MeshStandardMaterial({ color: pal.extra, roughness: 0.6, ...(pal.glow ? { emissive: pal.extra, emissiveIntensity: 2 } : {}) }) : skin;
@@ -414,6 +422,12 @@ function animateDino(d, dt, speed, t) {
   d.chomp = Math.max(0, d.chomp - dt * 4);
   d.roar = Math.max(0, (d.roar || 0) - dt * 0.6);
   d.jaw.rotation.x = Math.sin(Math.min(1, d.chomp) * Math.PI) * 0.6 + (d.roar || 0) * 0.7;
+  if (d.wings) { // abertas e batendo no ar; dobradas no chão
+    d.wingOpen = (d.wingOpen ?? 0) + ((d.flying ? 1 : 0) - (d.wingOpen ?? 0)) * Math.min(1, dt * 4);
+    const o = d.wingOpen, flap = Math.sin(t * 5.5) * (0.25 + 0.35 * Math.min(1, speed)) * o;
+    for (const w of d.wings) { w.scale.x = 0.25 + 0.75 * o; w.rotation.z = w.userData.sd * (flap + (1 - o) * 0.5); w.rotation.y = w.userData.sd * (1 - o) * 0.9; }
+    d.body.rotation.x = -0.12 * o;
+  }
   // rabo balança dobrando a própria pele (sem emenda)
   if (!d.loft) return;
   const amp = (0.08 + 0.1 * w) * Math.sin(t * 1.6 + d.phase * 0.5);
@@ -428,6 +442,47 @@ function animateDino(d, dt, speed, t) {
 // Bichos que não são dinossauros: roedor, lagarto, ovelha, vaca. Mesmo formato de modelo do dinossauro.
 const furCache = {};
 function fur(color, rough = 1) { return furCache[color] ||= new THREE.MeshStandardMaterial({ color, roughness: rough, map: groundTex, bumpMap: groundTex, bumpScale: 0.6 }); }
+// Pterossauro: corpo leve, bico comprido com crista e asas de pele (abertas voando, dobradas no chão).
+function makeFlyer(tint) {
+  const pal = { ...PALETTE.ptero, ...(tint || {}) };
+  const skin = skinMat(pal.skin, false, false), belly = skinMat(pal.belly, false, false);
+  const crestMat = new THREE.MeshStandardMaterial({ color: pal.extra, roughness: 0.6 });
+  const memb = new THREE.MeshStandardMaterial({ color: 0x8a5e44, roughness: 0.85, side: THREE.DoubleSide });
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const head = new THREE.Group(), jaw = new THREE.Group(), legs = [], wings = []; body.add(head); head.add(jaw);
+  tube(skin, [[0, .95, -.6, .015], [0, .96, -.42, .07, .08], [0, 1.0, -.12, .16, .17], [0, 1.03, .15, .15, .16], [0, 1.1, .36, .08, .09], [0, 1.2, .5, .06]], body, 26, 16);
+  tube(belly, [[0, .93, -.2, .1, .08], [0, .92, .05, .12, .09], [0, .97, .25, .08, .06]], body, 12, 12);
+  head.position.set(0, 1.24, .52);
+  tube(skin, [[0, 0, -.08, .065], [0, .02, .05, .08, .07], [0, 0, .2, .045, .04], [0, -.015, .5, .01]], head, 18, 12);
+  tube(crestMat, [[0, .03, -.02, .03], [0, .13, -.2, .04, .012], [0, .2, -.38, .008]], head, 12, 8);
+  for (const sd of [-1, 1]) blob(eyeMat, .02, .022, .022, sd * .055, .04, .07, head);
+  jaw.position.set(0, -.03, .06); tube(belly, [[0, 0, 0, .035], [0, -.01, .22, .022], [0, -.02, .4, .007]], jaw, 12, 8);
+  for (const sd of [-1, 1]) {
+    const w = new THREE.Group(); w.position.set(sd * .12, 1.05, .14); w.userData.sd = sd; body.add(w); wings.push(w);
+    tube(skin, [[0, 0, 0, .045], [sd * .55, .05, .08, .032], [sd * 1.0, .03, 0, .022], [sd * 1.65, 0, -.15, .006]], w, 16, 8);
+    const v = [[0, 0, 0], [sd * .55, .05, .08], [sd * 1.0, .03, 0], [sd * 1.65, 0, -.15], [sd * .95, -.02, -.42], [sd * .1, -.04, -.55]].flat();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex([0, 1, 2, 0, 2, 4, 2, 3, 4, 0, 4, 5]); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, memb); m.castShadow = true; w.add(m);
+    const lg = new THREE.Group(); lg.position.set(sd * .09, .9, -.25); body.add(lg); buildLeg(lg, skin, belly, .9, .05, 'fino', false); legs.push(lg);
+  }
+  return { root, body, head, jaw, legs, hide: null, loft: null, backDeco: [], wings, kind: 'ptero', biped: true, phase: 0, chomp: 0, swayAmp: 0, flying: 0 };
+}
+// Gente do parque: jaleco de cientista, uniforme cáqui ou roupa de turista.
+const CLOTHES = [[0xeeeeea, 0x39404a], [0xb59a62, 0x5a4a30], [0x3a6ea5, 0x2d2d33], [0xc0453a, 0x34495e], [0x4f8a4a, 0x4a3c2c]];
+function makeHuman(ci = 0) {
+  const [shirtC, pantsC] = CLOTHES[ci % CLOTHES.length];
+  const shirt = new THREE.MeshStandardMaterial({ color: shirtC, roughness: .9 }), pants = new THREE.MeshStandardMaterial({ color: pantsC, roughness: .9 });
+  const skinH = new THREE.MeshStandardMaterial({ color: [0xe0b090, 0xa5704a, 0x6e4a30][ci % 3], roughness: .7 }), hair = new THREE.MeshStandardMaterial({ color: 0x2a1e14, roughness: 1 });
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const head = new THREE.Group(), jaw = new THREE.Group(), legs = []; body.add(head); head.add(jaw);
+  tube(shirt, [[0, .88, 0, .15, .1], [0, 1.15, 0, .17, .11], [0, 1.42, 0, .19, .11], [0, 1.5, 0, .08]], body, 10, 10);
+  head.position.set(0, 1.62, 0); blob(skinH, .1, .12, .1, 0, 0, 0, head); blob(hair, .105, .07, .105, 0, .06, -.01, head);
+  for (const sd of [-1, 1]) {
+    tube(shirt, [[sd * .2, 1.42, 0, .05], [sd * .24, 1.15, .02, .045], [sd * .25, .9, .05, .04]], body, 8, 8);
+    const lg = new THREE.Group(); lg.position.set(sd * .08, .9, 0); body.add(lg); tube(pants, [[0, 0, 0, .07], [0, -.45, 0, .055], [0, -.88, .02, .05]], lg, 8, 8); legs.push(lg);
+  }
+  return { root, body, head, jaw, legs, hide: null, loft: null, backDeco: [], kind: 'pessoa', phase: 0, chomp: 0, swayAmp: 0 };
+}
 function makeAnimal(type) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const head = new THREE.Group(), jaw = new THREE.Group(), legs = []; body.add(head); head.add(jaw);
@@ -523,7 +578,7 @@ scene.add(preview.group);
 function showPreview(id) {
   if (preview.dino) preview.group.remove(preview.dino.root);
   const isAnimal = ['roedor', 'lagarto', 'ovelha', 'vaca'].includes(id);
-  preview.dino = isAnimal ? makeAnimal(id) : makeDino(id, null, { quad: id === 'alien' && Q.has('filhote') }); preview.dino.root.scale.setScalar(isAnimal ? 3.2 : 2.6); preview.group.add(preview.dino.root);
+  preview.dino = isAnimal ? makeAnimal(id) : makeDino(id, null, { quad: id === 'alien' && Q.has('filhote') }); preview.dino.root.scale.setScalar(isAnimal ? 3.2 : 2.6); preview.group.add(preview.dino.root); preview.dino.flying = id === 'ptero' ? 1 : 0;
   if (isAnimal) return;
   document.getElementById('pick-desc').innerHTML = `<b>${species(id).name}</b> · ${{ herb: 'herbívoro', carn: 'carnívoro', oni: 'come de tudo' }[species(id).diet]}<br>${species(id).desc}`;
 }
@@ -542,8 +597,11 @@ document.getElementById('menu-btn').onclick = () => { closeNet(); state = 'menu'
 document.getElementById('roar').onclick = roar;
 const runBtn = document.getElementById('run'), eatBtn = document.getElementById('eat');
 let runHeld = false, resting = false, eatHeld = false, eatPress = false, biteCd = 0, still = 0;
-runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); runHeld = true; runBtn.classList.add('on'); });
-for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; runBtn.classList.remove('on'); });
+// Pterossauro: o mesmo botão vira VOAR / POUSAR (um toque sobe, outro desce).
+function toggleFly() { if (!player || !species(me.species).fly) return; player.wantFly = !player.wantFly; runBtn.textContent = player.wantFly ? 'POUSAR' : 'VOAR'; runBtn.classList.toggle('on', player.wantFly); say(player.wantFly ? 'Voando! 🪽' : 'Pousando…', 1.2); }
+runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (me && species(me.species).fly) return toggleFly(); runHeld = true; runBtn.classList.add('on'); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; if (!(me && species(me.species).fly)) runBtn.classList.remove('on'); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyV') toggleFly(); });
 eatBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); eatHeld = true; eatPress = true; eatBtn.classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) eatBtn.addEventListener(ev, () => { eatHeld = false; eatBtn.classList.remove('on'); });
 function setRest(on) { if (state !== 'play' || resting === on) return; resting = on; if (on) say('Descansando… 💤', 1.8); }
@@ -554,7 +612,7 @@ function start() {
   clearWorld(); preview.group.visible = false;
   me = newDino(picked); player = makeDino(picked, null, { quad: picked === 'alien' }); player.quad = picked === 'alien'; scene.add(player.root);
   pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0; camDrag.yaw = camDrag.pitch = 0;
-  ui.name.textContent = species(picked).name;
+  ui.name.textContent = species(picked).name; runBtn.textContent = species(picked).fly ? 'VOAR' : 'CORRER'; runBtn.classList.remove('on');
   resting = false; still = 0; state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
   say('Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
 }
@@ -580,7 +638,7 @@ function addPlant(id, x, z, size, berry, rot) {
 function spawnPlant(p) {
   const size = Math.max(0.4, p.size * (0.35 + Math.random() * 0.5));
   let x, z, y, n = 0;
-  do { const a = Math.random() * 6.28, r = 8 + Math.random() * 45 * Math.sqrt(p.size); x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; y = heightAt(x, z); } while ((y < WATER + 0.2 || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30) && n++ < 20);
+  do { const a = Math.random() * 6.28, r = 8 + Math.random() * 45 * Math.sqrt(p.size); x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; y = heightAt(x, z); } while ((y < WATER + 0.2 || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30 || facDist(x, z) < 4) && n++ < 20);
   return addPlant(++plantId, x, z, size, Math.random() < 0.4, Math.random() * 6);
 }
 function removePlant(pl) { scene.remove(pl.mesh); const i = plants.indexOf(pl); if (i >= 0) plants.splice(i, 1); }
@@ -598,8 +656,8 @@ const PRED_TINT = { skin: 0x4a3c2c, belly: 0x8a7a60, stripes: true };
 const ANIMALS = ['roedor', 'lagarto', 'ovelha', 'vaca'];
 // mk = modelo (rex, raptor, tri… ou roedor, ovelha…), ti = cor (-1 predador)
 function critterModel(mk, ti, size, type) {
-  const model = ANIMALS.includes(mk) ? makeAnimal(mk) : makeDino(mk, ti < 0 ? PRED_TINT : PREY_TINTS[ti]);
-  model.root.scale.setScalar(size * ({ roedor: 2, lagarto: 1.4, ovelha: 1.8, vaca: 1.3 }[type] || 1)); scene.add(model.root); return model;
+  const model = mk === 'pessoa' ? makeHuman(ti) : ANIMALS.includes(mk) ? makeAnimal(mk) : makeDino(mk, ti < 0 ? PRED_TINT : PREY_TINTS[ti]);
+  model.root.scale.setScalar(size * ({ roedor: 2, lagarto: 1.4, ovelha: 1.8, vaca: 1.3, pessoa: 2 }[type] || 1)); scene.add(model.root); return model;
 }
 function addCritter(id, type, mk, ti, threat, size, x, z, h) {
   const tag = null; // sem plaquinha: tem que ter suspense
@@ -607,6 +665,12 @@ function addCritter(id, type, mk, ti, threat, size, x, z, h) {
   critters.push(c); return c;
 }
 function removeCritter(c) { scene.remove(c.model.root); if (c.tag) scene.remove(c.tag); const i = critters.indexOf(c); if (i >= 0) critters.splice(i, 1); }
+// Gente fora da cerca do parque (dá para atacar).
+function spawnPerson() {
+  let x, z, n = 0;
+  do { x = FAC.x + (Math.random() * 2 - 1) * (FAC.hx + 35); z = FAC.z + (Math.random() * 2 - 1) * (FAC.hz + 35); } while ((facDist(x, z) < 3 || heightAt(x, z) < WATER + 0.3) && n++ < 30);
+  return addCritter(++critterId, 'pessoa', 'pessoa', Math.floor(Math.random() * 5), false, 0.5 * (0.9 + Math.random() * 0.2), x, z, Math.random() * 6.28);
+}
 // Bicho novo perto de um jogador: presa do tamanho dele, ou grandão que caça.
 function spawnCritter(threat, p) {
   let size, type, mk, ti = -1;
@@ -618,7 +682,7 @@ function spawnCritter(threat, p) {
     mk = type === 'compy' ? 'raptor' : type === 'herbivoro' ? ['tri', 'stego', 'braqui'][Math.floor(Math.random() * 3)] : type;
   }
   let x, z, n = 0;
-  do { const a = Math.random() * 6.28, rr = (threat ? 70 : 12) * Math.sqrt(p.size) + Math.random() * (threat ? 35 : 45) * Math.sqrt(p.size); x = p.x + Math.cos(a) * rr; z = p.z + Math.sin(a) * rr; } while ((heightAt(x, z) < WATER || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30 || Math.hypot(x, z) < 14) && n++ < 20);
+  do { const a = Math.random() * 6.28, rr = (threat ? 70 : 12) * Math.sqrt(p.size) + Math.random() * (threat ? 35 : 45) * Math.sqrt(p.size); x = p.x + Math.cos(a) * rr; z = p.z + Math.sin(a) * rr; } while ((heightAt(x, z) < WATER || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30 || Math.hypot(x, z) < 14 || facDist(x, z) < 4) && n++ < 20);
   return addCritter(++critterId, type, mk, ti, threat, size, x, z, Math.random() * 6.28);
 }
 
@@ -626,8 +690,8 @@ function spawnCritter(threat, p) {
 // ---------- o mundo: quem cria a sala (ou joga sozinho) cuida dos bichos e plantas de todo mundo ----------
 let role = 'solo';
 function people() {
-  const l = [{ x: pos.x, z: pos.z, size: me.size, diet: species(me.species).diet, local: true }];
-  if (friend && friend.tx !== undefined && role === 'host') l.push({ x: friend.tx, z: friend.tz, size: friend.size, diet: species(friend.sp).diet, local: false });
+  const l = [{ x: pos.x, z: pos.z, size: me.size, diet: species(me.species).diet, local: true, fly: pos.y > heightAt(pos.x, pos.z) + 2 }];
+  if (friend && friend.tx !== undefined && role === 'host') l.push({ x: friend.tx, z: friend.tz, size: friend.size, diet: species(friend.sp).diet, local: false, fly: (friend.ty ?? 0) > heightAt(friend.tx, friend.tz) + 2 });
   return l;
 }
 // Mordida de alguém (eu ou o amigo) num bicho ou planta. Devolve a comida, se comeu.
@@ -650,7 +714,7 @@ function applyBite(c, who) {
     return { msg: 'Acertou! ⚔️' };
   }
   if (!canEat(who, c)) return {};
-  c.hp ??= bitesFor(who.size, c.size); c.hp--; c.scared = 3; flashModel(c.model); chunks(c.x, c.z, c.size, 0x8a1c14);
+  c.hp ??= bitesFor(who.size, c.size); c.hp--; c.scared = 3; flashModel(c.model); chunks(c.x, c.z, c.size, c.type === 'pessoa' ? 0xd8d0bc : 0x8a1c14);
   if (c.hp > 0) return { msg: `Mordeu! Falta${c.hp > 1 ? 'm' : ''} ${c.hp} 🍖` };
   vanish(c); return { food: { kind: 'critter', type: c.type, size: c.size } };
 }
@@ -685,7 +749,7 @@ function stepWorld(dt) {
     // quem está mais perto: foge de quem pode comer, caça quem é menor
     let near = null, nd = 1e9; for (const p of ps) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < nd) { nd = d; near = p; } }
     const dx = near.x - c.x, dz = near.z - c.z, d = nd;
-    const threat = !c.fled && isThreat(near, c), prey = canEat(near, c);
+    const threat = !c.fled && !near.fly && isThreat(near, c), prey = canEat(near, c) && !near.fly;
     let want = c.heading, run = 0;
     c.scared = Math.max(0, (c.scared || 0) - dt);
     if (c.fled || c.scared > 0 || (prey && d < 10 * Math.sqrt(c.size) + 4 * near.size)) { want = Math.atan2(-dx, -dz); run = 1; }
@@ -699,7 +763,7 @@ function stepWorld(dt) {
     const ws = 3.2 * Math.pow(near.size, 0.6);
     const v = run * ws * (threat ? 1.2 : prey ? 1.05 : 0.8);
     const cx = c.x + Math.sin(c.heading) * v * dt, cz = c.z + Math.cos(c.heading) * v * dt;
-    if (heightAt(cx, cz) > WATER - 0.2 && Math.abs(cx) < WORLD - 20 && Math.abs(cz) < WORLD - 20 && !moveBlocked(cx, cz, c.size)) { c.x = cx; c.z = cz; } else c.heading += 1.5;
+    if (heightAt(cx, cz) > WATER - 0.2 && Math.abs(cx) < WORLD - 20 && Math.abs(cz) < WORLD - 20 && !moveBlocked(cx, cz, c.size) && inFence(cx, cz) === inFence(c.x, c.z)) { c.x = cx; c.z = cz; } else c.heading += 1.5;
     c.run = run;
     c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading; placeTag(c);
     if (Math.hypot(c.x - pos.x, c.z - pos.z) < 70 * Math.sqrt(me.size)) animateDino(c.model, dt, run * 1.2, t + i);
@@ -726,6 +790,7 @@ function stepWorld(dt) {
     const preysNear = cs.filter((c) => !c.threat).length;
     for (let k = preysNear; k < Math.min(preyWant, preysNear + 3) && critters.length < 90; k++) spawnCritter(false, p);
     if (preds < predWant && critters.length < 90) spawnCritter(true, p);
+    if (facDist(p.x, p.z) < 200 && critters.filter((c) => c.type === 'pessoa').length < 6 && critters.length < 96) spawnPerson();
   }
 }
 function bitten(dmg) {
@@ -795,14 +860,15 @@ function update(dt) {
   roarCd -= dt; hurtCd -= dt; player.roar = Math.max(0, (player.roar || 0) - dt * 1.2);
   // andar (tanque: lados giram, frente anda)
   // descanso automático: parado uns 3 segundos (fora da água) ele deita; mexeu, levanta
-  const busy = Math.hypot(inp.x, inp.y) > 0.3 || eatHeld || runHeld;
+  const airborne = pos.y > heightAt(pos.x, pos.z) + 1.2 && pos.y > WATER + 1;
+  const busy = Math.hypot(inp.x, inp.y) > 0.3 || eatHeld || runHeld || player.wantFly || airborne;
   still = busy ? 0 : still + dt;
   if (busy) setRest(false); else if (still > 3 && heightAt(pos.x, pos.z) > WATER) setRest(true);
   const running = (runHeld || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !resting && inp.y < -0.2;
   // água: na boca dá para beber; funda, o dinossauro afunda um pouco e nada
-  const ground = heightAt(pos.x, pos.z), depth = WATER - ground, swimming = depth > 0.5 * size;
+  const ground = heightAt(pos.x, pos.z), depth = WATER - ground, swimming = !player.wantFly && !airborne && depth > 0.5 * size;
   const mouthWet = heightAt(pos.x + Math.sin(player.heading) * 0.9 * size, pos.z + Math.cos(player.heading) * 0.9 * size) < WATER;
-  const drinking = mouthWet && (eatHeld || eatPress) && me.thirst < 100 && !running;
+  const drinking = !airborne && mouthWet && (eatHeld || eatPress) && me.thirst < 100 && !running;
   if (drinking && !player.drinkSaid) { say('Bebendo água 💧', 1.5); player.drinkSaid = true; } if (!drinking) player.drinkSaid = false;
   player.drinking = drinking;
   if (swimming && !player.swimSaid) { say('Nadando! 🌊', 1.5); player.swimSaid = true; } if (!swimming) player.swimSaid = false;
@@ -811,11 +877,13 @@ function update(dt) {
   if (me.hp <= 0) { hurt(me, 1); pos.set(0, heightAt(0, 0), 2); say('Você desmaiou e voltou para o ninho 🥚', 3); }
   player.heading -= (resting ? 0 : inp.x) * dt * 2.4 / Math.pow(size, 0.15);
   walkSpeed = 3.2 * sp.speed * Math.pow(size, 0.6);
-  const fwd = resting ? 0 : -inp.y, speed = walkSpeed * (running ? 1.9 : 1) * (swimming ? 0.5 : depth > 0 ? 0.75 : 1) * (fwd < 0 ? 0.5 : 1);
+  const fwd = resting ? 0 : -inp.y, speed = walkSpeed * (running ? 1.9 : 1) * (airborne ? 2.3 : 1) * (swimming ? 0.5 : depth > 0 ? 0.75 : 1) * (fwd < 0 ? 0.5 : 1);
   const nx = pos.x + Math.sin(player.heading) * fwd * speed * dt, nz = pos.z + Math.cos(player.heading) * fwd * speed * dt;
-  if (!moveBlocked(nx, nz, size) && Math.abs(nx) < WORLD - 15 && Math.abs(nz) < WORLD - 15) { pos.x = nx; pos.z = nz; }
+  if ((airborne || !moveBlocked(nx, nz, size)) && inFence(nx, nz) === inFence(pos.x, pos.z) && Math.abs(nx) < WORLD - 15 && Math.abs(nz) < WORLD - 15) { pos.x = nx; pos.z = nz; }
   const swimY = WATER - 0.5 * size + Math.sin(t * 2.2) * 0.04 * size;
-  pos.y += ((swimming ? swimY : heightAt(pos.x, pos.z)) - pos.y) * Math.min(1, dt * 6);
+  const airY = Math.max(heightAt(pos.x, pos.z), WATER) + 7 + 2.5 * size + Math.sin(t * 1.3) * 0.3 * size;
+  pos.y += ((player.wantFly ? airY : swimming ? swimY : heightAt(pos.x, pos.z)) - pos.y) * Math.min(1, dt * (player.wantFly || airborne ? 1.6 : 6));
+  player.flying = player.wantFly || airborne;
   player.rest = (player.rest || 0) + ((resting ? 1 : 0) - (player.rest || 0)) * Math.min(1, dt * 3);
   player.root.position.copy(pos); player.root.position.y -= player.rest * 0.3 * size; player.root.rotation.y = player.heading; player.root.scale.setScalar(size);
   const babyHead = 1 + 0.5 * Math.max(0, 1 - (size - 1) / 3); player.head.scale.setScalar(babyHead);
@@ -832,10 +900,10 @@ function update(dt) {
   // Com um grandão agressor perto, o mesmo botão vira ATACAR.
   const mx = pos.x + Math.sin(player.heading) * 0.75 * size, mz = pos.z + Math.cos(player.heading) * 0.75 * size;
   let target = null, foe = null, best = 1e9;
-  for (const c of critters) { if (c.fled || c.dead || !isThreat(me, c)) continue; const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.3 * size + c.size * 0.7 + 0.4 && d < best) { best = d; foe = c; } }
+  if (!airborne) for (const c of critters) { if (c.fled || c.dead || !isThreat(me, c)) continue; const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.3 * size + c.size * 0.7 + 0.4 && d < best) { best = d; foe = c; } }
   best = 1e9;
-  if (!foe) for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.2 * size + c.size * (c.dead ? 1.1 : 0.6) + 0.4 && (c.dead || canEat(me, c)) && d < best) { best = d; target = c; } }
-  if (!foe && !target) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 1.0 * size + p.size * 0.5 + 0.3 && canEat(me, p) && d < best) { best = d; target = p; } }
+  if (!foe && !airborne) for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.2 * size + c.size * (c.dead ? 1.1 : 0.6) + 0.4 && (c.dead || canEat(me, c)) && d < best) { best = d; target = c; } }
+  if (!foe && !target && !airborne) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 1.0 * size + p.size * 0.5 + 0.3 && canEat(me, p) && d < best) { best = d; target = p; } }
   const icon = foe ? '⚔️' : target ? (target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
   if (eatBtn.dataset.icon !== icon) { eatBtn.dataset.icon = icon; eatBtn.firstChild.textContent = icon; eatBtn.lastChild.textContent = icon === '💧' ? 'BEBER' : icon === '⚔️' ? 'ATACAR' : 'COMER'; }
   eatBtn.classList.toggle('off', !target && !foe && !mouthWet); eatBtn.classList.toggle('ready', !!(target || foe)); eatBtn.classList.toggle('fight', !!foe);
@@ -965,7 +1033,7 @@ function stepNet(dt) {
   f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k;
   f.h += ((((f.th - f.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
   f.model.root.position.set(f.x, f.y, f.z); f.model.root.rotation.y = f.h; f.model.root.scale.setScalar(f.size);
-  f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2);
+  f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2); f.model.flying = f.y > heightAt(f.x, f.z) + 1.2;
   animateDino(f.model, dt, f.spd || 0, t);
   f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
   // seta na tela apontando para o amigo quando ele está longe
@@ -976,6 +1044,88 @@ function stepNet(dt) {
     arrowEl.firstChild.style.transform = `rotate(${-ang}rad)`; arrowEl.lastChild.textContent = `amigo · ${Math.round(dist)} m`;
   }
 }
+// ---------- Parque-laboratório (canto do mapa) ----------
+// Cerca alta em volta, laboratório, centro de visitantes, dois recintos com dinossauros em exibição,
+// heliponto, jipes e gente andando lá dentro. Os jogadores continuam do lado de fora.
+function signTex(text, bg, fg, w = 512, h = 128) { return canvasTex(w, (g, n) => { g.fillStyle = bg; g.fillRect(0, 0, n, n); g.fillStyle = fg; g.font = `bold ${Math.round(n * 0.16)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, n / 2, n / 2); }); }
+function box(mat, w, h, d, x, y, z, parent = scene) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+const insiders = [], showDinos = [];
+{
+  const Y = FAC.h, cx = FAC.x, cz = FAC.z, hx = FAC.hx, hz = FAC.hz;
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x9a978c, roughness: 0.95, map: groundTex });
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0xb8ab88, roughness: 1, map: groundTex });
+  const lawn = new THREE.MeshStandardMaterial({ color: 0x5f8a3a, roughness: 1, map: groundTex });
+  const flat = (mat, w, d, x, z, y = 0.04) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, Y + y, z); m.receiveShadow = true; scene.add(m); return m; };
+  flat(lawn, hx * 2, hz * 2, cx, cz, 0.02);
+  flat(pathMat, hx * 2 - 10, 8, cx, cz); flat(pathMat, 8, hz * 2 - 10, cx, cz, 0.03);
+  flat(concrete, 60, 40, cx + 50, cz - 40, 0.05); flat(concrete, 40, 36, cx - 50, cz - 38, 0.05);
+  // cerca: postes e cabos, com placas de perigo
+  const post = new THREE.MeshStandardMaterial({ color: 0x3c3f42, roughness: 0.5, metalness: 0.6 }), wire = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.4, metalness: 0.8 });
+  const stripe = new THREE.MeshStandardMaterial({ color: 0xe0b21e, roughness: 0.6 }), H = 9;
+  const posts = []; for (let x = -hx; x <= hx; x += 6) posts.push([cx + x, cz - hz], [cx + x, cz + hz]); for (let z = -hz + 6; z < hz; z += 6) posts.push([cx - hx, cz + z], [cx + hx, cz + z]);
+  const pg = new THREE.CylinderGeometry(0.35, 0.45, H, 8); pg.translate(0, H / 2, 0);
+  instanced(pg, post, posts.map(([x, z]) => [x, Y, z]), () => {});
+  for (const hgt of [1.5, 3.5, 5.5, 7.5]) { box(wire, hx * 2, 0.12, 0.12, cx, Y + hgt, cz - hz); box(wire, hx * 2, 0.12, 0.12, cx, Y + hgt, cz + hz); box(wire, 0.12, 0.12, hz * 2, cx - hx, Y + hgt, cz); box(wire, 0.12, 0.12, hz * 2, cx + hx, Y + hgt, cz); }
+  box(stripe, hx * 2, 0.4, 0.4, cx, Y + H, cz - hz); box(stripe, hx * 2, 0.4, 0.4, cx, Y + H, cz + hz); box(stripe, 0.4, 0.4, hz * 2, cx - hx, Y + H, cz); box(stripe, 0.4, 0.4, hz * 2, cx + hx, Y + H, cz);
+  const warn = new THREE.MeshStandardMaterial({ map: signTex('⚡ PERIGO ⚡', '#e0b21e', '#1a1a1a'), roughness: 0.7 });
+  for (const [x, z, r] of [[cx - 40, cz - hz - 0.4, 0], [cx + 40, cz - hz - 0.4, 0], [cx - 40, cz + hz + 0.4, Math.PI], [cx + 40, cz + hz + 0.4, Math.PI], [cx + hx + 0.4, cz + 30, Math.PI / 2], [cx - hx - 0.4, cz + 35, -Math.PI / 2], [cx - hx - 0.4, cz - 35, -Math.PI / 2]]) { const m = box(warn, 4, 1, 0.1, x, Y + 2.6, z); m.rotation.y = r; }
+  // portão (fechado) do lado de quem vem do ninho
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9, map: groundTex }), stone = new THREE.MeshStandardMaterial({ color: 0x8b8578, roughness: 1, map: groundTex, flatShading: true });
+  for (const sd of [-1, 1]) box(stone, 3, 16, 3, cx - hx - 1.5, Y + 8, cz + sd * 9);
+  box(wood, 2, 2.5, 22, cx - hx - 1.5, Y + 15, cz);
+  const gt = signTex('PARQUE DOS DINOS', '#5a3a1e', '#f0d080'); const gateSign = box(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.8 }), 0.2, 2.2, 14, cx - hx - 2.7, Y + 15, cz); gateSign.material.map.rotation = 0;
+  for (const sd of [-1, 1]) box(wood, 0.5, 8, 8.5, cx - hx - 0.6, Y + 4.5, cz + sd * 4.3);
+  // laboratório
+  const white = new THREE.MeshStandardMaterial({ color: 0xe6e4dc, roughness: 0.6 }), glass = new THREE.MeshStandardMaterial({ color: 0x5d8fb0, roughness: 0.1, metalness: 0.4, emissive: 0x2a5a7a, emissiveIntensity: 0.6 });
+  const roof = new THREE.MeshStandardMaterial({ color: 0x4a4d50, roughness: 0.8 });
+  box(white, 40, 10, 24, cx + 50, Y + 5, cz - 42); box(glass, 40.4, 2.2, 24.4, cx + 50, Y + 6.5, cz - 42); box(roof, 41, 0.8, 25, cx + 50, Y + 10.3, cz - 42);
+  box(white, 14, 5, 10, cx + 58, Y + 13, cz - 45); box(new THREE.MeshStandardMaterial({ color: 0x8a8f94, metalness: 0.7, roughness: 0.3 }), 1, 8, 1, cx + 40, Y + 14, cz - 48);
+  const lab = box(new THREE.MeshStandardMaterial({ map: signTex('LABORATÓRIO', '#e6e4dc', '#2a5a7a'), roughness: 0.6 }), 16, 2.5, 0.2, cx + 50, Y + 8.5, cz - 29.8); void lab;
+  // centro de visitantes com cúpula de vidro
+  const dome = new THREE.MeshStandardMaterial({ color: 0x9cc4d8, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.55, emissive: 0x2a4a5a, emissiveIntensity: 0.4 });
+  const vc = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 7, 32), white); vc.position.set(cx - 50, Y + 3.5, cz - 38); vc.castShadow = vc.receiveShadow = true; scene.add(vc);
+  const dm = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 12, 0, 6.28, 0, Math.PI / 2), dome); dm.position.set(cx - 50, Y + 7, cz - 38); scene.add(dm);
+  // heliponto e jipes
+  flat(new THREE.MeshStandardMaterial({ map: signTex('H', '#3a3d40', '#e8e8e8', 256, 256), roughness: 0.8 }), 16, 16, cx + 85, cz - 50, 0.08);
+  const jeepMat = new THREE.MeshStandardMaterial({ color: 0x3f6a3a, roughness: 0.6 }), tire = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
+  for (const [x, z, r] of [[cx - 15, cz - 10, 0.3], [cx + 15, cz + 12, 2.5]]) {
+    const j = new THREE.Group(); j.position.set(x, Y, z); j.rotation.y = r; scene.add(j);
+    box(jeepMat, 2.2, 1.1, 4.2, 0, 1.1, 0, j); box(jeepMat, 2.1, 0.9, 2, 0, 2.05, -0.6, j); box(glass, 2, 0.7, 0.1, 0, 2.0, 0.42, j);
+    for (const [a, b] of [[-1, 1.3], [1, 1.3], [-1, -1.3], [1, -1.3]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.4, 14), tire); w.rotation.z = Math.PI / 2; w.position.set(a * 1.1, 0.5, b); w.castShadow = true; j.add(w); }
+  }
+  // postes de luz
+  for (let i = -2; i <= 2; i++) { box(post, 0.25, 6, 0.25, cx + i * 40, Y + 3, cz - 6); box(new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xfff2c0, emissiveIntensity: 1 }), 0.8, 0.3, 0.8, cx + i * 40, Y + 6.1, cz - 6); }
+  // recintos de exibição com dinossauros
+  for (const [kind, px, scaleK] of [['tri', -40, 2.6], ['stego', 45, 2.4]]) {
+    const pz = cz + 40, w = 44, d = 30;
+    for (let x = -w / 2; x <= w / 2; x += 4) for (const z of [-d / 2, d / 2]) box(post, 0.25, 4, 0.25, cx + px + x, Y + 2, pz + z);
+    for (let z = -d / 2; z <= d / 2; z += 4) for (const x of [-w / 2, w / 2]) box(post, 0.25, 4, 0.25, cx + px + x, Y + 2, pz + z);
+    for (const hgt of [1.3, 2.6, 3.8]) { box(wire, w, 0.08, 0.08, cx + px, Y + hgt, pz - d / 2); box(wire, w, 0.08, 0.08, cx + px, Y + hgt, pz + d / 2); box(wire, 0.08, 0.08, d, cx + px - w / 2, Y + hgt, pz); box(wire, 0.08, 0.08, d, cx + px + w / 2, Y + hgt, pz); }
+    const m = makeDino(kind); m.root.scale.setScalar(scaleK); scene.add(m.root);
+    showDinos.push({ m, x: cx + px, z: pz, r: Math.min(w, d) / 2 - 5, a: Math.random() * 6 });
+  }
+  // gente lá dentro: cientistas, tratadores e turistas passeando
+  for (let i = 0; i < 16; i++) {
+    const m = makeHuman(i); scene.add(m.root);
+    const hm = { m, x: cx + (Math.random() * 2 - 1) * (hx - 12), z: cz + (Math.random() * 2 - 1) * (hz - 12), tx: 0, tz: 0, wait: Math.random() * 3 };
+    hm.tx = hm.x; hm.tz = hm.z; insiders.push(hm);
+  }
+}
+function stepFacility(dt) {
+  const near = facDist(pos.x, pos.z) < 250 * Math.sqrt(me.size);
+  for (const h of insiders) {
+    h.m.root.visible = near; if (!near) continue;
+    const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz); let v = 0;
+    if (d < 0.5) { if ((h.wait -= dt) < 0) { h.wait = 2 + Math.random() * 6; h.tx = FAC.x + (Math.random() * 2 - 1) * (FAC.hx - 12); h.tz = FAC.z + (Math.random() * 2 - 1) * (FAC.hz - 12); if (Math.abs(h.tz - (FAC.z + 40)) < 18) h.tz = FAC.z; } }
+    else { v = 1.3; h.x += dx / d * v * dt; h.z += dz / d * v * dt; h.m.root.rotation.y = Math.atan2(dx, dz); }
+    h.m.root.position.set(h.x, FAC.h, h.z); animateDino(h.m, dt, v * 0.5, t);
+  }
+  for (const s of showDinos) {
+    s.m.root.visible = near; if (!near) continue;
+    s.a += dt * 0.08; const x = s.x + Math.cos(s.a) * s.r, z = s.z + Math.sin(s.a) * s.r * 0.6;
+    s.m.root.position.set(x, FAC.h, z); s.m.root.rotation.y = Math.atan2(-Math.sin(s.a), Math.cos(s.a) * 0.6); animateDino(s.m, dt, 0.3, t);
+  }
+}
 // Arco vermelho na borda da tela mostrando de onde veio o rugido do amigo.
 const arcEl = document.getElementById('roar-arc');
 function roarArc(x, z) {
@@ -984,7 +1134,7 @@ function roarArc(x, z) {
   arcEl.classList.remove('on'); void arcEl.offsetWidth; arcEl.classList.add('on');
 }
 // Mapinha: relevo, rios, montanha e ninho desenhados uma vez; pontinhos por cima.
-const mapEl = document.getElementById('mapa'), mg = mapEl.getContext('2d'), MS = 150;
+const mapEl = document.getElementById('mapa'), mg = mapEl.getContext('2d'), MS = 200;
 const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = MS;
 {
   const g = mapBase.getContext('2d'), im = g.createImageData(MS, MS);
@@ -992,11 +1142,12 @@ const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height
     const x = -(i / MS * 2 - 1) * WORLD, z = -(j / MS * 2 - 1) * WORLD, h = heightAt(x, z), k = (j * MS + i) * 4;
     let c;
     if (h < WATER) c = [60, 120, 150];
-    else if (h > 16) { const f = Math.min(1, (h - 16) / 20); c = [120 + f * 70, 110 + f * 75, 95 + f * 85]; }
-    else { const f = Math.min(1, Math.max(0, h / 22)); c = [70 + f * 80, 110 + f * 30, 55 + f * 40]; }
+    else if (h > 25) { const f = Math.min(1, (h - 25) / 40); c = [120 + f * 70, 110 + f * 75, 95 + f * 85]; }
+    else { const f = Math.min(1, Math.max(0, h / 30)); c = [70 + f * 80, 110 + f * 30, 55 + f * 40]; }
     im.data.set([c[0], c[1], c[2], 235], k);
   }
   g.putImageData(im, 0, 0);
+  { const [a, b] = toMap(FAC.x + FAC.hx, FAC.z + FAC.hz), [c, d] = toMap(FAC.x - FAC.hx, FAC.z - FAC.hz); g.fillStyle = 'rgba(150,150,140,.9)'; g.strokeStyle = '#e0b21e'; g.lineWidth = 1.5; g.fillRect(a, b, c - a, d - b); g.strokeRect(a, b, c - a, d - b); g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.fillText('🔬', (a + c) / 2 - 6, (b + d) / 2 + 4); }
   const [nx, ny] = toMap(0, 0); g.fillStyle = '#f4e3b0'; g.strokeStyle = '#5e4a30'; g.lineWidth = 2;
   g.beginPath(); g.arc(nx, ny, 5, 0, 7); g.fill(); g.stroke(); g.font = '11px sans-serif'; g.fillText('🥚', nx - 6, ny + 4);
 }
@@ -1014,7 +1165,7 @@ function drawMap(dt) {
   mapDot(pos.x, pos.z, player.heading, '#ff5a4a');
 }
 mapEl.onclick = () => mapEl.classList.toggle('big');
-renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); drawMap(dt); if (state === 'play') stepBits(dt); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); drawMap(dt); if (state === 'play') { stepBits(dt); stepFacility(dt); } renderer.render(scene, camera); });
 if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },

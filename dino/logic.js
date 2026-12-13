@@ -6,6 +6,7 @@ export const SPECIES = [
   { id: 'raptor', name: 'Velocirraptor', diet: 'carn', speed: 1.35, desc: 'Pequeno, esperto e muito rápido.' },
   { id: 'braqui', name: 'Braquiossauro', diet: 'herb', speed: 0.75, desc: 'Pescoço gigante, come no alto.' },
   { id: 'stego', name: 'Estegossauro', diet: 'herb', speed: 0.8, desc: 'Placas nas costas e cauda de espinhos.' },
+  { id: 'ptero', name: 'Pterossauro', diet: 'carn', speed: 1.1, fly: true, desc: 'Voa! Toque em VOAR para subir e de novo para pousar.' },
   { id: 'alien', name: 'Xenossauro', diet: 'oni', speed: 1.15, desc: 'Veio de outro planeta. Come de tudo e brilha no escuro.' },
 ];
 
@@ -44,6 +45,7 @@ export const PREY = {
   ovelha:   { name: 'ovelha', size: 0.75, meat: 5 },   // ovelha rende muito
   vaca:     { name: 'vaca', size: 1.4, meat: 1.4 },
   herbivoro:{ name: 'dinossauro herbívoro', size: 3, meat: 1.3 },
+  pessoa:   { name: 'pessoa', size: 0.5, meat: 2 },   // só aparece fora da cerca do parque
   carcaca:  { name: 'dinossauro grande', size: 0, meat: 3 },   // pedaço de um grandão derrotado
 };
 export const PLANT_VALUE = 0.4;
@@ -51,7 +53,7 @@ export const PLANT_VALUE = 0.4;
 // Quais bichos aparecem perto de um dinossauro desse tamanho: os que cabem na boca dele,
 // e o herbívoro grande que acompanha o tamanho do jogador.
 export function preyChoices(playerSize) {
-  const out = Object.keys(PREY).filter((k) => k !== 'herbivoro' && k !== 'carcaca' && PREY[k].size <= playerSize * 0.72 && PREY[k].size >= playerSize * 0.06);
+  const out = Object.keys(PREY).filter((k) => k !== 'herbivoro' && k !== 'carcaca' && k !== 'pessoa' && PREY[k].size <= playerSize * 0.72 && PREY[k].size >= playerSize * 0.06);
   if (playerSize >= 3.4) out.push('herbivoro');
   return out.length ? out : ['roedor'];
 }
