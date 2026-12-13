@@ -608,7 +608,7 @@ function update(dt) {
   t += dt;
   if (state === 'menu') {
     if (VIEW === null) preview.group.rotation.y += dt * 0.35; else preview.group.rotation.y = VIEW; animateDino(preview.dino, dt, 0, t);
-    const c = preview.group.position; if (VIEW === null) { camera.position.set(c.x + 7.5, c.y + 2.6, c.z + 2); camera.lookAt(c.x, c.y + 1.4, c.z - 1.6); } else if (Q.get('vista') === 'nuca') { camera.position.set(c.x + 4, c.y + 4.5, c.z); camera.lookAt(c.x - 1, c.y + 2.6, c.z); } else { camera.position.set(c.x + 8.5, c.y + 2.6, c.z); camera.lookAt(c.x, c.y + 2.1, c.z); }
+    const c = preview.group.position; if (VIEW === null) { camera.position.set(c.x + 10.5, c.y + 3.4, c.z + 3); camera.lookAt(c.x - 0.5, c.y + 2.2, c.z - 2.2); } else if (Q.get('vista') === 'nuca') { camera.position.set(c.x + 4, c.y + 4.5, c.z); camera.lookAt(c.x - 1, c.y + 2.6, c.z); } else { camera.position.set(c.x + 8.5, c.y + 2.6, c.z); camera.lookAt(c.x, c.y + 2.1, c.z); }
     sun.position.copy(c).addScaledVector(SUN_DIR, 60); sun.target.position.copy(c); sun.shadow.camera.left = sun.shadow.camera.bottom = -15; sun.shadow.camera.right = sun.shadow.camera.top = 15; sun.shadow.camera.updateProjectionMatrix();
     return;
   }
