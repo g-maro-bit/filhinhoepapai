@@ -4,6 +4,8 @@ Jogo 3D de navegador para dois: papai, filhinho e o Ezio sobem uma montanha junt
 
 **Jogar:** https://g-maro-bit.github.io/filhinhoepapai/
 
+**Jogo novo — Terra dos Dinos:** https://g-maro-bit.github.io/filhinhoepapai/dino/ (escolha um dinossauro, até um alienígena, nasça filhote e cresça comendo plantas e bichinhos menores).
+
 ## Como jogar juntos (dois tablets)
 
 1. Os dois abrem o link acima.

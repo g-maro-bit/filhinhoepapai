@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2b3a2a">
+<title>Terra dos Dinos</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div id="status">
+    <div id="who"><b id="sp-name"></b> · <span id="stage"></span></div>
+    <div class="bar grow"><i id="grow"></i></div>
+    <div class="bar hp"><i id="hp"></i></div>
+  </div>
+  <button id="menu-btn" aria-label="Menu">☰</button>
+  <div id="msg" hidden></div>
+  <div id="stick"><div id="knob"></div></div>
+  <button id="roar">RUGIR</button>
+  <div id="hint">Arraste aqui para andar · encoste na comida para comer</div>
+</div>
+
+<div id="menu">
+  <div class="top">
+    <h1>Terra dos Dinos</h1>
+    <p>Escolha seu dinossauro. Você nasce filhote: coma plantas e bichinhos menores para crescer. Cuidado com os grandões!</p>
+  </div>
+  <div id="cards"></div>
+  <div class="bottom">
+    <div id="pick-desc"></div>
+    <button id="start">Chocar o ovo</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
