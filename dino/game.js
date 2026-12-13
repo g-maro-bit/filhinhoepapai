@@ -189,78 +189,146 @@ const sph = new THREE.SphereGeometry(1, 24, 16);
 function blob(mat, sx, sy, sz, x = 0, y = 0, z = 0, parent) { const m = new THREE.Mesh(sph, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent?.add(m); return m; }
 function cone(mat, r, h, x, y, z, rx = 0, rz = 0, parent) { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; parent?.add(m); return m; }
 
-// Monta um dinossauro virado para +Z, com ~1,6 de comprimento no tamanho 1.
+// Coluna de cada espécie, do fim do rabo até a nuca: [z, y, largura, altura].
+// O corpo é uma pele só, esticada por essa linha, sem emendas de bolas.
+const SPINES = {
+  rex:    [[-1.45, 0.84, .015, .015], [-1.1, 0.90, .05, .06], [-.7, 0.98, .11, .13], [-.3, 1.06, .22, .25], [.05, 1.08, .29, .31], [.35, 1.10, .26, .29], [.55, 1.20, .17, .2], [.66, 1.32, .14, .17]],
+  raptor: [[-1.5, 0.64, .012, .012], [-1.1, 0.66, .04, .045], [-.7, 0.69, .08, .09], [-.3, 0.72, .15, .17], [0, 0.74, .2, .21], [.28, 0.78, .17, .19], [.42, 0.90, .1, .11], [.5, 1.04, .085, .095]],
+  alien:  [[-1.5, 0.76, .015, .015], [-1.1, 0.82, .05, .06], [-.7, 0.89, .1, .12], [-.3, 0.96, .2, .23], [.05, 0.99, .26, .28], [.35, 1.02, .23, .26], [.52, 1.16, .14, .16], [.6, 1.30, .12, .14]],
+  tri:    [[-1.3, .42, .015, .015], [-.95, .5, .06, .07], [-.6, .6, .16, .18], [-.25, .72, .34, .33], [.15, .72, .38, .36], [.45, .64, .3, .3], [.62, .56, .17, .19], [.72, .54, .14, .16]],
+  stego:  [[-1.35, .5, .015, .015], [-1.0, .62, .06, .07], [-.6, .78, .17, .2], [-.25, .86, .32, .36], [.15, .78, .33, .34], [.42, .62, .24, .25], [.58, .5, .12, .13], [.68, .45, .09, .1]],
+  braqui: [[-1.6, .55, .012, .012], [-1.2, .64, .05, .06], [-.8, .78, .13, .15], [-.35, .95, .36, .38], [.1, 1.0, .4, .4], [.42, 1.08, .26, .28], [.6, 1.38, .13, .15], [.72, 1.8, .1, .11], [.82, 2.15, .085, .09]],
+};
+const LEGS = { // [z, comprimento, grossura] das pernas de trás e (se tiver) da frente
+  rex: { back: [-.15, .95, .16] }, raptor: { back: [-.1, .62, .1] }, alien: { back: [-.15, .9, .14] },
+  tri: { back: [-.3, .66, .15], front: [.4, .6, .12] }, stego: { back: [-.3, .78, .15], front: [.38, .56, .11] }, braqui: { back: [-.35, .92, .17], front: [.4, 1.02, .16] },
+};
+const RINGS = 56, SEGS = 20, TAIL_END = -0.25; // atrás desse z é rabo e balança
+
+function loftBody(kind, pal) {
+  const pts = SPINES[kind];
+  const center = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(0, p[1], p[0])), false, 'centripetal');
+  const radii = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[2], p[3], 0)));
+  const pos = [], uv = [], col = [], idx = [];
+  const cs = new THREE.Color(pal.skin), cb = new THREE.Color(pal.belly), c = new THREE.Color();
+  const X = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3();
+  for (let i = 0; i <= RINGS; i++) {
+    const t = i / RINGS, p = center.getPoint(t), tan = center.getTangent(t), r = radii.getPoint(t);
+    up.crossVectors(tan, X).normalize().negate(); if (up.y < 0) up.negate();
+    for (let j = 0; j <= SEGS; j++) {
+      const a = j / SEGS * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      // seção um pouco achatada embaixo (barriga) e arredondada em cima
+      const h = r.y * (sa < 0 ? 0.85 : 1);
+      pos.push(p.x + ca * r.x, p.y + up.y * sa * h, p.z + up.z * sa * h);
+      uv.push(j / SEGS * 2, t * 3);
+      c.copy(cb).lerp(cs, Math.min(1, Math.max(0, sa * 1.6 + 0.75))); col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let i = 0; i < RINGS; i++) for (let j = 0; j < SEGS; j++) { const a = i * (SEGS + 1) + j, b = a + SEGS + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return { geo: g, base: Float32Array.from(pos), center, radii };
+}
+const sway = (z, amp) => z >= TAIL_END ? 0 : amp * Math.pow((TAIL_END - z) / 1.2, 1.6);
+
+const bodyMats = {};
+function bodyMat(pal) {
+  const key = pal.skin + '|' + pal.belly + '|' + !!pal.stripes + '|' + !!pal.glow;
+  if (!bodyMats[key]) {
+    const map = scaleTex(pal.stripes);
+    bodyMats[key] = new THREE.MeshStandardMaterial({ vertexColors: true, map, bumpMap: map, bumpScale: 1.4, roughness: pal.glow ? 0.45 : 0.82, metalness: pal.glow ? 0.2 : 0,
+      ...(pal.glow ? { emissive: new THREE.Color(0x34ffd2), emissiveMap: glowTex(), emissiveIntensity: 1.3 } : {}) });
+  }
+  return bodyMats[key];
+}
+// Membro liso: tubo afinando entre dois pontos.
+function limb(mat, r0, r1, len, parent, y = 0) {
+  const g = new THREE.CylinderGeometry(r1, r0, len, 12, 1); g.translate(0, -len / 2, 0);
+  const m = new THREE.Mesh(g, mat); m.position.y = y; m.castShadow = true; parent.add(m);
+  const knee = new THREE.Mesh(sph, mat); knee.scale.setScalar(r1); knee.position.y = -len; m.add(knee); knee.castShadow = true;
+  return m;
+}
+
+// Monta um dinossauro virado para +Z, com ~2 de comprimento no tamanho 1.
 function makeDino(kind, tint) {
   const pal = { ...PALETTE[kind] }; if (tint) Object.assign(pal, tint);
   const skin = skinMat(pal.skin, !!pal.stripes, !!pal.glow), belly = skinMat(pal.belly, false, false);
   const extra = pal.extra ? new THREE.MeshStandardMaterial({ color: pal.extra, roughness: 0.6, ...(pal.glow ? { emissive: pal.extra, emissiveIntensity: 2 } : {}) }) : skin;
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const biped = kind === 'rex' || kind === 'raptor' || kind === 'alien';
-  const hip = biped ? (kind === 'raptor' ? 0.5 : 0.62) : kind === 'braqui' ? 0.75 : 0.5;
-  const legs = [], tail = [];
-  // tronco
-  if (biped) { blob(skin, 0.3, 0.32, 0.55, 0, hip + 0.08, 0.05, body).rotation.x = -0.15; blob(belly, 0.24, 0.24, 0.45, 0, hip - 0.02, 0.08, body); }
-  else { const r = kind === 'braqui' ? [0.42, 0.42, 0.7] : [0.38, 0.34, 0.65]; blob(skin, r[0], r[1], r[2], 0, hip + 0.12, 0, body); blob(belly, r[0] * 0.85, r[1] * 0.7, r[2] * 0.85, 0, hip, 0, body); }
-  // pernas
-  const leg = (x, z, len, thick) => {
-    const g = new THREE.Group(); g.position.set(x, hip, z); body.add(g);
-    blob(skin, thick, len * 0.45, thick * 1.1, 0, -len * 0.25, 0, g);
-    const shin = new THREE.Group(); shin.position.set(0, -len * 0.5, 0); g.add(shin);
-    blob(skin, thick * 0.65, len * 0.32, thick * 0.65, 0, -len * 0.22, -0.03, shin);
-    blob(belly, thick * 0.8, 0.05, thick * 1.3, 0, -len * 0.48, 0.05, shin);
-    legs.push(g); return g;
+  const biped = !LEGS[kind].front, legs = [];
+  const loft = loftBody(kind, pal);
+  const hide = new THREE.Mesh(loft.geo, bodyMat(pal)); hide.castShadow = hide.receiveShadow = true; body.add(hide);
+  const at = (z) => { // ponto da coluna mais perto desse z
+    let best = 0; for (let i = 0; i <= 40; i++) { const t = i / 40; if (Math.abs(loft.center.getPoint(t).z - z) < Math.abs(loft.center.getPoint(best).z - z)) best = t; }
+    return { p: loft.center.getPoint(best), r: loft.radii.getPoint(best) };
   };
-  if (biped) { leg(0.2, 0.02, hip, 0.13); leg(-0.2, 0.02, hip, 0.13); }
-  else { const th = kind === 'braqui' ? 0.13 : 0.11; leg(0.22, 0.42, hip + 0.02, th); leg(-0.22, 0.42, hip + 0.02, th); leg(0.22, -0.38, hip, th); leg(-0.22, -0.38, hip, th); }
-  // cauda
-  let parent = body, tx = -0.5, tr = biped ? 0.22 : 0.25;
-  const segs = kind === 'raptor' || kind === 'braqui' ? 7 : 6;
-  for (let i = 0; i < segs; i++) {
-    const g = new THREE.Group(); g.position.set(0, i === 0 ? hip + 0.12 : 0, i === 0 ? tx : -0.22); parent.add(g);
-    blob(skin, tr, tr * 0.95, 0.17, 0, 0, -0.1, g); tr *= 0.78; g.rotation.x = i === 0 ? -0.08 : 0.03;
-    tail.push(g); parent = g;
-  }
-  if (kind === 'stego') { for (const s of [-1, 1]) for (const a of [0.5, -0.5]) cone(extra, 0.04, 0.4, s * 0.08, 0.05, -0.05, a, s * 1.2, tail[segs - 1]); }
-  // pescoço e cabeça
-  const neckBase = new THREE.Group(); neckBase.position.set(0, hip + (biped ? 0.25 : 0.18), biped ? 0.45 : 0.55); body.add(neckBase);
-  let headParent = neckBase;
-  if (kind === 'braqui') {
-    let p = neckBase;
-    for (let i = 0; i < 6; i++) { const g = new THREE.Group(); g.position.set(0, i ? 0.2 : 0, i ? 0.06 : 0); g.rotation.x = i ? -0.12 : -0.7; p.add(g); blob(skin, 0.13 - i * 0.012, 0.16, 0.13 - i * 0.012, 0, 0.1, 0, g); p = g; }
-    headParent = p;
-  } else blob(skin, 0.17, 0.2, 0.22, 0, 0, 0.05, neckBase).rotation.x = 0.6;
-  const head = new THREE.Group(); body.add(head);
-  if (kind === 'braqui') { headParent.add(head); head.position.set(0, 0.25, 0.08); head.rotation.x = 0.7; } else { neckBase.add(head); head.position.set(0, 0.12, 0.25); }
-  const hs = kind === 'rex' ? 1.25 : kind === 'braqui' ? 0.55 : kind === 'raptor' ? 0.8 : 0.95;
+  // pernas: coxa grossa que entra no corpo, canela e pé
+  const addLeg = (z, len, th, side) => {
+    const s = at(z), g = new THREE.Group(); g.position.set(side * s.r.x * 0.7, s.p.y - s.r.y * 0.2, z); body.add(g);
+    const thigh = limb(skin, th * 1.25, th * 0.7, len * 0.5, g);
+    const shin = new THREE.Group(); shin.position.y = -len * 0.5; g.add(shin);
+    limb(skin, th * 0.7, th * 0.5, (s.p.y - s.r.y * 0.2) - len * 0.5 - 0.03, shin);
+    const foot = new THREE.Mesh(sph, belly); foot.scale.set(th * 0.9, 0.045, th * 1.5); foot.position.set(0, -((s.p.y - s.r.y * 0.2) - len * 0.5) + 0.02, th * 0.5); foot.castShadow = true; shin.add(foot);
+    if (kind === 'raptor') cone(new THREE.MeshStandardMaterial({ color: 0x222018 }), 0.02, 0.1, 0, foot.position.y + 0.06, th * 1.3, 1.2, 0, shin);
+    legs.push(g); void thigh;
+  };
+  const L = LEGS[kind];
+  for (const sd of [1, -1]) addLeg(L.back[0], L.back[1], L.back[2], sd);
+  if (L.front) for (const sd of [1, -1]) addLeg(L.front[0], L.front[1], L.front[2], sd);
+  // bracinhos dos bípedes
+  if (biped) { const s = at(SPINES[kind][5][0]); for (const sd of [-1, 1]) { const a = new THREE.Group(); a.position.set(sd * s.r.x * 0.8, s.p.y - s.r.y * 0.35, s.p.z + 0.04); a.rotation.x = -0.9; body.add(a); limb(skin, 0.045, 0.03, kind === 'rex' ? 0.13 : 0.22, a); } }
+  // cabeça na ponta do pescoço
+  const last = SPINES[kind][SPINES[kind].length - 1];
+  const head = new THREE.Group(); head.position.set(0, last[1], last[0]); body.add(head);
+  const hs = { rex: 1.35, raptor: 0.85, alien: 1.15, tri: 1.1, stego: 0.7, braqui: 0.6 }[kind];
   const skull = new THREE.Group(); skull.scale.setScalar(hs); head.add(skull);
-  blob(skin, 0.17, 0.15, 0.27, 0, 0.03, 0.12, skull);
-  const jaw = new THREE.Group(); jaw.position.set(0, -0.04, -0.02); skull.add(jaw);
-  blob(belly, 0.13, 0.06, 0.24, 0, -0.03, 0.15, jaw);
-  if (species(kind).diet !== 'herb') for (let i = 0; i < 5; i++) for (const s of [-1, 1]) cone(toothMat, 0.012, 0.05, s * (0.1 - i * 0.005), -0.04, 0.12 + i * 0.05, Math.PI, 0, skull);
-  if (kind === 'alien') { for (const s of [-1, 1]) for (const k of [0, 1]) blob(alienEye, 0.03, 0.03, 0.03, s * 0.13, 0.09 - k * 0.05, 0.18 + k * 0.05, skull); }
-  else for (const s of [-1, 1]) blob(eyeMat, 0.03, 0.035, 0.03, s * 0.14, 0.09, 0.16, skull);
-  // detalhes de cada espécie
-  if (kind === 'rex' || kind === 'raptor' || kind === 'alien') for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.2, hip + 0.1, 0.35); body.add(a); blob(skin, 0.04, 0.04, kind === 'rex' ? 0.1 : 0.16, 0, -0.03, 0.06, a).rotation.x = 0.8; }
-  if (kind === 'raptor') { const claw = new THREE.MeshStandardMaterial({ color: 0x222018 }); for (const l of legs) cone(claw, 0.02, 0.1, 0, -hip * 0.95, 0.12, 1.2, 0, l.children[1]); }
+  // crânio liso: cunha arredondada que já começa na grossura do pescoço
+  const sk = new THREE.Mesh(sph, skin); sk.scale.set(0.15, 0.14, 0.27); sk.position.set(0, 0.02, 0.14); sk.castShadow = true; skull.add(sk);
+  const snout = new THREE.Mesh(sph, skin); snout.scale.set(0.1, 0.09, 0.16); snout.position.set(0, -0.01, 0.32); snout.castShadow = true; skull.add(snout);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.05, 0.02); skull.add(jaw);
+  const jm = new THREE.Mesh(sph, belly); jm.scale.set(0.11, 0.05, 0.28); jm.position.set(0, -0.02, 0.2); jm.castShadow = true; jaw.add(jm);
+  if (species(kind).diet !== 'herb') for (let i = 0; i < 6; i++) for (const s of [-1, 1]) cone(toothMat, 0.01, 0.045, s * (0.085 - i * 0.004), -0.06, 0.2 + i * 0.045, Math.PI, 0, skull);
+  if (kind === 'alien') { for (const s of [-1, 1]) for (const k of [0, 1]) blob(alienEye, 0.028, 0.028, 0.028, s * 0.12, 0.08 - k * 0.045, 0.2 + k * 0.06, skull); }
+  else for (const s of [-1, 1]) { blob(eyeMat, 0.028, 0.032, 0.028, s * 0.125, 0.08, 0.2, skull); }
   if (kind === 'tri') {
-    const frill = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20, 0, Math.PI), extra); frill.position.set(0, 0.12, -0.05); frill.rotation.x = -0.5; frill.material.side = THREE.DoubleSide; frill.castShadow = true; skull.add(frill);
-    for (const s of [-1, 1]) cone(toothMat, 0.03, 0.3, s * 0.09, 0.2, 0.18, 1.1, 0, skull);
-    cone(toothMat, 0.03, 0.14, 0, 0.12, 0.36, 1.2, 0, skull);
+    const frill = new THREE.Mesh(new THREE.CircleGeometry(0.34, 24, 0, Math.PI), new THREE.MeshStandardMaterial({ color: pal.extra, roughness: 0.7, side: THREE.DoubleSide })); frill.position.set(0, 0.1, -0.02); frill.rotation.x = -0.55; frill.castShadow = true; skull.add(frill);
+    for (const s of [-1, 1]) cone(toothMat, 0.03, 0.32, s * 0.08, 0.2, 0.2, 1.1, 0, skull);
+    cone(toothMat, 0.03, 0.13, 0, 0.1, 0.42, 1.2, 0, skull);
   }
-  if (kind === 'stego') for (let i = 0; i < 7; i++) { const t = i / 6; const p = cone(extra, 0.12 - Math.abs(t - 0.4) * 0.07, 0.36 - Math.abs(t - 0.4) * 0.2, 0, hip + 0.42 - Math.abs(t - 0.45) * 0.2, 0.45 - t * 1.0, 0, 0, body); p.scale.z = 0.25; }
-  if (kind === 'alien') { const crys = new THREE.MeshStandardMaterial({ color: 0x34ffd2, emissive: 0x34ffd2, emissiveIntensity: 2.2, roughness: 0.2 }); for (let i = 0; i < 8; i++) cone(crys, 0.05, 0.25 - i * 0.02, 0, hip + 0.42 - i * 0.04, 0.35 - i * 0.16, -0.4, 0, body); for (const s of [-1, 1]) cone(crys, 0.025, 0.22, s * 0.08, 0.22, 0.02, -0.9, s * 0.4, skull); }
-  return { root, body, head, jaw, legs, tail, biped, kind, phase: 0, chomp: 0 };
+  // placas e cristais nas costas, seguindo a coluna
+  const backDeco = [];
+  if (kind === 'stego' || kind === 'alien') {
+    const crys = kind === 'alien' ? new THREE.MeshStandardMaterial({ color: 0x34ffd2, emissive: 0x34ffd2, emissiveIntensity: 2.2, roughness: 0.2 }) : extra;
+    const n = kind === 'stego' ? 10 : 9;
+    for (let i = 0; i < n; i++) {
+      const z = 0.5 - i * (kind === 'stego' ? 0.17 : 0.2), s = at(z), big = kind === 'stego' ? (0.22 + s.r.y * 0.7) : 0.1 + s.r.y * 0.5;
+      const m = cone(crys, big * 0.42, big, (kind === 'stego' ? (i % 2 ? 0.04 : -0.04) : 0), s.p.y + s.r.y * 0.85 + big * 0.35, s.p.z, -0.15, 0, body);
+      if (kind === 'stego') m.scale.z = 0.22; backDeco.push(m);
+    }
+    if (kind === 'alien') for (const s of [-1, 1]) cone(crys, 0.025, 0.22, s * 0.08, 0.2, 0.02, -0.9, s * 0.4, skull);
+  }
+  if (kind === 'stego') { const tip = at(-1.2); for (const s of [-1, 1]) for (const a of [0.5, -0.4]) backDeco.push(cone(extra, 0.035, 0.38, s * 0.12, tip.p.y + 0.05, tip.p.z + a * 0.25, 0, s * 1.2, body)); }
+  backDeco.forEach((m) => { m.userData.x0 = m.position.x; });
+  return { root, body, head, jaw, legs, hide, loft, backDeco, biped, kind, phase: 0, chomp: 0, swayAmp: 0 };
 }
 
 function animateDino(d, dt, speed, t) {
   d.phase += dt * (2 + speed * 7);
   const w = Math.min(1, speed);
-  d.legs.forEach((l, i) => { const ph = d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0); l.rotation.x = Math.sin(ph) * 0.6 * w; l.children[1] && (l.children[1].rotation.x = Math.max(0, -Math.cos(ph)) * 0.6 * w); });
-  d.body.position.y = Math.abs(Math.sin(d.phase)) * 0.03 * w + Math.sin(t * 2) * 0.006;
-  d.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * 1.6 + d.phase * 0.5 - i * 0.6) * (0.06 + 0.05 * w); });
+  d.legs.forEach((l, i) => { const ph = d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0); l.rotation.x = Math.sin(ph) * 0.55 * w; l.children[1].rotation.x = Math.max(0, -Math.cos(ph)) * 0.6 * w; });
+  d.body.position.y = Math.abs(Math.sin(d.phase)) * 0.025 * w + Math.sin(t * 2) * 0.005;
   d.head.rotation.x = Math.sin(d.phase * 2) * 0.04 * w + Math.sin(t * 0.9) * 0.03;
   d.chomp = Math.max(0, d.chomp - dt * 4);
   d.jaw.rotation.x = Math.sin(Math.min(1, d.chomp) * Math.PI) * 0.6 + (d.roar || 0) * 0.7;
+  // rabo balança dobrando a própria pele (sem emenda)
+  const amp = (0.08 + 0.1 * w) * Math.sin(t * 1.6 + d.phase * 0.5);
+  if (Math.abs(amp - d.swayAmp) < 0.002) return;
+  d.swayAmp = amp;
+  const p = d.hide.geometry.attributes.position, b = d.loft.base;
+  for (let i = 0; i < p.count; i++) { const z = b[i * 3 + 2]; if (z < TAIL_END) p.setX(i, b[i * 3] + sway(z, amp)); }
+  p.needsUpdate = true;
+  for (const m of d.backDeco) if (m.position.z < TAIL_END) m.position.x = m.userData.x0 + sway(m.position.z, amp);
 }
 
 // ---------- som ----------
@@ -298,7 +366,8 @@ function readInput() {
 }
 
 // ---------- estado do jogo ----------
-let state = 'menu', picked = 'rex', player = null, me = null, msgTimer = 0, camYaw = 0, roarCd = 0, hurtCd = 0;
+const Q = new URLSearchParams(location.search), VIEW = Q.has('vista') ? { frente: Math.PI / 2, lado: 0, costas: -Math.PI / 2 }[Q.get('vista')] ?? 0 : null;
+let state = 'menu', picked = Q.get('dino') || 'rex', player = null, me = null, msgTimer = 0, camYaw = 0, roarCd = 0, hurtCd = 0;
 const pos = new THREE.Vector3(), critters = [], plants = [];
 const hud = document.getElementById('hud'), menu = document.getElementById('menu');
 const ui = { name: document.getElementById('sp-name'), stage: document.getElementById('stage'), grow: document.getElementById('grow'), hp: document.getElementById('hp'), msg: document.getElementById('msg') };
@@ -322,6 +391,7 @@ for (const s of SPECIES) {
 preview.group.position.set(4, heightAt(4, 4), 4);
 showPreview(picked);
 document.getElementById('start').onclick = start;
+if (VIEW !== null) menu.hidden = true;
 document.getElementById('menu-btn').onclick = () => { state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
 document.getElementById('roar').onclick = roar;
 
@@ -383,8 +453,8 @@ function moveBlocked(x, z, r) { for (const s of solids) { const dx = x - s.x, dz
 function update(dt) {
   t += dt;
   if (state === 'menu') {
-    preview.group.rotation.y += dt * 0.35; animateDino(preview.dino, dt, 0, t);
-    const c = preview.group.position; camera.position.set(c.x + 7.5, c.y + 2.6, c.z + 2); camera.lookAt(c.x, c.y + 1.4, c.z - 1.6);
+    if (VIEW === null) preview.group.rotation.y += dt * 0.35; else preview.group.rotation.y = VIEW; animateDino(preview.dino, dt, 0, t);
+    const c = preview.group.position; if (VIEW === null) { camera.position.set(c.x + 7.5, c.y + 2.6, c.z + 2); camera.lookAt(c.x, c.y + 1.4, c.z - 1.6); } else { camera.position.set(c.x + 8.5, c.y + 2.6, c.z); camera.lookAt(c.x, c.y + 2.1, c.z); }
     sun.position.copy(c).addScaledVector(SUN_DIR, 60); sun.target.position.copy(c); sun.shadow.camera.left = sun.shadow.camera.bottom = -15; sun.shadow.camera.right = sun.shadow.camera.top = 15; sun.shadow.camera.updateProjectionMatrix();
     return;
   }
@@ -467,4 +537,4 @@ function onAte(r) {
 let flashEl; function flash() { flashEl ||= Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;inset:0;background:rgba(200,0,0,.35);pointer-events:none;transition:opacity .4s;opacity:0' }); flashEl.style.opacity = 1; setTimeout(() => flashEl.style.opacity = 0, 80); }
 
 renderer.setAnimationLoop(() => { update(Math.min(clock.getDelta(), 0.05)); renderer.render(scene, camera); });
-window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };
+if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };
