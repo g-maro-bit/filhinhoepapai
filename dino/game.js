@@ -160,18 +160,23 @@ function mergeGeos(list) {
 // capim em volta do jogador (reposicionado quando ele anda)
 const grassTex = canvasTex(64, (g, n) => { g.clearRect(0, 0, n, n); for (let i = 0; i < 9; i++) { const x = 6 + i * 6.4; g.strokeStyle = `rgb(${70 + i * 6},${105 + i * 5},40)`; g.lineWidth = 3; g.beginPath(); g.moveTo(x, n); g.quadraticCurveTo(x + 4, n * 0.5, x + (i % 2 ? 9 : -6), 4 + (i % 3) * 8); g.stroke(); } });
 const grassGeo = (() => { const a = new THREE.PlaneGeometry(1.2, 0.8); a.translate(0, 0.4, 0); const b = a.clone().rotateY(Math.PI / 2); return mergeGeos([a, b]); })();
-const GRASS_N = 7000;
+const GRASS_N = 5600;
 const grass = new THREE.InstancedMesh(grassGeo, new THREE.MeshStandardMaterial({ map: grassTex, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xaabb88, roughness: 1 }), GRASS_N);
-grass.receiveShadow = true; scene.add(grass);
+grass.receiveShadow = true; grass.frustumCulled = false; scene.add(grass);
 let grassAt = { x: 1e9, z: 1e9 };
+// O capim fica preso a uma grade fixa do mapa: ao andar, os tufos de perto continuam no mesmo lugar
+// (antes eram sorteados de novo, e o conjunto inteiro sumia quando a câmera saía da área antiga).
 function placeGrass(cx, cz) {
-  grassAt = { x: cx, z: cz }; const o = new THREE.Object3D(); let n = 0;
-  for (let i = 0; i < GRASS_N; i++) {
-    const x = cx + (Math.random() * 2 - 1) * 55, z = cz + (Math.random() * 2 - 1) * 55, y = heightAt(x, z);
-    o.position.set(x, y - 0.05, z); o.rotation.y = Math.random() * 6.28; o.scale.setScalar(y < WATER + 0.4 || fbm(x * 0.04, z * 0.04) < 0.38 ? 0 : 0.6 + Math.random() * 0.9);
+  grassAt = { x: cx, z: cz }; const o = new THREE.Object3D(), CELL = 1.25, R = 52; let n = 0;
+  const gx0 = Math.floor((cx - R) / CELL), gz0 = Math.floor((cz - R) / CELL), cells = Math.ceil(2 * R / CELL);
+  for (let i = 0; i <= cells && n < GRASS_N; i++) for (let j = 0; j <= cells && n < GRASS_N; j++) {
+    const gx = gx0 + i, gz = gz0 + j, x = (gx + hash(gx, gz)) * CELL, z = (gz + hash(gz + 7.3, gx)) * CELL;
+    if ((x - cx) ** 2 + (z - cz) ** 2 > R * R) continue;
+    const y = heightAt(x, z), bare = y < WATER + 0.4 || fbm(x * 0.04, z * 0.04) < 0.38;
+    o.position.set(x, y - 0.05, z); o.rotation.y = hash(gx * 3.1, gz) * 6.28; o.scale.setScalar(bare ? 0 : 0.6 + hash(gz, gx * 1.7) * 0.9);
     o.updateMatrix(); grass.setMatrixAt(n++, o.matrix);
   }
-  grass.instanceMatrix.needsUpdate = true;
+  grass.count = n; grass.instanceMatrix.needsUpdate = true;
 }
 
 // ninho
@@ -583,12 +588,21 @@ function spawnCritter(threat) {
   let x, z, n = 0;
   do { const a = Math.random() * 6.28, rr = (threat ? 45 : 18) * Math.sqrt(me.size) + Math.random() * 40 * Math.sqrt(me.size); x = pos.x + Math.cos(a) * rr; z = pos.z + Math.sin(a) * rr; } while ((heightAt(x, z) < WATER || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30 || Math.hypot(x, z) < 14) && n++ < 20);
   model.root.scale.setScalar(size * ({ roedor: 2, lagarto: 1.4, ovelha: 1.8, vaca: 1.3 }[type] || 1)); scene.add(model.root);
-  critters.push({ kind: 'critter', type, size, model, x, z, heading: Math.random() * 6.28, speed: 0, wander: 0, threat, bite: 0 });
+  critters.push({ id: ++critterId, kind: 'critter', type, size, model, x, z, heading: Math.random() * 6.28, speed: 0, wander: 0, threat, bite: 0 });
 }
 
 const marker = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, depthWrite: false }));
 marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
 function flashModel(m) { m.root.traverse((o) => { if (o.isMesh && o.material.emissive && !o.userData.hit) { o.userData.hit = true; const e = o.material; const old = e.emissiveIntensity; o.material = e.clone(); o.material.emissive = new THREE.Color(0xff2a1a); o.material.emissiveIntensity = 0.8; setTimeout(() => { o.material.dispose(); o.material = e; e.emissiveIntensity = old; o.userData.hit = false; }, 160); } }); }
+
+// Lutar: cada mordida tira um pouco; quanto maior você, mais forte. Sem vida, o grandão foge de vez.
+let critterId = 0;
+const hitPower = () => me.size;
+function hitPredator(c, power, mine) {
+  c.php ??= c.size * 3; c.php -= power; c.scared = 0.6; flashModel(c.model);
+  if (c.php <= 0 && !c.fled) { c.fled = true; c.threat = false; say(mine ? `Você espantou o ${species(c.type).name}! 💪` : `Seu amigo espantou o ${species(c.type).name}! 💪`, 3); sound('grow'); }
+  else if (mine) say('Acertou! ⚔️', 0.8);
+}
 
 function roar() {
   if (state !== 'play' || roarCd > 0) return;
@@ -649,10 +663,13 @@ function update(dt) {
   let target = null, best = 1e9;
   for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.2 * size + c.size * 0.6 + 0.4 && canEat(me, c) && d < best) { best = d; target = c; } }
   if (!target) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 1.0 * size + p.size * 0.5 + 0.3 && canEat(me, p) && d < best) { best = d; target = p; } }
-  const icon = target ? (target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
-  if (eatBtn.dataset.icon !== icon) { eatBtn.dataset.icon = icon; eatBtn.firstChild.textContent = icon; eatBtn.lastChild.textContent = icon === '💧' ? 'BEBER' : 'COMER'; }
-  eatBtn.classList.toggle('off', !target && !mouthWet); eatBtn.classList.toggle('ready', !!target);
-  marker.visible = !!target;
+  let foe = null; best = 1e9;
+  if (!target) for (const c of [...critters, ...ghostList()]) { if (c.fled || !(c.threat || c.ghost)) continue; const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.3 * size + c.size * 0.7 + 0.4 && d < best) { best = d; foe = c; } }
+  const icon = foe ? '⚔️' : target ? (target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
+  if (eatBtn.dataset.icon !== icon) { eatBtn.dataset.icon = icon; eatBtn.firstChild.textContent = icon; eatBtn.lastChild.textContent = icon === '💧' ? 'BEBER' : icon === '⚔️' ? 'ATACAR' : 'COMER'; }
+  eatBtn.classList.toggle('off', !target && !foe && !mouthWet); eatBtn.classList.toggle('ready', !!(target || foe)); eatBtn.classList.toggle('fight', !!foe);
+  marker.visible = !!(target || foe); marker.material.color.set(foe ? 0xff4030 : 0xffe08a);
+  if (foe && !target) { marker.position.set(foe.x, heightAt(foe.x, foe.z) + 0.05, foe.z); marker.scale.setScalar(foe.size * 0.8); }
   if (target) { const tx = target.kind === 'plant' ? target.x : target.x, tz = target.z, r = target.size * 0.7 + 0.2; marker.position.set(tx, heightAt(tx, tz) + 0.05, tz); marker.scale.setScalar(r * (1 + Math.sin(t * 6) * 0.08)); }
   biteCd -= dt;
   if ((eatHeld || eatPress) && target && biteCd <= 0) {
@@ -665,6 +682,10 @@ function update(dt) {
       else say(`Mordeu! Falta${target.hp > 1 ? 'm' : ''} ${target.hp} 🍖`, 0.9);
     }
   }
+  if (foe && (eatHeld || eatPress) && biteCd <= 0) {
+    eatPress = false; biteCd = 0.5; player.chomp = 1; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
+    if (foe.ghost) netSend({ t: 'hit', id: foe.id, p: hitPower() }); else hitPredator(foe, hitPower(), true);
+  }
   if (!target) eatPress = false;
 
   // bichos
@@ -673,8 +694,8 @@ function update(dt) {
     const threat = isThreat(me, c), prey = canEat(me, c);
     let want = c.heading, run = 0;
     c.scared = Math.max(0, (c.scared || 0) - dt);
-    if (c.scared > 0 || (prey && d < 10 * Math.sqrt(c.size) + 4 * size)) { want = Math.atan2(-dx, -dz); run = 1; }
-    else if (threat && d < 26 * Math.sqrt(c.size)) { want = Math.atan2(dx, dz); run = 0.85; }
+    if (c.fled || c.scared > 0 || (prey && d < 10 * Math.sqrt(c.size) + 4 * size)) { want = Math.atan2(-dx, -dz); run = 1; }
+    else if (threat && d < 26 * Math.sqrt(c.size)) { want = Math.atan2(dx, dz); run = 0.85; c.chasing = 1.5; if (!c.warned) { c.warned = true; say(`Cuidado! Um ${species(c.type).name} grande está te caçando! ⚔️ ATACAR ou 🏃 CORRER`, 3.5); } }
     else { c.wander -= dt; if (c.wander < 0) { c.wander = 2 + Math.random() * 4; c.heading += (Math.random() - 0.5) * 2; c.walk = Math.random() < 0.6 ? 0.35 : 0; } want = c.heading; run = c.walk || 0; }
     let dh = ((want - c.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI; c.heading += dh * Math.min(1, dt * 4);
     if (c.freeze > 0) { c.freeze -= dt; run = 0; }
@@ -684,8 +705,9 @@ function update(dt) {
     c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading;
     if (d < 70 * Math.sqrt(size)) animateDino(c.model, dt, run * 1.2, t + i);
     c.bite -= dt;
-    if (threat && d < c.size * 0.75 + size * 0.4 && c.bite < 0 && hurtCd < 0) {
-      c.bite = 1.2; c.model.chomp = 1; hurtCd = 0.6; sound('hurt', c.size); flash();
+    c.chasing = Math.max(0, (c.chasing || 0) - dt);
+    if (threat && !c.fled && d < c.size * 0.75 + size * 0.4 && c.bite < 0 && hurtCd < 0) {
+      c.bite = 1.2; c.model.chomp = 1; hurtCd = 0.6; sound('hurt', c.size); flash(); netSend({ t: 'e', k: 'ouch' });
       if (hurt(me, 22)) { pos.set(0, heightAt(0, 0), 2); player.root.position.copy(pos); say('Ai! Você fugiu de volta para o ninho 🥚', 3); }
     }
     if (d > 140 * Math.sqrt(size)) { scene.remove(c.model.root); critters.splice(i, 1); }
@@ -695,7 +717,7 @@ function update(dt) {
   while (plants.length < plantWant) spawnPlant(true);
   const preds = critters.filter((c) => c.threat).length, preys = critters.length - preds;
   if (preys < preyWant) spawnCritter(false); if (preds < predWant) spawnCritter(true);
-  if (Math.hypot(pos.x - grassAt.x, pos.z - grassAt.z) > 25) placeGrass(pos.x, pos.z);
+  if (Math.hypot(pos.x - grassAt.x, pos.z - grassAt.z) > 12) placeGrass(pos.x, pos.z);
 
   // câmera atrás, mais longe quanto maior
   // câmera: segue devagar para trás do dinossauro quando ele anda numa direção;
@@ -737,7 +759,9 @@ let net = null, friend = null, netTimer = 0;
 const roomEl = document.getElementById('room');
 function netSend(obj) { net?.send(obj); }
 function closeNet() { net?.close(); net = null; dropFriend(); roomEl.hidden = true; }
-function dropFriend() { if (friend) scene.remove(friend.model.root, friend.tag); friend = null; }
+const ghosts = new Map();
+function ghostList() { return [...ghosts.values()].filter((g) => !g.fled); }
+function dropFriend() { if (friend) scene.remove(friend.model.root, friend.tag); friend = null; for (const g of ghosts.values()) scene.remove(g.model.root); ghosts.clear(); }
 function openRoom(asHost, code) {
   closeNet();
   net = createNet({
@@ -759,7 +783,13 @@ function makeTag() {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); sp.scale.set(1, 0.5, 1); return sp;
 }
 function onNet(m) {
-  if (m.t === 'e' && friend) { if (m.k === 'roar') { friend.model.roar = 1; sound('roar', friend.size); } else friend.model.chomp = 1; return; }
+  if (m.t === 'hit') { const c = critters.find((k) => k.id === m.id); if (c) hitPredator(c, m.p, false); return; }
+  if (m.t === 'e' && friend) {
+    if (m.k === 'roar') { friend.model.roar = 1; sound('roar', friend.size); }
+    else if (m.k === 'ouch') { flashModel(friend.model); if (!friend.ouchSaid || t - friend.ouchSaid > 6) { friend.ouchSaid = t; say('Seu amigo está sendo atacado! ⚔️ Vá ajudar!', 3); } }
+    else friend.model.chomp = 1;
+    return;
+  }
   if (m.t !== 's') return;
   if (!friend || friend.sp !== m.sp || friend.q !== m.q) {
     dropFriend();
@@ -767,12 +797,21 @@ function onNet(m) {
     scene.add(friend.model.root, friend.tag);
   }
   Object.assign(friend, { tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r });
+  // grandões que estão caçando o amigo: aparecem aqui também, e dá para atacar
+  const seen = new Set();
+  for (const [id, kind, x, z, h, sz, v, fled] of m.pr || []) {
+    seen.add(id); let g = ghosts.get(id);
+    if (!g) { g = { id, ghost: true, kind: 'critter', type: kind, model: makeDino(kind, { skin: 0x4a3c2c, belly: 0x8a7a60, stripes: true }), x, z, h, size: sz }; ghosts.set(id, g); scene.add(g.model.root); }
+    Object.assign(g, { tx: x, tz: z, th: h, size: sz, spd: v, fled });
+  }
+  for (const [id, g] of ghosts) if (!seen.has(id)) { scene.remove(g.model.root); ghosts.delete(id); }
 }
 function stepNet(dt) {
   if (!net) return;
   if ((netTimer -= dt) <= 0 && player && state === 'play') {
     netTimer = 0.08;
-    netSend({ t: 's', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5 });
+    netSend({ t: 's', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5,
+      pr: critters.filter((c) => c.threat && (c.chasing > 0 || c.fled) && Math.hypot(c.x - pos.x, c.z - pos.z) < 60 * Math.sqrt(me.size)).slice(0, 4).map((c) => [c.id, c.type, +c.x.toFixed(2), +c.z.toFixed(2), +c.heading.toFixed(2), +c.size.toFixed(2), c.fled ? 1 : 0.85, c.fled ? 1 : 0]) });
   }
   if (!friend || friend.tx === undefined) return;
   const k = 1 - Math.exp(-dt * 10), f = friend;
@@ -781,7 +820,14 @@ function stepNet(dt) {
   f.model.root.position.set(f.x, f.y, f.z); f.model.root.rotation.y = f.h; f.model.root.scale.setScalar(f.size);
   f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2);
   animateDino(f.model, dt, f.spd || 0, t);
+  for (const g of ghosts.values()) {
+    g.x += (g.tx - g.x) * k; g.z += (g.tz - g.z) * k; g.h += ((((g.th - g.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
+    g.model.root.position.set(g.x, heightAt(g.x, g.z), g.z); g.model.root.rotation.y = g.h; g.model.root.scale.setScalar(g.size);
+    animateDino(g.model, dt, g.spd * 1.2, t);
+  }
   f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
 }
 renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; camera.position.set(x + 6, pos.y + 4, zc + 24); }, cam(y, p) { camDrag.yaw = y; camDrag.pitch = p; camDrag.idle = 0; }, get y() { return pos.y; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 1.3 * me.size; pos.z = c.z; c.x = pos.x + 1.3 * me.size; c.freeze = 2; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };
+if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get resting() { return resting; }, pred() { spawnCritter(true); const c = critters[critters.length - 1]; c.x = pos.x + 6; c.z = pos.z; return c.id; }, predInfo() { return critters.filter((c) => c.threat || c.fled).map((c) => ({ id: c.id, php: c.php, fled: !!c.fled })); },
+  ghosts() { return [...ghosts.values()].map((g) => ({ id: g.id, x: g.x, z: g.z })); }, goTo(x, z, h) { pos.x = x; pos.z = z; player.heading = h; camYaw = h; }, get pos() { return { x: pos.x, z: pos.z }; },
+  get button() { return eatBtn.textContent; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; camera.position.set(x + 6, pos.y + 4, zc + 24); }, cam(y, p) { camDrag.yaw = y; camDrag.pitch = p; camDrag.idle = 0; }, get y() { return pos.y; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 1.3 * me.size; pos.z = c.z; c.x = pos.x + 1.3 * me.size; c.freeze = 2; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };
