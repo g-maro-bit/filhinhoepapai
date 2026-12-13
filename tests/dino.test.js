@@ -44,7 +44,7 @@ test('planta rende pouco, carne do mesmo tamanho rende mais (até pro alien)', (
 
 test('filhote só vê bicho pequeno; grandão vê vaca e herbívoro', () => {
   assert.deepEqual(preyChoices(1), ['roedor', 'lagarto', 'compy']);
-  assert.ok(preyChoices(3).includes('vaca') && preyChoices(3).includes('herbivoro'));
+  assert.ok(preyChoices(4.4).includes('vaca') && preyChoices(4.4).includes('herbivoro'));
 });
 
 test('correr dá sede e fome; beber mata a sede; descansar cura', () => {

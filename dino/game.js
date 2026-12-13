@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createNet } from '../js/net.js';
 import { makeCode, normalizeCode } from '../js/protocol.js';
-import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, predatorSize, preyChoices, preySize, stepNeeds } from './logic.js';
+import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, CARCASS_BITES, carcassPiece, predatorSize, preyChoices, preySize, stepNeeds, sizeForFood } from './logic.js';
 
 // ---------- ruído e terreno ----------
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -631,22 +631,51 @@ function people() {
 }
 // Mordida de alguém (eu ou o amigo) num bicho ou planta. Devolve a comida, se comeu.
 function applyBite(c, who) {
-  if (c.kind === 'plant') { if (!plants.includes(c) || !canEat(who, c)) return {}; removePlant(c); return { food: { kind: 'plant', size: c.size } }; }
+  if (c.kind === 'plant') { if (!plants.includes(c) || !canEat(who, c)) return {}; chunks(c.x, c.z, c.size, 0x5d8a2e); removePlant(c); return { food: { kind: 'plant', size: c.size } }; }
   if (!critters.includes(c)) return {};
+  if (c.dead) { // grandão derrotado: vários pedaços, cada um rende muito
+    c.meat = (c.meat ?? CARCASS_BITES) - 1; chunks(c.x, c.z, c.size, 0x8a1c14); c.model.root.scale.multiplyScalar(0.94);
+    if (c.meat <= 0) { removeCritter(c); return { food: carcassPiece(who.size), msg: 'Comeu tudo! Que banquete! 🍖🍖', long: true }; }
+    return { food: carcassPiece(who.size), msg: `Nhac! Falta${c.meat > 1 ? 'm' : ''} ${c.meat} pedaço${c.meat > 1 ? 's' : ''} 🍖` };
+  }
   if (!c.fled && isThreat(who, c)) {
-    c.php ??= c.size * 3; c.php -= who.size; c.scared = 0.6; flashModel(c.model);
+    c.php ??= c.size * 5; c.php -= who.size; c.scared = 0.6; flashModel(c.model);
+    if (c.php <= 0 && who.diet !== 'herb') { // carnívoro (ou alienígena) derruba o grandão e pode comer
+      killCritter(c); sound('grow');
+      if (!who.local) say(`Seu amigo derrubou o ${species(c.type).name}! Venham comer 🍖`, 3);
+      return { msg: `Você derrubou o ${species(c.type).name}! Agora COMA 🍖`, long: true };
+    }
     if (c.php <= 0) { c.fled = true; if (!who.local) say(`Seu amigo espantou o ${species(c.type).name}! 💪`, 3); sound('grow'); return { msg: `Você espantou o ${species(c.type).name}! 💪`, long: true }; }
     return { msg: 'Acertou! ⚔️' };
   }
   if (!canEat(who, c)) return {};
-  c.hp ??= bitesFor(who.size, c.size); c.hp--; c.scared = 3; flashModel(c.model);
+  c.hp ??= bitesFor(who.size, c.size); c.hp--; c.scared = 3; flashModel(c.model); chunks(c.x, c.z, c.size, 0x8a1c14);
   if (c.hp > 0) return { msg: `Mordeu! Falta${c.hp > 1 ? 'm' : ''} ${c.hp} 🍖` };
-  removeCritter(c); return { food: { kind: 'critter', type: c.type, size: c.size } };
+  vanish(c); return { food: { kind: 'critter', type: c.type, size: c.size } };
+}
+// Grandão derrotado: tomba de lado e fica parado, virando comida.
+function killCritter(c) { c.dead = true; c.threat = false; c.run = 0; c.fall = 0; c.model.chomp = 0; }
+function layDead(c, dt) { c.fall = Math.min(1, (c.fall || 0) + dt * 1.5); c.model.root.rotation.z = c.fall * Math.PI / 2 * 0.95; c.model.root.position.y = heightAt(c.x, c.z) + c.fall * c.size * 0.35; }
+// Último pedaço: o bicho encolhe e some em vez de sumir de repente.
+const fading = [];
+function vanish(c) { const i = critters.indexOf(c); if (i >= 0) critters.splice(i, 1); fading.push({ root: c.model.root, k: 1 }); if (c.tag) scene.remove(c.tag); }
+// Pedacinhos voando da mordida (vermelho na carne, verde na planta).
+const bits = [], bitGeo = new THREE.BoxGeometry(1, 1, 1);
+function chunks(x, z, size, color) {
+  if (Math.hypot(x - pos.x, z - pos.z) > 60 * Math.sqrt(me.size)) return;
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), y = heightAt(x, z) + Math.max(0.3, size * 0.5);
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(bitGeo, mat); const s = (0.06 + Math.random() * 0.08) * Math.max(1, me.size * 0.6); m.scale.setScalar(s); m.position.set(x, y, z); scene.add(m);
+    bits.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 3, 2 + Math.random() * 3, (Math.random() - 0.5) * 3).multiplyScalar(Math.max(1, Math.sqrt(me.size) * 0.8)), life: 0.8 + Math.random() * 0.4 }); }
+}
+function stepBits(dt) {
+  for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.life -= dt; b.v.y -= 9.8 * dt * Math.max(1, Math.sqrt(me.size) * 0.8); b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += dt * 8; if (b.life <= 0) { scene.remove(b.m); bits.splice(i, 1); } }
+  for (let i = fading.length - 1; i >= 0; i--) { const f = fading[i]; f.k -= dt * 2.5; f.root.scale.multiplyScalar(Math.max(0.01, 1 - dt * 5)); if (f.k <= 0) { scene.remove(f.root); fading.splice(i, 1); } }
 }
 function stepWorld(dt) {
   const ps = people();
   for (let i = critters.length - 1; i >= 0; i--) {
     const c = critters[i];
+    if (c.dead) { c.rot = (c.rot || 0) + dt; if (c.rot > 120) removeCritter(c); layDead(c, dt); continue; }
     // quem está mais perto: foge de quem pode comer, caça quem é menor
     let near = null, nd = 1e9; for (const p of ps) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < nd) { nd = d; near = p; } }
     const dx = near.x - c.x, dz = near.z - c.z, d = nd;
@@ -682,7 +711,7 @@ function stepWorld(dt) {
     const r = 70 * Math.sqrt(p.size), near = (o) => Math.hypot(o.x - p.x, o.z - p.z) < r;
     const plantWant = p.diet === 'carn' ? 40 : 70, preyWant = p.diet === 'herb' ? 16 : 28, predWant = [1, 1, 1, 2, 2][stageOf(p.size)];
     let np = plants.filter(near).length; while (np++ < plantWant && plants.length < 220) spawnPlant(p);
-    const cs = critters.filter(near), preds = critters.filter((c) => c.threat && !c.fled && Math.hypot(c.x - p.x, c.z - p.z) < 130 * Math.sqrt(p.size)).length;
+    const cs = critters.filter(near), preds = critters.filter((c) => c.threat && !c.fled && !c.dead && Math.hypot(c.x - p.x, c.z - p.z) < 130 * Math.sqrt(p.size)).length;
     const preysNear = cs.filter((c) => !c.threat).length;
     for (let k = preysNear; k < Math.min(preyWant, preysNear + 3) && critters.length < 90; k++) spawnCritter(false, p);
     if (preds < predWant && critters.length < 90) spawnCritter(true, p);
@@ -698,21 +727,23 @@ function stepGuestWorld(dt) {
   critters.forEach((c, i) => {
     c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; c.heading += ((((c.th - c.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
     c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading; placeTag(c);
+    if (c.dead) return layDead(c, dt);
     if (Math.hypot(c.x - pos.x, c.z - pos.z) < 70 * Math.sqrt(me.size)) animateDino(c.model, dt, (c.run || 0) * 1.2, t + i);
   });
 }
 function worldSnapshot() {
-  return { t: 'w', cr: critters.map((c) => [c.id, c.type, c.mk, c.ti, c.threat ? 1 : 0, +c.size.toFixed(3), +c.x.toFixed(2), +c.z.toFixed(2), +c.heading.toFixed(2), +(c.run || 0).toFixed(2), c.fled ? 1 : 0, c.model.chomp > 0.8 ? 1 : 0]) };
+  return { t: 'w', cr: critters.map((c) => [c.id, c.type, c.mk, c.ti, c.threat ? 1 : 0, +c.size.toFixed(3), +c.x.toFixed(2), +c.z.toFixed(2), +c.heading.toFixed(2), +(c.run || 0).toFixed(2), c.fled ? 1 : 0, c.model.chomp > 0.8 ? 1 : 0, c.dead ? 1 : 0, c.meat ?? CARCASS_BITES]) };
 }
 function plantSnapshot() { return { t: 'pl', pl: plants.map((p) => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.size.toFixed(2), p.berry ? 1 : 0, +p.rot.toFixed(2)]) }; }
 function applyWorld(m) {
   const seen = new Set();
-  for (const [id, type, mk, ti, th, size, x, z, h, run, fled, chomp] of m.cr) {
+  for (const [id, type, mk, ti, th, size, x, z, h, run, fled, chomp, dead, meat] of m.cr) {
     seen.add(id); let c = critters.find((k) => k.id === id);
     if (!c) c = addCritter(id, type, mk, ti, !!th, size, x, z, h);
     Object.assign(c, { tx: x, tz: z, th: h, run, fled: !!fled }); if (chomp) c.model.chomp = 1;
+    if (dead && !c.dead) killCritter(c); if (dead && meat < (c.meat ?? CARCASS_BITES)) { chunks(c.x, c.z, c.size, 0x8a1c14); c.model.root.scale.multiplyScalar(0.94); c.meat = meat; }
   }
-  for (const c of [...critters]) if (!seen.has(c.id)) removeCritter(c);
+  for (const c of [...critters]) if (!seen.has(c.id)) (Math.hypot(c.x - pos.x, c.z - pos.z) < 30 * Math.sqrt(me.size) ? vanish(c) : removeCritter(c));
 }
 function applyPlants(m) {
   const seen = new Set();
@@ -779,25 +810,30 @@ function update(dt) {
   const babyHead = 1 + 0.5 * Math.max(0, 1 - (size - 1) / 3); player.head.scale.setScalar(babyHead);
   player.spd = (swimming ? 1.2 : 1) * Math.max(swimming ? 0.6 : 0, Math.abs(fwd) * Math.min(1.5, speed / (3 * Math.pow(size, 0.6)))); player.sw = swimming;
   animateDino(player, dt, player.spd, t);
+  if (player.eatAnim > 0) { // comendo: abaixa a cabeça, puxa e mastiga
+    player.eatAnim -= dt; const e = Math.sin(Math.max(0, player.eatAnim) / 0.6 * Math.PI);
+    player.head.rotation.x += 0.7 * e; player.jaw.rotation.x = Math.max(player.jaw.rotation.x, Math.abs(Math.sin(t * 14)) * 0.45 * e);
+    player.root.rotation.x = 0.12 * e;
+  } else player.root.rotation.x = 0;
   if (player.drinking) { player.head.rotation.x = 0.55; player.jaw.rotation.x = 0.15 + Math.abs(Math.sin(t * 6)) * 0.2; }
 
   // comer: o botão mostra o que está na frente da boca; cada aperto é uma mordida.
   // Com um grandão agressor perto, o mesmo botão vira ATACAR.
   const mx = pos.x + Math.sin(player.heading) * 0.75 * size, mz = pos.z + Math.cos(player.heading) * 0.75 * size;
   let target = null, foe = null, best = 1e9;
-  for (const c of critters) { if (c.fled || !isThreat(me, c)) continue; const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.3 * size + c.size * 0.7 + 0.4 && d < best) { best = d; foe = c; } }
+  for (const c of critters) { if (c.fled || c.dead || !isThreat(me, c)) continue; const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.3 * size + c.size * 0.7 + 0.4 && d < best) { best = d; foe = c; } }
   best = 1e9;
-  if (!foe) for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.2 * size + c.size * 0.6 + 0.4 && canEat(me, c) && d < best) { best = d; target = c; } }
+  if (!foe) for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.2 * size + c.size * (c.dead ? 1.1 : 0.6) + 0.4 && (c.dead || canEat(me, c)) && d < best) { best = d; target = c; } }
   if (!foe && !target) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 1.0 * size + p.size * 0.5 + 0.3 && canEat(me, p) && d < best) { best = d; target = p; } }
   const icon = foe ? '⚔️' : target ? (target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
   if (eatBtn.dataset.icon !== icon) { eatBtn.dataset.icon = icon; eatBtn.firstChild.textContent = icon; eatBtn.lastChild.textContent = icon === '💧' ? 'BEBER' : icon === '⚔️' ? 'ATACAR' : 'COMER'; }
   eatBtn.classList.toggle('off', !target && !foe && !mouthWet); eatBtn.classList.toggle('ready', !!(target || foe)); eatBtn.classList.toggle('fight', !!foe);
   const aim = foe || target;
   marker.visible = !!aim; marker.material.color.set(foe ? 0xff4030 : 0xffe08a);
-  if (aim) { const r = foe ? foe.size * 0.8 : aim.size * 0.7 + 0.2; marker.position.set(aim.x, heightAt(aim.x, aim.z) + 0.05, aim.z); marker.scale.setScalar(r * (1 + Math.sin(t * 6) * 0.08)); }
+  if (aim) { const r = foe ? foe.size * 0.8 : aim.size * (aim.dead ? 1.1 : 0.7) + 0.2; marker.position.set(aim.x, heightAt(aim.x, aim.z) + 0.05, aim.z); marker.scale.setScalar(r * (1 + Math.sin(t * 6) * 0.08)); }
   biteCd -= dt;
   if ((eatHeld || eatPress) && aim && biteCd <= 0) {
-    eatPress = false; biteCd = foe ? 0.5 : 0.45; player.chomp = 1; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
+    eatPress = false; biteCd = foe ? 0.5 : 0.45; player.chomp = 1; player.eatAnim = foe ? 0 : 0.6; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
     const who = { size: me.size, diet: sp.diet, local: true };
     if (role === 'guest') netSend({ t: 'act', id: aim.id, plant: aim.kind === 'plant', sz: me.size, diet: sp.diet });
     else { const r = applyBite(aim, who); if (r.food) onAte(eat(me, r.food)); if (r.msg) say(r.msg, r.long ? 3 : 0.9); }
@@ -814,7 +850,7 @@ function update(dt) {
   let dy = ((player.heading - camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; camYaw += dy * (1 - Math.exp(-dt * (moving ? 0.9 : 0.15)));
   if (camDrag.id === null) { camDrag.idle += dt; if (camDrag.idle > 1.5 && moving) { const k = 1 - Math.exp(-dt * 0.6); camDrag.yaw -= camDrag.yaw * k; camDrag.pitch -= camDrag.pitch * k; } }
   const yaw = camYaw + camDrag.yaw, pitch = 0.32 + camDrag.pitch;
-  const dist = 3.4 * Math.pow(size, 0.9) + 1.6, look = new THREE.Vector3(pos.x, pos.y + 0.75 * size, pos.z);
+  const dist = 3.4 * Math.pow(size, 0.75) + 1.6, look = new THREE.Vector3(pos.x, pos.y + 0.75 * size, pos.z);
   const want = new THREE.Vector3(look.x - Math.sin(yaw) * Math.cos(pitch) * dist, look.y + Math.sin(pitch) * dist, look.z - Math.cos(yaw) * Math.cos(pitch) * dist);
   want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.5, WATER + 0.3);
   camera.position.lerp(want, 1 - Math.exp(-dt * 4));
@@ -966,11 +1002,11 @@ function drawMap(dt) {
   mapDot(pos.x, pos.z, player.heading, '#ff5a4a');
 }
 mapEl.onclick = () => mapEl.classList.toggle('big');
-renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); drawMap(dt); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); drawMap(dt); if (state === 'play') stepBits(dt); renderer.render(scene, camera); });
 if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
   world() { return { cr: critters.map((c) => [c.id, c.type, Math.round(c.x), Math.round(c.z), !!c.fled]).sort((a, b) => a[0] - b[0]), pl: plants.map((p) => p.id).sort((a, b) => a - b) }; },
   goTo(x, z, h) { pos.x = x; pos.z = z; player.heading = h; camYaw = h; }, get pos() { return { x: pos.x, z: pos.z }; }, get button() { return eatBtn.textContent; },
-  get me() { return me; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get y() { return pos.y; },
+  get me() { return me; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; }, grow(n) { me.food = n; me.size = sizeForFood(n); }, get y() { return pos.y; },
  };
