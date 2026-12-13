@@ -82,7 +82,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const FOG = new THREE.Color(0xb7c4b0);
-scene.fog = new THREE.FogExp2(FOG, 0.0085);
+scene.fog = new THREE.FogExp2(FOG, 0.006);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 1200);
 
 const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
@@ -173,7 +173,7 @@ function placeGrass(cx, cz) {
     const gx = gx0 + i, gz = gz0 + j, x = (gx + hash(gx, gz)) * CELL, z = (gz + hash(gz + 7.3, gx)) * CELL;
     if ((x - cx) ** 2 + (z - cz) ** 2 > R * R) continue;
     const y = heightAt(x, z), bare = y < WATER + 0.4 || fbm(x * 0.04, z * 0.04) < 0.38;
-    o.position.set(x, y - 0.05, z); o.rotation.y = hash(gx * 3.1, gz) * 6.28; o.scale.setScalar(bare ? 0 : 0.6 + hash(gz, gx * 1.7) * 0.9);
+    o.position.set(x, y - 0.05, z); o.rotation.y = hash(gx * 3.1, gz) * 6.28; o.scale.set(bare ? 0 : 0.8 + hash(gz, gx * 1.7) * 0.6, bare ? 0 : 0.4 + hash(gx, gz * 1.3) * 0.45, bare ? 0 : 0.8);
     o.updateMatrix(); grass.setMatrixAt(n++, o.matrix);
   }
   grass.count = n; grass.instanceMatrix.needsUpdate = true;
@@ -584,6 +584,13 @@ function removePlant(pl) { scene.remove(pl.mesh); const i = plants.indexOf(pl); 
 
 // bichos: presas fogem, grandões caçam
 const PREY_TINTS = [{ skin: 0x8f7a58, belly: 0xc8b898 }, { skin: 0x5e6e4a, belly: 0xa2ac88 }, { skin: 0x7a5a48, belly: 0xb89c88 }, { skin: 0x9a8a62, belly: 0xd0c4a0 }];
+// Plaquinha vermelha "!" em cima dos grandões: dá para ver de longe, até atrás das árvores.
+let dangerTex;
+function dangerTag() {
+  dangerTex ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = 'rgba(210,40,30,.92)'; x.beginPath(); x.moveTo(32, 4); x.lineTo(60, 56); x.lineTo(4, 56); x.closePath(); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 38px sans-serif'; x.textAlign = 'center'; x.fillText('!', 32, 51); return new THREE.CanvasTexture(c); })();
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: dangerTex, depthTest: false, fog: false }));
+}
+function placeTag(c) { if (!c.tag) return; c.tag.visible = !c.fled; const s = 1.2 + me.size * 0.5 + Math.hypot(c.x - pos.x, c.z - pos.z) * 0.025; c.tag.position.set(c.x, heightAt(c.x, c.z) + c.size * 2.3 + s * 0.6, c.z); c.tag.scale.set(s, s, 1); }
 const PRED_TINT = { skin: 0x4a3c2c, belly: 0x8a7a60, stripes: true };
 const ANIMALS = ['roedor', 'lagarto', 'ovelha', 'vaca'];
 // mk = modelo (rex, raptor, tri… ou roedor, ovelha…), ti = cor (-1 predador)
@@ -592,20 +599,23 @@ function critterModel(mk, ti, size, type) {
   model.root.scale.setScalar(size * ({ roedor: 2, lagarto: 1.4, ovelha: 1.8, vaca: 1.3 }[type] || 1)); scene.add(model.root); return model;
 }
 function addCritter(id, type, mk, ti, threat, size, x, z, h) {
-  const c = { id, kind: 'critter', type, mk, ti, size, threat, x, z, heading: h, tx: x, tz: z, th: h, speed: 0, wander: 0, bite: 0, model: critterModel(mk, ti, size, type) };
+  const tag = threat ? dangerTag() : null; if (tag) scene.add(tag);
+  const c = { tag, id, kind: 'critter', type, mk, ti, size, threat, x, z, heading: h, tx: x, tz: z, th: h, speed: 0, wander: 0, bite: 0, model: critterModel(mk, ti, size, type) };
   critters.push(c); return c;
 }
-function removeCritter(c) { scene.remove(c.model.root); const i = critters.indexOf(c); if (i >= 0) critters.splice(i, 1); }
+function removeCritter(c) { scene.remove(c.model.root); if (c.tag) scene.remove(c.tag); const i = critters.indexOf(c); if (i >= 0) critters.splice(i, 1); }
 // Bicho novo perto de um jogador: presa do tamanho dele, ou grandão que caça.
 function spawnCritter(threat, p) {
   let size, type, mk, ti = -1;
   if (threat) { size = predatorSize(p.size, Math.random()); type = mk = Math.random() < 0.6 ? 'rex' : 'raptor'; }
   else {
-    const ch = preyChoices(p.size); type = ch[Math.floor(Math.random() * ch.length)]; size = preySize(type, p.size, Math.random()); ti = Math.floor(Math.random() * 4);
+    // muito rato e lagarto, algumas ovelhas (aparecem mesmo antes de dar para comer), pouca vaca
+    const W = { roedor: 6, lagarto: 6, compy: 2, ovelha: 2.5, vaca: 1, herbivoro: 1 };
+    const ch = [...new Set([...preyChoices(p.size), 'ovelha'])]; let r = Math.random() * ch.reduce((a, k) => a + W[k], 0); type = ch.find((k) => (r -= W[k]) < 0) || ch[0]; size = preySize(type, p.size, Math.random()); ti = Math.floor(Math.random() * 4);
     mk = type === 'compy' ? 'raptor' : type === 'herbivoro' ? ['tri', 'stego', 'braqui'][Math.floor(Math.random() * 3)] : type;
   }
   let x, z, n = 0;
-  do { const a = Math.random() * 6.28, rr = (threat ? 45 : 18) * Math.sqrt(p.size) + Math.random() * 40 * Math.sqrt(p.size); x = p.x + Math.cos(a) * rr; z = p.z + Math.sin(a) * rr; } while ((heightAt(x, z) < WATER || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30 || Math.hypot(x, z) < 14) && n++ < 20);
+  do { const a = Math.random() * 6.28, rr = (threat ? 70 : 12) * Math.sqrt(p.size) + Math.random() * (threat ? 35 : 45) * Math.sqrt(p.size); x = p.x + Math.cos(a) * rr; z = p.z + Math.sin(a) * rr; } while ((heightAt(x, z) < WATER || Math.abs(x) > WORLD - 30 || Math.abs(z) > WORLD - 30 || Math.hypot(x, z) < 14) && n++ < 20);
   return addCritter(++critterId, type, mk, ti, threat, size, x, z, Math.random() * 6.28);
 }
 
@@ -654,7 +664,7 @@ function stepWorld(dt) {
     const cx = c.x + Math.sin(c.heading) * v * dt, cz = c.z + Math.cos(c.heading) * v * dt;
     if (heightAt(cx, cz) > WATER - 0.2 && Math.abs(cx) < WORLD - 20 && Math.abs(cz) < WORLD - 20 && !moveBlocked(cx, cz, c.size)) { c.x = cx; c.z = cz; } else c.heading += 1.5;
     c.run = run;
-    c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading;
+    c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading; placeTag(c);
     if (Math.hypot(c.x - pos.x, c.z - pos.z) < 70 * Math.sqrt(me.size)) animateDino(c.model, dt, run * 1.2, t + i);
     c.bite -= dt;
     if (threat && d < c.size * 0.75 + near.size * 0.4 && c.bite < 0) {
@@ -668,11 +678,12 @@ function stepWorld(dt) {
   // cada jogador precisa de comida e de um pouco de perigo por perto
   for (const p of ps) {
     const r = 70 * Math.sqrt(p.size), near = (o) => Math.hypot(o.x - p.x, o.z - p.z) < r;
-    const plantWant = p.diet === 'carn' ? 40 : 70, preyWant = p.diet === 'herb' ? 8 : 12, predWant = [0, 1, 2, 3, 3][stageOf(p.size)];
+    const plantWant = p.diet === 'carn' ? 40 : 70, preyWant = p.diet === 'herb' ? 16 : 28, predWant = [1, 1, 1, 2, 2][stageOf(p.size)];
     let np = plants.filter(near).length; while (np++ < plantWant && plants.length < 220) spawnPlant(p);
-    const cs = critters.filter(near), preds = cs.filter((c) => c.threat && !c.fled).length;
-    if (cs.length - preds < preyWant && critters.length < 50) spawnCritter(false, p);
-    if (preds < predWant && critters.length < 50) spawnCritter(true, p);
+    const cs = critters.filter(near), preds = critters.filter((c) => c.threat && !c.fled && Math.hypot(c.x - p.x, c.z - p.z) < 130 * Math.sqrt(p.size)).length;
+    const preysNear = cs.filter((c) => !c.threat).length;
+    for (let k = preysNear; k < Math.min(preyWant, preysNear + 3) && critters.length < 90; k++) spawnCritter(false, p);
+    if (preds < predWant && critters.length < 90) spawnCritter(true, p);
   }
 }
 function bitten(dmg) {
@@ -684,7 +695,7 @@ function stepGuestWorld(dt) {
   const k = 1 - Math.exp(-dt * 10);
   critters.forEach((c, i) => {
     c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; c.heading += ((((c.th - c.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
-    c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading;
+    c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading; placeTag(c);
     if (Math.hypot(c.x - pos.x, c.z - pos.z) < 70 * Math.sqrt(me.size)) animateDino(c.model, dt, (c.run || 0) * 1.2, t + i);
   });
 }
@@ -806,7 +817,7 @@ function update(dt) {
   want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.5, WATER + 0.3);
   camera.position.lerp(want, 1 - Math.exp(-dt * 4));
   camera.lookAt(look.x + Math.sin(yaw) * size * 0.8, look.y, look.z + Math.cos(yaw) * size * 0.8);
-  scene.fog.density = 0.0085 / Math.pow(size, 0.45);
+  scene.fog.density = 0.006 / Math.pow(size, 0.45);
   const ext = 12 + 10 * size; sun.position.copy(pos).addScaledVector(SUN_DIR, 80 + ext); sun.target.position.copy(pos);
   const sc = sun.shadow.camera; if (sc.right !== ext) { sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 300 + ext * 2; sc.updateProjectionMatrix(); }
 
@@ -918,7 +929,7 @@ function stepNet(dt) {
 renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); renderer.render(scene, camera); });
 if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
-  pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + 6; c.z = pos.z; return c.id; },
+  pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
   world() { return { cr: critters.map((c) => [c.id, c.type, Math.round(c.x), Math.round(c.z), !!c.fled]).sort((a, b) => a[0] - b[0]), pl: plants.map((p) => p.id).sort((a, b) => a - b) }; },
   goTo(x, z, h) { pos.x = x; pos.z = z; player.heading = h; camYaw = h; }, get pos() { return { x: pos.x, z: pos.z }; }, get button() { return eatBtn.textContent; },
   get me() { return me; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get y() { return pos.y; },

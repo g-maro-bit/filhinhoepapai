@@ -40,7 +40,7 @@ export const PREY = {
   roedor:   { name: 'roedor', size: 0.18, meat: 1.6 },
   lagarto:  { name: 'lagarto', size: 0.3, meat: 1.6 },
   compy:    { name: 'dinossauro pequeno', size: 0.5, meat: 1.5 },
-  ovelha:   { name: 'ovelha', size: 0.75, meat: 1.5 },
+  ovelha:   { name: 'ovelha', size: 0.75, meat: 5 },   // ovelha rende muito
   vaca:     { name: 'vaca', size: 1.4, meat: 1.4 },
   herbivoro:{ name: 'dinossauro herbívoro', size: 3, meat: 1.3 },
 };
