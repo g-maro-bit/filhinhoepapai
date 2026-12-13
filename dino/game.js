@@ -1220,3 +1220,4 @@ if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, nfriends() { r
   goTo(x, z, h) { pos.x = x; pos.z = z; player.heading = h; camYaw = h; }, get pos() { return { x: pos.x, z: pos.z }; }, get button() { return eatBtn.textContent; },
   get me() { return me; }, growlSoon() { critters.forEach((c) => { c.growl = 0.1; }); }, grow(n) { me.food = n; me.size = sizeForFood(n); }, get y() { return pos.y; },
  };
+window.__dinoOk = true;

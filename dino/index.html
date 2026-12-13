@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="19">
+<html lang="pt-BR" data-v="20">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -37,7 +37,7 @@
 
 <div id="menu">
   <div class="top">
-    <h1>Terra dos Dinos</h1><small id="ver">versão 19</small>
+    <h1>Terra dos Dinos</h1><small id="ver">versão 20</small>
     <p>Escolha seu dinossauro. Você nasce filhote: coma plantas e bichinhos menores para crescer. Cuidado com os grandões!</p>
   </div>
   <div id="cards"></div>
@@ -51,13 +51,32 @@
   </div>
 </div>
 
+<div id="erro" style="display:none;position:fixed;inset:0;z-index:99;background:#1b2216;color:#f3ead2;font:18px/1.5 sans-serif;padding:32px;overflow:auto"></div>
+<script>
+// Se o jogo não abrir (navegador antigo, sem gráficos 3D), mostra o motivo em vez de tela parada.
+function dinoErro(msg) {
+  var el = document.getElementById('erro'); if (!el || window.__dinoOk) return;
+  el.style.display = 'block';
+  el.innerHTML = '<h2>O jogo não abriu neste aparelho 😕</h2><p>' + msg + '</p>' +
+    '<p>O que tentar:</p><ul><li>Atualizar o navegador (Chrome ou Safari) e o sistema do tablet.</li>' +
+    '<li>Abrir no <b>Chrome</b>, se estiver usando outro navegador.</li><li>Fechar outras abas e recarregar a página.</li></ul>' +
+    '<p style="opacity:.6;font-size:13px">Detalhe para o papai: ' + navigator.userAgent + '</p>';
+}
+(function () {
+  var c = document.createElement('canvas'), gl = null;
+  try { gl = c.getContext('webgl2'); } catch (e) {}
+  if (!gl) dinoErro('Este aparelho ou navegador não tem os gráficos 3D (WebGL 2) que o jogo precisa. Isso acontece em tablets mais antigos (iPad com sistema antigo ou Android antigo).');
+  window.addEventListener('error', function (e) { dinoErro('Deu um erro ao carregar: ' + (e.message || 'desconhecido') + '. Normalmente é navegador antigo.'); });
+  setTimeout(function () { if (!window.__dinoOk) dinoErro('Demorou demais para carregar. Pode ser internet lenta ou navegador antigo.'); }, 20000);
+})();
+</script>
 <script src="../vendor/peerjs.min.js"></script>
 <script>
 // Garante a versão mais nova: o navegador guarda os arquivos por alguns minutos, e uma mistura
 // de arquivo novo com antigo trava o jogo (sem prévia, sem criar sala). Se mudou, busca tudo de novo.
 (async function () {
   var mine = document.documentElement.dataset.v, latest = mine;
-  var FILES = ['index.html', 'style.css', 'game.js', 'logic.js', 'sons/rugido.mp3', '../js/net.js', '../js/protocol.js'];
+  var FILES = ['index.html', 'style.css', 'game.js', 'logic.js', 'sons/rugido.mp3', 'rede.js', '../js/protocol.js'];
   try {
     var res = await fetch('version.json', { cache: 'no-store' });
     latest = String((await res.json()).v);
@@ -72,7 +91,7 @@
     }
   } catch (e) { /* sem rede ou sem armazenamento: segue com o que tem */ }
   document.querySelector('link[rel=stylesheet]').href = 'style.css?v=' + latest;
-  import('./game.js');
+  import('./game.js').catch(function (e) { dinoErro('O navegador não conseguiu abrir o jogo (' + e.message + '). Normalmente é navegador antigo.'); });
 })();
 </script>
 </body>
