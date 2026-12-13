@@ -32,13 +32,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); left: 110px; bottom: 50px; top: auto; display: none; pointer-events: none; }
 #stick.on { display: block; }
 #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); }
-#btns { position: fixed; right: 18px; bottom: 22px; display: grid; grid-template-columns: auto auto; grid-template-areas: "rest roar" ". run"; gap: 12px; align-items: end; }
+#btns { position: fixed; right: 18px; bottom: 22px; display: grid; grid-template-columns: auto auto; grid-template-areas: "roar eat" ". run"; gap: 12px; align-items: end; }
 #btns button { border-radius: 50%; border: 3px solid rgba(255,255,255,.4); color: #fff; font: inherit; font-weight: 800; touch-action: none; }
 #btns button:active, #btns button.on { transform: scale(.94); border-color: #fff; }
 #run { grid-area: run; width: 112px; height: 112px; font-size: 16px; background: rgba(40,110,170,.8); }
 #roar { grid-area: roar; width: 92px; height: 92px; font-size: 15px; background: rgba(160,60,30,.8); }
-#rest { grid-area: rest; width: 92px; height: 92px; font-size: 10px; padding: 0; background: rgba(70,110,60,.8); }
-#rest.on { background: rgba(120,170,90,.95); }
+#eat { grid-area: eat; width: 112px; height: 112px; font-size: 15px; background: rgba(70,120,50,.85); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; transition: opacity .2s, background .2s; }
+#eat i { font-style: normal; font-size: 30px; }
+#eat.off { opacity: .4; }
+#eat.ready { box-shadow: 0 0 0 4px rgba(255,255,255,.25), 0 0 22px rgba(233,196,106,.8); }
 .stat { display: flex; align-items: center; gap: 6px; margin-top: 4px; } .stat span { width: 20px; font-size: 13px; text-align: center; } .stat .bar { flex: 1; margin: 0; }
 .food i { background: linear-gradient(90deg, #b5651d, #e9a14a); }
 .water i { background: linear-gradient(90deg, #2d7fc1, #7cc7f2); }

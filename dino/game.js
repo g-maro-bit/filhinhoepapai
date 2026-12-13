@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createNet } from '../js/net.js';
 import { makeCode, normalizeCode } from '../js/protocol.js';
-import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, predatorSize, preyChoices, preySize, stepNeeds } from './logic.js';
+import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, predatorSize, preyChoices, preySize, stepNeeds } from './logic.js';
 
 // ---------- ruído e terreno ----------
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -460,9 +460,14 @@ function makeAnimal(type) {
 
 // ---------- som ----------
 let actx;
+let roarBuf = null, roarLoading = false;
+function loadRoar() { if (roarLoading) return; roarLoading = true; fetch('sons/rugido.mp3').then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)).then((buf) => { roarBuf = buf; }).catch(() => { roarLoading = false; }); }
 function sound(type, size = 1) {
   try {
-    actx ||= new AudioContext(); const t = actx.currentTime, g = actx.createGain(); g.connect(actx.destination);
+    actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume(); loadRoar();
+    if (type === 'roar' && roarBuf) { // rugido gravado: filhote mais fino, gigante mais grave
+      const src = actx.createBufferSource(), g = actx.createGain(); src.buffer = roarBuf; src.playbackRate.value = Math.max(0.62, Math.min(1.6, 1.6 - (size - 1) * 0.15)); g.gain.value = 0.9; src.connect(g).connect(actx.destination); src.start(); return;
+    } const t = actx.currentTime, g = actx.createGain(); g.connect(actx.destination);
     const o = actx.createOscillator(); o.connect(g);
     if (type === 'chomp') { o.type = 'square'; o.frequency.setValueAtTime(240 / Math.sqrt(size), t); o.frequency.exponentialRampToValueAtTime(60, t + 0.12); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); o.start(t); o.stop(t + 0.16); }
     if (type === 'roar' || type === 'hurt') {
@@ -478,8 +483,8 @@ function sound(type, size = 1) {
 
 // ---------- entrada ----------
 const keys = new Set(); let stick = null; const joy = { x: 0, y: 0 };
-addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'KeyR') roar(); if (e.code === 'KeyE') setRest(!resting); });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'KeyR') roar(); if (e.code === 'KeyE' || e.code === 'KeyF') { if (!eatHeld) eatPress = true; eatHeld = true; } });
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE' || e.code === 'KeyF') eatHeld = false; });
 const stickEl = document.getElementById('stick'), knob = document.getElementById('knob');
 const camDrag = { id: null, x: 0, y: 0, yaw: 0, pitch: 0, idle: 99 };
 canvas.addEventListener('pointerdown', (e) => { if (state !== 'play') return; if (e.clientX > innerWidth / 2) { if (camDrag.id === null) Object.assign(camDrag, { id: e.pointerId, x: e.clientX, y: e.clientY }); return; } });
@@ -527,12 +532,13 @@ document.getElementById('start').onclick = () => { closeNet(); start(); };
 if (VIEW !== null) menu.hidden = true;
 document.getElementById('menu-btn').onclick = () => { closeNet(); state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
 document.getElementById('roar').onclick = roar;
-const runBtn = document.getElementById('run'), restBtn = document.getElementById('rest');
-let runHeld = false, resting = false;
+const runBtn = document.getElementById('run'), eatBtn = document.getElementById('eat');
+let runHeld = false, resting = false, eatHeld = false, eatPress = false, biteCd = 0, still = 0;
 runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); runHeld = true; runBtn.classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; runBtn.classList.remove('on'); });
-restBtn.onclick = () => setRest(!resting);
-function setRest(on) { if (state !== 'play') return; resting = on; restBtn.classList.toggle('on', on); if (on) say('Descansando… 💤 recupera vida e fôlego', 2); }
+eatBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); eatHeld = true; eatPress = true; eatBtn.classList.add('on'); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) eatBtn.addEventListener(ev, () => { eatHeld = false; eatBtn.classList.remove('on'); });
+function setRest(on) { if (state !== 'play' || resting === on) return; resting = on; if (on) say('Descansando… 💤', 1.8); }
 
 function clearWorld() { if (player) scene.remove(player.root); for (const c of critters) scene.remove(c.model.root); for (const p of plants) scene.remove(p.mesh); critters.length = 0; plants.length = 0; player = null; }
 
@@ -541,7 +547,7 @@ function start() {
   me = newDino(picked); player = makeDino(picked, null, { quad: picked === 'alien' }); player.quad = picked === 'alien'; scene.add(player.root);
   pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0; camDrag.yaw = camDrag.pitch = 0;
   ui.name.textContent = species(picked).name;
-  resting = false; restBtn.classList.remove('on'); state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
+  resting = false; still = 0; state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
   say('Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
 }
 
@@ -580,6 +586,10 @@ function spawnCritter(threat) {
   critters.push({ kind: 'critter', type, size, model, x, z, heading: Math.random() * 6.28, speed: 0, wander: 0, threat, bite: 0 });
 }
 
+const marker = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, depthWrite: false }));
+marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
+function flashModel(m) { m.root.traverse((o) => { if (o.isMesh && o.material.emissive && !o.userData.hit) { o.userData.hit = true; const e = o.material; const old = e.emissiveIntensity; o.material = e.clone(); o.material.emissive = new THREE.Color(0xff2a1a); o.material.emissiveIntensity = 0.8; setTimeout(() => { o.material.dispose(); o.material = e; e.emissiveIntensity = old; o.userData.hit = false; }, 160); } }); }
+
 function roar() {
   if (state !== 'play' || roarCd > 0) return;
   roarCd = 2.5; player.roar = 1; sound('roar', me.size); netSend({ t: 'e', k: 'roar' });
@@ -605,13 +615,17 @@ function update(dt) {
   const sp = species(me.species), size = me.size, inp = readInput();
   roarCd -= dt; hurtCd -= dt; player.roar = Math.max(0, (player.roar || 0) - dt * 1.2);
   // andar (tanque: lados giram, frente anda)
-  if (resting && Math.hypot(inp.x, inp.y) > 0.3) setRest(false);
+  // descanso automático: parado uns 3 segundos (fora da água) ele deita; mexeu, levanta
+  const busy = Math.hypot(inp.x, inp.y) > 0.3 || eatHeld || runHeld;
+  still = busy ? 0 : still + dt;
+  if (busy) setRest(false); else if (still > 3 && heightAt(pos.x, pos.z) > WATER) setRest(true);
   const running = (runHeld || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !resting && inp.y < -0.2;
   // água: na boca dá para beber; funda, o dinossauro afunda um pouco e nada
   const ground = heightAt(pos.x, pos.z), depth = WATER - ground, swimming = depth > 0.5 * size;
   const mouthWet = heightAt(pos.x + Math.sin(player.heading) * 0.9 * size, pos.z + Math.cos(player.heading) * 0.9 * size) < WATER;
-  const drinking = mouthWet && me.thirst < 100 && !running;
-  if (drinking && !player.drinkSaid) { say('Bebendo água 💧', 1.5); player.drinkSaid = true; } if (!mouthWet) player.drinkSaid = false;
+  const drinking = mouthWet && (eatHeld || eatPress) && me.thirst < 100 && !running;
+  if (drinking && !player.drinkSaid) { say('Bebendo água 💧', 1.5); player.drinkSaid = true; } if (!drinking) player.drinkSaid = false;
+  player.drinking = drinking;
   if (swimming && !player.swimSaid) { say('Nadando! 🌊', 1.5); player.swimSaid = true; } if (!swimming) player.swimSaid = false;
   const starving = stepNeeds(me, dt, { running, resting, drinking });
   if (starving && !player.starveSaid) { say(me.thirst <= 0 ? 'Com sede! Procure um rio 💧' : 'Com fome! Coma alguma coisa 🍖', 3); player.starveSaid = true; } if (!starving) player.starveSaid = false;
@@ -628,18 +642,30 @@ function update(dt) {
   const babyHead = 1 + 0.5 * Math.max(0, 1 - (size - 1) / 3); player.head.scale.setScalar(babyHead);
   player.spd = (swimming ? 1.2 : 1) * Math.max(swimming ? 0.6 : 0, Math.abs(fwd) * Math.min(1.5, speed / (3 * Math.pow(size, 0.6)))); player.sw = swimming;
   animateDino(player, dt, player.spd, t);
+  if (player.drinking) { player.head.rotation.x = 0.55; player.jaw.rotation.x = 0.15 + Math.abs(Math.sin(t * 6)) * 0.2; }
 
-  // comer
+  // comer: o botão mostra o que está na frente da boca; cada aperto é uma mordida
   const mx = pos.x + Math.sin(player.heading) * 0.75 * size, mz = pos.z + Math.cos(player.heading) * 0.75 * size;
-  for (let i = plants.length - 1; i >= 0; i--) {
-    const p = plants[i]; if (Math.hypot(p.x - mx, p.z - mz) > 0.45 * size + p.size * 0.4) continue;
-    const r = eat(me, p); if (!r.ok) continue;
-    scene.remove(p.mesh); plants.splice(i, 1); onAte(r);
+  let target = null, best = 1e9;
+  for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 0.6 * size + c.size * 0.55 && canEat(me, c) && d < best) { best = d; target = c; } }
+  if (!target) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 0.5 * size + p.size * 0.45 && canEat(me, p) && d < best) { best = d; target = p; } }
+  const icon = target ? (target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
+  if (eatBtn.dataset.icon !== icon) { eatBtn.dataset.icon = icon; eatBtn.firstChild.textContent = icon; eatBtn.lastChild.textContent = icon === '💧' ? 'BEBER' : 'COMER'; }
+  eatBtn.classList.toggle('off', !target && !mouthWet); eatBtn.classList.toggle('ready', !!target);
+  marker.visible = !!target;
+  if (target) { const tx = target.kind === 'plant' ? target.x : target.x, tz = target.z, r = target.size * 0.7 + 0.2; marker.position.set(tx, heightAt(tx, tz) + 0.05, tz); marker.scale.setScalar(r * (1 + Math.sin(t * 6) * 0.08)); }
+  biteCd -= dt;
+  if ((eatHeld || eatPress) && target && biteCd <= 0) {
+    eatPress = false;
+    biteCd = 0.45; player.chomp = 1; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
+    if (target.kind === 'plant') { const r = eat(me, target); if (r.ok) { scene.remove(target.mesh); plants.splice(plants.indexOf(target), 1); onAte(r); } }
+    else {
+      target.hp ??= bitesFor(me.size, target.size); target.hp--; target.scared = 3; flashModel(target.model);
+      if (target.hp <= 0) { const r = eat(me, target); scene.remove(target.model.root); critters.splice(critters.indexOf(target), 1); onAte(r); }
+      else say(`Mordeu! Falta${target.hp > 1 ? 'm' : ''} ${target.hp} 🍖`, 0.9);
+    }
   }
-  for (let i = critters.length - 1; i >= 0; i--) {
-    const c = critters[i], d = Math.hypot(c.x - mx, c.z - mz);
-    if (d < 0.5 * size + c.size * 0.5 && canEat(me, c)) { eat(me, c); scene.remove(c.model.root); critters.splice(i, 1); onAte({ ok: true, grew: stageOf(me.size) > player.lastStage, stage: stageOf(me.size) }); }
-  }
+  if (!target) eatPress = false;
 
   // bichos
   for (let i = critters.length - 1; i >= 0; i--) {
@@ -651,6 +677,7 @@ function update(dt) {
     else if (threat && d < 26 * Math.sqrt(c.size)) { want = Math.atan2(dx, dz); run = 0.85; }
     else { c.wander -= dt; if (c.wander < 0) { c.wander = 2 + Math.random() * 4; c.heading += (Math.random() - 0.5) * 2; c.walk = Math.random() < 0.6 ? 0.35 : 0; } want = c.heading; run = c.walk || 0; }
     let dh = ((want - c.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI; c.heading += dh * Math.min(1, dt * 4);
+    if (c.freeze > 0) { c.freeze -= dt; run = 0; }
     const v = run * walkSpeed * (threat ? 1.2 : prey ? 1.05 : 0.8);
     const cx = c.x + Math.sin(c.heading) * v * dt, cz = c.z + Math.cos(c.heading) * v * dt;
     if (heightAt(cx, cz) > WATER - 0.2 && Math.abs(cx) < WORLD - 20 && Math.abs(cz) < WORLD - 20 && !moveBlocked(cx, cz, c.size)) { c.x = cx; c.z = cz; } else c.heading += 1.5;
@@ -698,7 +725,7 @@ function update(dt) {
   }
 }
 function onAte(r) {
-  player.chomp = 1; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
+  if (!r.ok) return;
   if (r.grew) { sound('grow'); say(r.stage === STAGES.length - 1 ? `Você virou um ${STAGES[r.stage].name}! 🦖` : `Você cresceu! Agora é ${STAGES[r.stage].name}`, 3); }
 }
 let flashEl; function flash() { flashEl ||= Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;inset:0;background:rgba(200,0,0,.35);pointer-events:none;transition:opacity .4s;opacity:0' }); flashEl.style.opacity = 1; setTimeout(() => flashEl.style.opacity = 0, 80); }
@@ -757,4 +784,4 @@ function stepNet(dt) {
   f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
 }
 renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; camera.position.set(x + 6, pos.y + 4, zc + 24); }, cam(y, p) { camDrag.yaw = y; camDrag.pitch = p; camDrag.idle = 0; }, get y() { return pos.y; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 3 * me.size; pos.z = c.z; c.x = pos.x + 3 * me.size; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };
+if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; camera.position.set(x + 6, pos.y + 4, zc + 24); }, cam(y, p) { camDrag.yaw = y; camDrag.pitch = p; camDrag.idle = 0; }, get y() { return pos.y; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 1.3 * me.size; pos.z = c.z; c.x = pos.x + 1.3 * me.size; c.freeze = 2; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };

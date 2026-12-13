@@ -62,3 +62,10 @@ test('comer enche a fome; com sede zerada a vida cai', () => {
   eat(d, { kind: 'plant', size: 0.8 }); assert.ok(d.hunger > 15);
   d.thirst = 0; const hp = d.hp; stepNeeds(d, 1); assert.ok(d.hp < hp);
 });
+
+test('bicho pequeno sai numa mordida, bicho grande precisa de várias', async () => {
+  const { bitesFor } = await import('../dino/logic.js');
+  assert.equal(bitesFor(3, 0.2), 1);
+  assert.ok(bitesFor(3, 2) >= 3);
+  assert.ok(bitesFor(1, 0.7) <= 4);
+});

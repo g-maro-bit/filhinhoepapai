@@ -106,3 +106,6 @@ export function hurt(dino, amount) {
 
 // Predadores acompanham o seu tamanho: sempre tem perigo por perto.
 export const predatorSize = (playerSize, r) => playerSize * (1.4 + r * 0.9);
+
+// Quantas mordidas um bicho aguenta: pequeno sai numa, grande (perto do seu tamanho) precisa de até 4.
+export const bitesFor = (dinoSize, preySize) => Math.max(1, Math.min(4, Math.ceil((preySize / dinoSize) * 5 - 0.5)));
