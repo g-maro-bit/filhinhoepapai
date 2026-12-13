@@ -13,10 +13,10 @@ function vnoise(x, z) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 function fbm(x, z) { let s = 0, a = 1, f = 1, n = 0; for (let i = 0; i < 5; i++) { s += vnoise(x * f, z * f) * a; n += a; a *= 0.5; f *= 2.03; } return s / n; }
-const WORLD = 900, WATER = -1.6;
-const MOUNTS = [[-300, 90, 90, 70], [380, -380, 70, 50], [-520, 560, 60, 40]]; // [x, z, raio, altura]
+const WORLD = 450, WATER = -1.6;
+const MOUNTS = [[-160, 50, 60, 55], [200, -200, 50, 40], [-280, 300, 45, 35]]; // [x, z, raio, altura]
 // Parque-laboratório no canto do mapa, cercado. Dinossauros não passam pela cerca.
-const FAC = { x: 620, z: 620, hx: 110, hz: 80, h: 2 };
+const FAC = { x: 275, z: 280, hx: 95, hz: 70, h: 2 };
 const inFence = (x, z) => Math.abs(x - FAC.x) < FAC.hx && Math.abs(z - FAC.z) < FAC.hz;
 const facDist = (x, z) => Math.hypot(Math.max(0, Math.abs(x - FAC.x) - FAC.hx), Math.max(0, Math.abs(z - FAC.z) - FAC.hz));
 function heightAt(x, z) {
@@ -24,8 +24,8 @@ function heightAt(x, z) {
   const d = Math.hypot(x, z);
   const nest = Math.min(1, d / 25);           // ninho plano no centro
   h = h * nest + 1.2 * (1 - nest);
-  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 110);
-  h += edge * edge * 0.007;                   // morros na borda do mundo
+  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 80);
+  h += edge * edge * 0.012;                   // morros na borda do mundo
   for (const [mx, mz, mr, mh] of MOUNTS) { const md = Math.hypot(x - mx, z - mz); if (md < mr * 2.5) h += mh * Math.exp(-((md / mr) ** 2)) * (0.85 + 0.3 * fbm(x * 0.04 + 5, z * 0.04)); }
   // rios e lagoas: cava o leito abaixo do nível da água, com margem suave
   const w = waterDist(x, z);
@@ -36,11 +36,11 @@ function heightAt(x, z) {
 }
 // Distância até a água (negativa dentro do rio ou da lagoa).
 const RIVERS = [
-  { along: 'x', f: (t) => -45 + 110 * Math.sin(t * 0.0045) + 30 * Math.sin(t * 0.014 + 1), w: (t) => 8 + 3 * Math.sin(t * 0.007) },
-  { along: 'z', f: (t) => 85 + 90 * Math.sin(t * 0.0053 + 2) + 25 * Math.sin(t * 0.015), w: (t) => 7 + 2.5 * Math.sin(t * 0.01 + 1) },
-  { along: 'x', f: (t) => -560 + 70 * Math.sin(t * 0.006 + 4) + 20 * Math.sin(t * 0.02), w: (t) => 7 + 2 * Math.sin(t * 0.012) },
+  { along: 'x', f: (t) => -45 + 70 * Math.sin(t * 0.008) + 20 * Math.sin(t * 0.025 + 1), w: (t) => 7.5 + 3 * Math.sin(t * 0.012) },
+  { along: 'z', f: (t) => 85 + 60 * Math.sin(t * 0.009 + 2) + 15 * Math.sin(t * 0.03), w: (t) => 6.5 + 2.5 * Math.sin(t * 0.018 + 1) },
+  { along: 'x', f: (t) => -300 + 40 * Math.sin(t * 0.011 + 4) + 12 * Math.sin(t * 0.035), w: (t) => 6.5 + 2 * Math.sin(t * 0.02) },
 ];
-const LAKES = [[-120, 95, 30], [150, -140, 26], [-60, -170, 20], [40, 150, 18], [-380, 300, 50], [450, -150, 45], [-650, -250, 50], [250, 420, 35], [-300, -380, 40], [650, 250, 40]];
+const LAKES = [[-120, 95, 30], [150, -140, 26], [-60, -170, 20], [40, 150, 18], [-190, 150, 35], [225, -75, 30], [-325, -125, 32], [125, 210, 25], [-150, -190, 28], [330, 110, 26]];
 function waterDist(x, z) {
   let d = 1e9;
   for (const r of RIVERS) { const t = r.along === 'x' ? x : z, c = r.along === 'x' ? z : x; d = Math.min(d, Math.abs(c - r.f(t)) - r.w(t)); }
@@ -109,7 +109,7 @@ const SUN_DIR = new THREE.Vector3(0.5, 0.45, 0.3).normalize();
 
 // terreno com cor por altura e inclinação
 {
-  const geo = new THREE.PlaneGeometry(WORLD * 2, WORLD * 2, 480, 480); geo.rotateX(-Math.PI / 2);
+  const geo = new THREE.PlaneGeometry(WORLD * 2, WORLD * 2, 330, 330); geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position, col = [];
   for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
@@ -139,7 +139,7 @@ function instanced(geo, mat, spots, place) {
 }
 const solids = []; // troncos que bloqueiam passagem
 {
-  const pines = scatter(2600, (x, y, z) => y > WATER + 1 && Math.hypot(x, z) > 18 && fbm(x * 0.02, z * 0.02 + 9) > 0.47);
+  const pines = scatter(1170, (x, y, z) => y > WATER + 1 && Math.hypot(x, z) > 18 && fbm(x * 0.02, z * 0.02 + 9) > 0.47);
   const scl = pines.map(() => 0.8 + rnd() * 1.1);
   const trunk = new THREE.CylinderGeometry(0.25, 0.5, 6, 7); trunk.translate(0, 3, 0);
   instanced(trunk, new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 1 }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
@@ -148,14 +148,14 @@ const solids = []; // troncos que bloqueiam passagem
   instanced(crown, new THREE.MeshStandardMaterial({ color: 0x24391f, roughness: 0.9, flatShading: true }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
   pines.forEach((s, i) => solids.push({ x: s[0], z: s[2], r: 0.5 * scl[i] }));
 
-  const cyc = scatter(1900, (x, y, z) => y > WATER + 0.5 && y < 14 && Math.hypot(x, z) > 10);
+  const cyc = scatter(855, (x, y, z) => y > WATER + 0.5 && y < 14 && Math.hypot(x, z) > 10);
   const stem = new THREE.CylinderGeometry(0.22, 0.32, 1.6, 8); stem.translate(0, 0.8, 0);
   instanced(stem, new THREE.MeshStandardMaterial({ color: 0x5c4a32, roughness: 1 }), cyc, () => {});
   const fronds = new THREE.BufferGeometry();
   { const parts = []; for (let k = 0; k < 9; k++) { const f = new THREE.PlaneGeometry(0.5, 2.4, 1, 4); f.translate(0, 1.2, 0); const fp = f.attributes.position; for (let i = 0; i < fp.count; i++) { const yy = fp.getY(i); fp.setZ(i, -yy * yy * 0.12); } f.rotateX(-1.0); f.rotateY(k / 9 * Math.PI * 2); f.translate(0, 1.6, 0); parts.push(f); } fronds.copy(mergeGeos(parts)); }
   instanced(fronds, new THREE.MeshStandardMaterial({ color: 0x3e6b26, roughness: 0.8, side: THREE.DoubleSide }), cyc, () => {});
 
-  const rocks = scatter(1300, (x, y, z) => Math.hypot(x, z) > 12);
+  const rocks = scatter(585, (x, y, z) => Math.hypot(x, z) > 12);
   const rg = new THREE.DodecahedronGeometry(1, 1); const rp = rg.attributes.position; for (let i = 0; i < rp.count; i++) { const k = 0.8 + hash(rp.getX(i) * 9, rp.getZ(i) * 7 + rp.getY(i)) * 0.4; rp.setXYZ(i, rp.getX(i) * k, rp.getY(i) * k * 0.7, rp.getZ(i) * k); } rg.computeVertexNormals();
   instanced(rg, new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 0.95, flatShading: true }), rocks, (o) => { o.scale.setScalar(0.4 + rnd() * 2.2); o.position.y -= 0.3; });
 }
