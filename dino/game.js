@@ -223,7 +223,10 @@ const LEGS = { // [z, comprimento, grossura] das pernas de trás e (se tiver) da
 const RINGS = 56, SEGS = 20, TAIL_END = -0.25; // atrás desse z é rabo e balança
 
 function loftBody(kind, pal) {
-  const pts = SPINES[kind];
+  // fecha a ponta do pescoço por dentro da cabeça (sem buraco quando visto de costas)
+  const e = SPINES[kind][SPINES[kind].length - 1], pv = SPINES[kind][SPINES[kind].length - 2];
+  const dz = e[0] - pv[0], dy = e[1] - pv[1], dl = Math.hypot(dz, dy);
+  const pts = [...SPINES[kind], [e[0] + dz / dl * 0.08, e[1] + dy / dl * 0.08, e[2] * 0.75, e[3] * 0.75], [e[0] + dz / dl * 0.14, e[1] + dy / dl * 0.14, 0.005, 0.005]];
   const center = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(0, p[1], p[0])), false, 'centripetal');
   const radii = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[2], p[3], 0)));
   const pos = [], uv = [], col = [], idx = [];
@@ -342,7 +345,7 @@ function makeDino(kind, tint, opts = {}) {
   const jaw = new THREE.Group(); skull.add(jaw);
   if (kind === 'rex') {
     // crânio alto e comprido, focinho quadrado, sobrancelha fechada e muitos dentes
-    tube(skin, [[0, .01, -.1, .12, .13], [0, .05, .06, .15, .17], [0, .06, .2, .15, .16], [0, .03, .36, .12, .13], [0, .0, .5, .1, .1], [0, -.02, .58, .08, .075], [0, -.025, .615, .035, .03]], skull, 26, 18);
+    tube(skin, [[0, -.03, -.2, .04, .05], [0, -.01, -.11, .11, .12], [0, .05, .06, .15, .17], [0, .06, .2, .15, .16], [0, .03, .36, .12, .13], [0, .0, .5, .1, .1], [0, -.02, .58, .08, .075], [0, -.025, .615, .035, .03]], skull, 26, 18);
     for (const sd of [-1, 1]) {
       const brow = new THREE.Mesh(sph, skin); brow.scale.set(.06, .035, .1); brow.position.set(sd * .1, .17, .2); brow.rotation.set(.1, sd * .2, sd * -.45); brow.castShadow = true; skull.add(brow);
       const cheek = new THREE.Mesh(sph, skin); cheek.scale.set(.06, .08, .1); cheek.position.set(sd * .12, .0, .08); skull.add(cheek);
@@ -352,13 +355,13 @@ function makeDino(kind, tint, opts = {}) {
       for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(sph, skin); b.scale.setScalar(.022); b.position.set(sd * .045, .1 - i * .012, .34 + i * .06); skull.add(b); }
     }
     jaw.position.set(0, -.06, -.04);
-    tube(belly, [[0, 0, 0, .1, .07], [0, -.03, .2, .11, .07], [0, -.03, .42, .08, .05], [0, -.01, .56, .06, .035], [0, -.005, .59, .02, .015]], jaw, 18, 14);
+    tube(belly, [[0, .01, -.08, .03, .03], [0, 0, 0, .1, .07], [0, -.03, .2, .11, .07], [0, -.03, .42, .08, .05], [0, -.01, .56, .06, .035], [0, -.005, .59, .02, .015]], jaw, 18, 14);
     for (const sd of [-1, 1]) for (let i = 0; i < 7; i++) cone(toothMat, .012, .055, sd * (.08 - i * .004), .045, .5 - i * .05, 0, 0, jaw);
   } else {
     // crânio liso: cunha arredondada que já começa na grossura do pescoço
-    tube(skin, [[0, .0, -.06, .1, .11], [0, .03, .1, .14, .13], [0, .02, .26, .11, .1], [0, -.01, .4, .07, .07], [0, -.02, .46, .04, .04], [0, -.02, .48, .015, .015]], skull, 20, 16);
+    tube(skin, [[0, -.03, -.17, .03, .04], [0, -.01, -.07, .09, .1], [0, .03, .1, .14, .13], [0, .02, .26, .11, .1], [0, -.01, .4, .07, .07], [0, -.02, .46, .04, .04], [0, -.02, .48, .015, .015]], skull, 20, 16);
     jaw.position.set(0, -0.05, 0.02);
-    tube(belly, [[0, 0, -.02, .09, .05], [0, -.02, .2, .09, .045], [0, -.01, .42, .045, .03]], jaw, 14, 12);
+    tube(belly, [[0, .01, -.1, .03, .02], [0, 0, -.02, .09, .05], [0, -.02, .2, .09, .045], [0, -.01, .42, .045, .03]], jaw, 14, 12);
     if (species(kind).diet !== 'herb') for (let i = 0; i < 6; i++) for (const s of [-1, 1]) cone(toothMat, 0.01, 0.045, s * (0.075 - i * 0.004), -0.05, 0.2 + i * 0.04, Math.PI, 0, skull);
   }
   if (kind === 'alien') { for (const s of [-1, 1]) for (const k of [0, 1]) blob(alienEye, 0.028, 0.028, 0.028, s * 0.12, 0.08 - k * 0.045, 0.2 + k * 0.06, skull); }
@@ -383,7 +386,7 @@ function makeDino(kind, tint, opts = {}) {
       const bg = new THREE.IcosahedronGeometry(1, 4), bp = bg.attributes.position;
       for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i); const fold = 1 + 0.07 * Math.sin(x * 14 + Math.sin(z * 9) * 2) * Math.cos(z * 12 + y * 5) - (Math.abs(x) < 0.08 ? 0.12 : 0); bp.setXYZ(i, x * fold, y * fold, z * fold); }
       bg.computeVertexNormals();
-      const brain = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: 0xe58fb0, roughness: 0.35, emissive: 0x7a1f6a, emissiveIntensity: 0.6 }));
+      const brain = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: 0x1f3312, roughness: 0.18, metalness: 0.1, emissive: 0x39ff4a, emissiveMap: glowTex(), emissiveIntensity: 0.9, bumpMap: scaleTex(false), bumpScale: 3 }));
       brain.scale.set(0.12, 0.09, 0.15); brain.position.set(0, 0.16, 0.07); brain.castShadow = true; skull.add(brain);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.18, 8, 24), skin); rim.scale.set(0.1, 0.13, 0.1); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.12, 0.08); skull.add(rim);
     }
@@ -492,7 +495,7 @@ function readInput() {
 }
 
 // ---------- estado do jogo ----------
-const Q = new URLSearchParams(location.search), VIEW = Q.has('vista') ? { frente: Math.PI / 2, lado: 0, costas: -Math.PI / 2 }[Q.get('vista')] ?? 0 : null;
+const Q = new URLSearchParams(location.search), VIEW = Q.has('vista') ? { frente: Math.PI / 2, lado: 0, costas: -Math.PI / 2, nuca: -Math.PI / 2 - 0.5 }[Q.get('vista')] ?? 0 : null;
 let walkSpeed = 3, state = 'menu', picked = Q.get('dino') || 'rex', player = null, me = null, msgTimer = 0, camYaw = 0, roarCd = 0, hurtCd = 0;
 const pos = new THREE.Vector3(), critters = [], plants = [];
 const hud = document.getElementById('hud'), menu = document.getElementById('menu');
@@ -593,7 +596,7 @@ function update(dt) {
   t += dt;
   if (state === 'menu') {
     if (VIEW === null) preview.group.rotation.y += dt * 0.35; else preview.group.rotation.y = VIEW; animateDino(preview.dino, dt, 0, t);
-    const c = preview.group.position; if (VIEW === null) { camera.position.set(c.x + 7.5, c.y + 2.6, c.z + 2); camera.lookAt(c.x, c.y + 1.4, c.z - 1.6); } else { camera.position.set(c.x + 8.5, c.y + 2.6, c.z); camera.lookAt(c.x, c.y + 2.1, c.z); }
+    const c = preview.group.position; if (VIEW === null) { camera.position.set(c.x + 7.5, c.y + 2.6, c.z + 2); camera.lookAt(c.x, c.y + 1.4, c.z - 1.6); } else if (Q.get('vista') === 'nuca') { camera.position.set(c.x + 4, c.y + 4.5, c.z); camera.lookAt(c.x - 1, c.y + 2.6, c.z); } else { camera.position.set(c.x + 8.5, c.y + 2.6, c.z); camera.lookAt(c.x, c.y + 2.1, c.z); }
     sun.position.copy(c).addScaledVector(SUN_DIR, 60); sun.target.position.copy(c); sun.shadow.camera.left = sun.shadow.camera.bottom = -15; sun.shadow.camera.right = sun.shadow.camera.top = 15; sun.shadow.camera.updateProjectionMatrix();
     return;
   }
