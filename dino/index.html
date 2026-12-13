@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="22">
+<html lang="pt-BR" data-v="23">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -37,7 +37,7 @@
 
 <div id="menu">
   <div class="top">
-    <h1>Terra dos Dinos</h1><small id="ver">versão 22</small>
+    <h1>Terra dos Dinos</h1><small id="ver">versão 23</small>
     <p>Escolha seu dinossauro. Você nasce filhote: coma plantas e bichinhos menores para crescer. Cuidado com os grandões!</p>
   </div>
   <div id="cards"></div>
@@ -82,7 +82,7 @@ function dinoErro(msg) {
     var res = await fetch('version.json', { cache: 'no-store' });
     latest = String((await res.json()).v);
     if (localStorage.getItem('dinos.arquivos') !== latest) {
-      await Promise.all(FILES.map(function (f) { return fetch(f, { cache: 'reload' }); }));
+      await Promise.all(FILES.concat([location.pathname]).map(function (f) { return fetch(f, { cache: 'reload' }); }));
       localStorage.setItem('dinos.arquivos', latest);
       if (latest !== mine && sessionStorage.getItem('dinos.recarregou') !== latest) {
         sessionStorage.setItem('dinos.recarregou', latest);
@@ -90,9 +90,15 @@ function dinoErro(msg) {
         return;
       }
     }
+    // Ainda veio a página velha (o navegador guardou o endereço): abre com ?v=nova, que ele nunca viu.
+    if (latest !== mine && new URLSearchParams(location.search).get('v') !== latest) {
+      var q = new URLSearchParams(location.search); q.set('v', latest);
+      location.replace(location.pathname + '?' + q.toString());
+      return;
+    }
   } catch (e) { /* sem rede ou sem armazenamento: segue com o que tem */ }
   document.querySelector('link[rel=stylesheet]').href = 'style.css?v=' + latest;
-  import('./game.js').catch(function (e) { dinoErro('O navegador não conseguiu abrir o jogo (' + e.message + '). Normalmente é navegador antigo.'); });
+  import('./game.js?v=' + latest).catch(function (e) { dinoErro('O navegador não conseguiu abrir o jogo (' + e.message + '). Normalmente é navegador antigo.'); });
 })();
 </script>
 </body>
