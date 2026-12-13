@@ -427,6 +427,7 @@ function animateDino(d, dt, speed, t) {
     const o = d.wingOpen, flap = Math.sin(t * 5.5) * (0.25 + 0.35 * Math.min(1, speed)) * o;
     for (const w of d.wings) { w.scale.x = 0.25 + 0.75 * o; w.rotation.z = w.userData.sd * (flap + (1 - o) * 0.5); w.rotation.y = w.userData.sd * (1 - o) * 0.9; }
     d.body.rotation.x = -0.12 * o;
+    for (const l of d.legs) { l.rotation.x = l.rotation.x * (1 - o) + 1.35 * o; if (l.children[1]) l.children[1].rotation.x *= 1 - o; } // voando: pernas recolhidas para trás
   }
   // rabo balança dobrando a própria pele (sem emenda)
   if (!d.loft) return;
