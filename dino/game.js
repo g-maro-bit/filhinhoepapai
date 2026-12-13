@@ -412,6 +412,7 @@ function animateDino(d, dt, speed, t) {
   d.body.position.y = Math.abs(Math.sin(d.phase)) * 0.025 * w + Math.sin(t * 2) * 0.005;
   d.head.rotation.x = Math.sin(d.phase * 2) * 0.04 * w + Math.sin(t * 0.9) * 0.03;
   d.chomp = Math.max(0, d.chomp - dt * 4);
+  d.roar = Math.max(0, (d.roar || 0) - dt * 0.6);
   d.jaw.rotation.x = Math.sin(Math.min(1, d.chomp) * Math.PI) * 0.6 + (d.roar || 0) * 0.7;
   // rabo balança dobrando a própria pele (sem emenda)
   if (!d.loft) return;
@@ -469,11 +470,11 @@ function makeAnimal(type) {
 let actx;
 let roarBuf = null, roarLoading = false;
 function loadRoar() { if (roarLoading) return; roarLoading = true; fetch('sons/rugido.mp3').then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)).then((buf) => { roarBuf = buf; }).catch(() => { roarLoading = false; }); }
-function sound(type, size = 1) {
+function sound(type, size = 1, vol = 1) {
   try {
     actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume(); loadRoar();
     if (type === 'roar' && roarBuf) { // rugido gravado: filhote mais fino, gigante mais grave
-      const src = actx.createBufferSource(), g = actx.createGain(); src.buffer = roarBuf; src.playbackRate.value = Math.max(0.62, Math.min(1.6, 1.6 - (size - 1) * 0.15)); g.gain.value = 0.9; src.connect(g).connect(actx.destination); src.start(); return;
+      const src = actx.createBufferSource(), g = actx.createGain(); src.buffer = roarBuf; src.playbackRate.value = Math.max(0.62, Math.min(1.6, 1.6 - (size - 1) * 0.15)); g.gain.value = 0.9 * vol; src.connect(g).connect(actx.destination); src.start(); return;
     } const t = actx.currentTime, g = actx.createGain(); g.connect(actx.destination);
     const o = actx.createOscillator(); o.connect(g);
     if (type === 'chomp') { o.type = 'square'; o.frequency.setValueAtTime(240 / Math.sqrt(size), t); o.frequency.exponentialRampToValueAtTime(60, t + 0.12); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); o.start(t); o.stop(t + 0.16); }
@@ -671,6 +672,11 @@ function stepBits(dt) {
   for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.life -= dt; b.v.y -= 9.8 * dt * Math.max(1, Math.sqrt(me.size) * 0.8); b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += dt * 8; if (b.life <= 0) { scene.remove(b.m); bits.splice(i, 1); } }
   for (let i = fading.length - 1; i >= 0; i--) { const f = fading[i]; f.k -= dt * 2.5; f.root.scale.multiplyScalar(Math.max(0.01, 1 - dt * 5)); if (f.k <= 0) { scene.remove(f.root); fading.splice(i, 1); } }
 }
+// Rugido de predador: mais baixo de longe; perto demais de longe não se ouve.
+function hearRoar(x, z, size) {
+  const d = Math.hypot(x - pos.x, z - pos.z), far = 160 * Math.sqrt(me.size);
+  if (d > far) return; roarArc(x, z); sound('roar', size, Math.max(0.12, 1 - d / far));
+}
 function stepWorld(dt) {
   const ps = people();
   for (let i = critters.length - 1; i >= 0; i--) {
@@ -698,6 +704,11 @@ function stepWorld(dt) {
     c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading; placeTag(c);
     if (Math.hypot(c.x - pos.x, c.z - pos.z) < 70 * Math.sqrt(me.size)) animateDino(c.model, dt, run * 1.2, t + i);
     c.bite -= dt;
+    // de vez em quando o predador ruge: todo mundo ouve e vê o arco de onde veio
+    if (c.threat && !c.fled && (c.growl = (c.growl ?? 8 + Math.random() * 20) - dt) < 0) {
+      c.growl = 15 + Math.random() * 25; c.model.roar = 1;
+      hearRoar(c.x, c.z, c.size); netSend({ t: 'e', k: 'proar', x: +c.x.toFixed(1), z: +c.z.toFixed(1), sz: +c.size.toFixed(2) });
+    }
     if (threat && d < c.size * 0.75 + near.size * 0.4 && c.bite < 0) {
       c.bite = 1.2; c.model.chomp = 1;
       if (near.local) { if (hurtCd < 0) { hurtCd = 0.6; bitten(22); netSend({ t: 'e', k: 'ouch' }); } }
@@ -927,6 +938,7 @@ function onNet(m) {
   }
   if (m.t === 'say') return say(m.m, m.s || 2);
   if (m.t === 'e' && friend) {
+    if (m.k === 'proar') return hearRoar(m.x, m.z, m.sz);
     if (m.k === 'roar') { roarArc(friend.x, friend.z); friend.model.roar = 1; sound('roar', friend.size); scareNear(friend.x, friend.z, friend.size); }
     else if (m.k === 'ouch') { flashModel(friend.model); if (!friend.ouchSaid || t - friend.ouchSaid > 6) { friend.ouchSaid = t; say('Seu amigo está sendo atacado! ⚔️ Vá ajudar!', 3); } }
     else friend.model.chomp = 1;
@@ -1008,5 +1020,5 @@ if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
   world() { return { cr: critters.map((c) => [c.id, c.type, Math.round(c.x), Math.round(c.z), !!c.fled]).sort((a, b) => a[0] - b[0]), pl: plants.map((p) => p.id).sort((a, b) => a - b) }; },
   goTo(x, z, h) { pos.x = x; pos.z = z; player.heading = h; camYaw = h; }, get pos() { return { x: pos.x, z: pos.z }; }, get button() { return eatBtn.textContent; },
-  get me() { return me; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; }, grow(n) { me.food = n; me.size = sizeForFood(n); }, get y() { return pos.y; },
+  get me() { return me; }, growlSoon() { critters.forEach((c) => { c.growl = 0.1; }); }, grow(n) { me.food = n; me.size = sizeForFood(n); }, get y() { return pos.y; },
  };
