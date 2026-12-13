@@ -13,7 +13,7 @@ function vnoise(x, z) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 function fbm(x, z) { let s = 0, a = 1, f = 1, n = 0; for (let i = 0; i < 5; i++) { s += vnoise(x * f, z * f) * a; n += a; a *= 0.5; f *= 2.03; } return s / n; }
-const WORLD = 300, WATER = -1.6;
+const WORLD = 300, WATER = -1.6, MOUNT = [-100, 30, 34, 34];
 function heightAt(x, z) {
   let h = (fbm(x * 0.012 + 3, z * 0.012 - 7) - 0.45) * 26 + (fbm(x * 0.05, z * 0.05) - 0.5) * 3;
   const d = Math.hypot(x, z);
@@ -21,6 +21,8 @@ function heightAt(x, z) {
   h = h * nest + 1.2 * (1 - nest);
   const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 60);
   h += edge * edge * 0.02;                    // morros na borda do mundo
+  const md = Math.hypot(x - MOUNT[0], z - MOUNT[1]);     // montanha no meio do mapa
+  h += MOUNT[3] * Math.exp(-((md / MOUNT[2]) ** 2)) * (0.85 + 0.3 * fbm(x * 0.06 + 5, z * 0.06));
   // rios e lagoas: cava o leito abaixo do nível da água, com margem suave
   const w = waterDist(x, z);
   if (w < 0) h = Math.min(h, WATER - 0.4 - Math.min(1, -w / 5) * 2.4);
@@ -599,7 +601,7 @@ function critterModel(mk, ti, size, type) {
   model.root.scale.setScalar(size * ({ roedor: 2, lagarto: 1.4, ovelha: 1.8, vaca: 1.3 }[type] || 1)); scene.add(model.root); return model;
 }
 function addCritter(id, type, mk, ti, threat, size, x, z, h) {
-  const tag = threat ? dangerTag() : null; if (tag) scene.add(tag);
+  const tag = null; // sem plaquinha: tem que ter suspense
   const c = { tag, id, kind: 'critter', type, mk, ti, size, threat, x, z, heading: h, tx: x, tz: z, th: h, speed: 0, wander: 0, bite: 0, model: critterModel(mk, ti, size, type) };
   critters.push(c); return c;
 }
@@ -889,7 +891,7 @@ function onNet(m) {
   }
   if (m.t === 'say') return say(m.m, m.s || 2);
   if (m.t === 'e' && friend) {
-    if (m.k === 'roar') { friend.model.roar = 1; sound('roar', friend.size); scareNear(friend.x, friend.z, friend.size); }
+    if (m.k === 'roar') { roarArc(friend.x, friend.z); friend.model.roar = 1; sound('roar', friend.size); scareNear(friend.x, friend.z, friend.size); }
     else if (m.k === 'ouch') { flashModel(friend.model); if (!friend.ouchSaid || t - friend.ouchSaid > 6) { friend.ouchSaid = t; say('Seu amigo está sendo atacado! ⚔️ Vá ajudar!', 3); } }
     else friend.model.chomp = 1;
     return;
@@ -926,7 +928,45 @@ function stepNet(dt) {
     arrowEl.firstChild.style.transform = `rotate(${-ang}rad)`; arrowEl.lastChild.textContent = `amigo · ${Math.round(dist)} m`;
   }
 }
-renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); renderer.render(scene, camera); });
+// Arco vermelho na borda da tela mostrando de onde veio o rugido do amigo.
+const arcEl = document.getElementById('roar-arc');
+function roarArc(x, z) {
+  const ang = Math.atan2(x - pos.x, z - pos.z) - (camYaw + camDrag.yaw);
+  arcEl.style.transform = `translate(-50%,-50%) rotate(${-ang}rad)`;
+  arcEl.classList.remove('on'); void arcEl.offsetWidth; arcEl.classList.add('on');
+}
+// Mapinha: relevo, rios, montanha e ninho desenhados uma vez; pontinhos por cima.
+const mapEl = document.getElementById('mapa'), mg = mapEl.getContext('2d'), MS = 150;
+const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = MS;
+{
+  const g = mapBase.getContext('2d'), im = g.createImageData(MS, MS);
+  for (let j = 0; j < MS; j++) for (let i = 0; i < MS; i++) {
+    const x = -(i / MS * 2 - 1) * WORLD, z = -(j / MS * 2 - 1) * WORLD, h = heightAt(x, z), k = (j * MS + i) * 4;
+    let c;
+    if (h < WATER) c = [60, 120, 150];
+    else if (h > 16) { const f = Math.min(1, (h - 16) / 20); c = [120 + f * 70, 110 + f * 75, 95 + f * 85]; }
+    else { const f = Math.min(1, Math.max(0, h / 22)); c = [70 + f * 80, 110 + f * 30, 55 + f * 40]; }
+    im.data.set([c[0], c[1], c[2], 235], k);
+  }
+  g.putImageData(im, 0, 0);
+  const [nx, ny] = toMap(0, 0); g.fillStyle = '#f4e3b0'; g.strokeStyle = '#5e4a30'; g.lineWidth = 2;
+  g.beginPath(); g.arc(nx, ny, 5, 0, 7); g.fill(); g.stroke(); g.font = '11px sans-serif'; g.fillText('🥚', nx - 6, ny + 4);
+}
+function toMap(x, z) { return [MS / 2 - x / WORLD * MS / 2, MS / 2 - z / WORLD * MS / 2]; }
+function mapDot(x, z, h, col) {
+  const [a, b] = toMap(x, z); mg.save(); mg.translate(a, b); mg.rotate(Math.PI - h);
+  mg.fillStyle = col; mg.strokeStyle = '#000'; mg.lineWidth = 1.5;
+  mg.beginPath(); mg.moveTo(0, 7); mg.lineTo(5, -5); mg.lineTo(0, -2); mg.lineTo(-5, -5); mg.closePath(); mg.fill(); mg.stroke(); mg.restore();
+}
+let mapT = 0;
+function drawMap(dt) {
+  if (state !== 'play' || (mapT -= dt) > 0) return; mapT = 0.15;
+  mg.clearRect(0, 0, MS, MS); mg.drawImage(mapBase, 0, 0);
+  if (friend) mapDot(friend.x, friend.z, friend.h ?? 0, '#e9c46a');
+  mapDot(pos.x, pos.z, player.heading, '#ff5a4a');
+}
+mapEl.onclick = () => mapEl.classList.toggle('big');
+renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); drawMap(dt); renderer.render(scene, camera); });
 if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
