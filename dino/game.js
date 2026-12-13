@@ -1,5 +1,7 @@
 // Terra dos Dinos: escolha um dinossauro, nasça filhote e cresça comendo.
 import * as THREE from '../vendor/three.module.js';
+import { createNet } from '../js/net.js';
+import { makeCode, normalizeCode } from '../js/protocol.js';
 import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, predatorSize, preyChoices, preySize, stepNeeds } from './logic.js';
 
 // ---------- ruído e terreno ----------
@@ -521,9 +523,9 @@ for (const s of SPECIES) {
 }
 preview.group.position.set(4, heightAt(4, 4), 4);
 showPreview(picked);
-document.getElementById('start').onclick = start;
+document.getElementById('start').onclick = () => { closeNet(); start(); };
 if (VIEW !== null) menu.hidden = true;
-document.getElementById('menu-btn').onclick = () => { state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
+document.getElementById('menu-btn').onclick = () => { closeNet(); state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
 document.getElementById('roar').onclick = roar;
 const runBtn = document.getElementById('run'), restBtn = document.getElementById('rest');
 let runHeld = false, resting = false;
@@ -580,7 +582,7 @@ function spawnCritter(threat) {
 
 function roar() {
   if (state !== 'play' || roarCd > 0) return;
-  roarCd = 2.5; player.roar = 1; sound('roar', me.size);
+  roarCd = 2.5; player.roar = 1; sound('roar', me.size); netSend({ t: 'e', k: 'roar' });
   for (const c of critters) { const d = Math.hypot(c.x - pos.x, c.z - pos.z); if (d < 18 * me.size && c.size < me.size * 1.6) { c.scared = 4; } }
 }
 
@@ -624,7 +626,8 @@ function update(dt) {
   player.rest = (player.rest || 0) + ((resting ? 1 : 0) - (player.rest || 0)) * Math.min(1, dt * 3);
   player.root.position.copy(pos); player.root.position.y -= player.rest * 0.3 * size; player.root.rotation.y = player.heading; player.root.scale.setScalar(size);
   const babyHead = 1 + 0.5 * Math.max(0, 1 - (size - 1) / 3); player.head.scale.setScalar(babyHead);
-  animateDino(player, dt, (swimming ? 1.2 : 1) * Math.max(swimming ? 0.6 : 0, Math.abs(fwd) * Math.min(1.5, speed / (3 * Math.pow(size, 0.6)))), t);
+  player.spd = (swimming ? 1.2 : 1) * Math.max(swimming ? 0.6 : 0, Math.abs(fwd) * Math.min(1.5, speed / (3 * Math.pow(size, 0.6)))); player.sw = swimming;
+  animateDino(player, dt, player.spd, t);
 
   // comer
   const mx = pos.x + Math.sin(player.heading) * 0.75 * size, mz = pos.z + Math.cos(player.heading) * 0.75 * size;
@@ -695,10 +698,63 @@ function update(dt) {
   }
 }
 function onAte(r) {
-  player.chomp = 1; sound('chomp', me.size);
+  player.chomp = 1; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
   if (r.grew) { sound('grow'); say(r.stage === STAGES.length - 1 ? `Você virou um ${STAGES[r.stage].name}! 🦖` : `Você cresceu! Agora é ${STAGES[r.stage].name}`, 3); }
 }
 let flashEl; function flash() { flashEl ||= Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;inset:0;background:rgba(200,0,0,.35);pointer-events:none;transition:opacity .4s;opacity:0' }); flashEl.style.opacity = 1; setTimeout(() => flashEl.style.opacity = 0, 80); }
 
-renderer.setAnimationLoop(() => { update(Math.min(clock.getDelta(), 0.05)); renderer.render(scene, camera); });
+
+// ---------- dois jogadores: cada tablet manda o próprio dinossauro, o outro aparece no mesmo mapa ----------
+const FAKE = Q.has('fakenet');
+let net = null, friend = null, netTimer = 0;
+const roomEl = document.getElementById('room');
+function netSend(obj) { net?.send(obj); }
+function closeNet() { net?.close(); net = null; dropFriend(); roomEl.hidden = true; }
+function dropFriend() { if (friend) scene.remove(friend.model.root, friend.tag); friend = null; }
+function openRoom(asHost, code) {
+  closeNet();
+  net = createNet({
+    fake: FAKE,
+    onOpen: () => { roomEl.innerHTML = `Sala <b>${code}</b> · 2 jogando`; say('Seu amigo entrou! 🦕🦖', 3); if (!asHost && state !== 'play') { start(); pos.x += 4; pos.y = heightAt(pos.x, pos.z); } },
+    onMessage: onNet,
+    onClose: () => { dropFriend(); roomEl.innerHTML = `Sala <b>${code}</b> · amigo saiu`; say('Seu amigo saiu', 2.5); },
+    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.' }[kind] || 'Não deu para conectar.'; closeNet(); alert(m); },
+  });
+  asHost ? net.host('dino-' + code) : net.join('dino-' + code);
+  roomEl.hidden = false; roomEl.innerHTML = asHost ? `Sala <b>${code}</b> · esperando amigo…` : `Entrando na sala <b>${code}</b>…`;
+}
+document.getElementById('b-host').onclick = () => { const code = makeCode(); start(); openRoom(true, code); };
+document.getElementById('b-join').onclick = () => { const code = normalizeCode(document.getElementById('code-in').value); if (!code) { alert('Digite o código de 3 letras que aparece no outro tablet.'); return; } openRoom(false, code); };
+function makeTag() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(233,196,106,.95)'; g.beginPath(); g.moveTo(64, 60); g.lineTo(44, 30); g.lineTo(84, 30); g.fill(); g.beginPath(); g.arc(64, 22, 20, 0, 7); g.fill();
+  g.fillStyle = '#2b2210'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('★', 64, 31);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); sp.scale.set(1, 0.5, 1); return sp;
+}
+function onNet(m) {
+  if (m.t === 'e' && friend) { if (m.k === 'roar') { friend.model.roar = 1; sound('roar', friend.size); } else friend.model.chomp = 1; return; }
+  if (m.t !== 's') return;
+  if (!friend || friend.sp !== m.sp || friend.q !== m.q) {
+    dropFriend();
+    friend = { sp: m.sp, q: m.q, model: makeDino(m.sp, null, { quad: m.q }), tag: makeTag(), x: m.x, y: m.y, z: m.z, h: m.h, size: m.sz };
+    scene.add(friend.model.root, friend.tag);
+  }
+  Object.assign(friend, { tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r });
+}
+function stepNet(dt) {
+  if (!net) return;
+  if ((netTimer -= dt) <= 0 && player && state === 'play') {
+    netTimer = 0.08;
+    netSend({ t: 's', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5 });
+  }
+  if (!friend || friend.tx === undefined) return;
+  const k = 1 - Math.exp(-dt * 10), f = friend;
+  f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k;
+  f.h += ((((f.th - f.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
+  f.model.root.position.set(f.x, f.y, f.z); f.model.root.rotation.y = f.h; f.model.root.scale.setScalar(f.size);
+  f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2);
+  animateDino(f.model, dt, f.spd || 0, t);
+  f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
+}
+renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); renderer.render(scene, camera); });
 if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; camera.position.set(x + 6, pos.y + 4, zc + 24); }, cam(y, p) { camDrag.yaw = y; camDrag.pitch = p; camDrag.idle = 0; }, get y() { return pos.y; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 3 * me.size; pos.z = c.z; c.x = pos.x + 3 * me.size; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };

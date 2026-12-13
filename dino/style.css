@@ -44,3 +44,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 .water i { background: linear-gradient(90deg, #2d7fc1, #7cc7f2); }
 .bar i.low { animation: blink .8s infinite; } @keyframes blink { 50% { opacity: .35; } }
 #hint { position: fixed; left: 16px; bottom: 16px; font-size: 13px; opacity: .75; pointer-events: none; text-shadow: 0 1px 4px #000; }
+#play-opts { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+#play-opts .ghost { font: inherit; font-size: 17px; font-weight: 800; padding: 14px 22px; border-radius: 40px; border: 2px solid #e9c46a; background: rgba(20,26,16,.75); color: #e9c46a; cursor: pointer; }
+#join-row { display: flex; gap: 6px; }
+#code-in { width: 92px; font: inherit; font-size: 22px; font-weight: 800; letter-spacing: .15em; text-align: center; text-transform: uppercase; border-radius: 30px; border: 2px solid rgba(255,255,255,.4); background: rgba(0,0,0,.45); color: #fff; padding: 10px; user-select: text; -webkit-user-select: text; }
+#room { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 20px; background: rgba(15,20,12,.7); font-weight: 700; font-size: 15px; }
+#room b { font-size: 22px; letter-spacing: .15em; color: #e9c46a; }

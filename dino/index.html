@@ -22,6 +22,7 @@
   </div>
   <button id="menu-btn" aria-label="Menu">☰</button>
   <div id="msg" hidden></div>
+  <div id="room" hidden></div>
   <div id="stick"><div id="knob"></div></div>
   <div id="btns">
     <button id="rest">DESCANSAR</button>
@@ -39,10 +40,15 @@
   <div id="cards"></div>
   <div class="bottom">
     <div id="pick-desc"></div>
-    <button id="start">Chocar o ovo</button>
+    <div id="play-opts">
+      <button id="start">Jogar sozinho</button>
+      <button id="b-host" class="ghost">Criar sala</button>
+      <span id="join-row"><input id="code-in" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters"><button id="b-join" class="ghost">Entrar</button></span>
+    </div>
   </div>
 </div>
 
+<script src="../vendor/peerjs.min.js"></script>
 <script type="module" src="game.js"></script>
 </body>
 </html>
