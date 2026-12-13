@@ -52,3 +52,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 #code-in { width: 92px; font: inherit; font-size: 22px; font-weight: 800; letter-spacing: .15em; text-align: center; text-transform: uppercase; border-radius: 30px; border: 2px solid rgba(255,255,255,.4); background: rgba(0,0,0,.45); color: #fff; padding: 10px; user-select: text; -webkit-user-select: text; }
 #room { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 20px; background: rgba(15,20,12,.7); font-weight: 700; font-size: 15px; }
 #room b { font-size: 22px; letter-spacing: .15em; color: #e9c46a; }
+#ver { font-size: 12px; opacity: .6; margin-left: 10px; }
