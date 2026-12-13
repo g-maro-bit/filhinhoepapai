@@ -980,7 +980,7 @@ function openRoom(asHost, code) {
     onLeave: (id) => { dropFriend(id); netSend({ t: 'bye', id }); roomText(); say('Um amigo saiu', 2.5); },
     onMessage: onNet,
     onClose: () => { for (const id of [...friends.keys()]) dropFriend(id); role = 'solo'; roomEl.innerHTML = `Sala <b>${code}</b> · o dono da sala saiu`; say('O dono da sala saiu', 2.5); },
-    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.', 'sala-cheia': 'Essa sala já tem 4 jogadores.' }[kind] || 'Não deu para conectar.'; closeNet(); alert(m); },
+    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.', 'sala-cheia': 'Essa sala já tem 4 jogadores.', 'sem-ligacao': 'Achei a sala, mas a internet de um dos tablets bloqueou a ligação. Tente os dois no mesmo Wi-Fi, ou troque de rede (Wi-Fi ↔ 4G) e tente de novo.' }[kind] || 'Não deu para conectar.'; closeNet(); alert(m); },
   });
   asHost ? net.host(code) : net.join(code);
   roomEl.hidden = false; roomEl.innerHTML = asHost ? `Sala <b>${code}</b> · esperando amigos…` : `Entrando na sala <b>${code}</b>…`;

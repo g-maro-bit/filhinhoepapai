@@ -4,7 +4,14 @@
 import { peerIdFor } from '../js/protocol.js';
 
 export const MAX_PLAYERS = 4;
-const JOIN_TIMEOUT = 10000;
+const JOIN_TIMEOUT = 15000;
+// Em internets diferentes (casas diferentes, 4G) a ligação direta costuma ser bloqueada pelo roteador.
+// Os servidores STUN descobrem o caminho; os TURN (ponte pública e gratuita) repassam quando não há caminho direto.
+const ICE = { iceServers: [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:openrelay.metered.ca:80' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
+] };
 
 // Dono: onJoin(pid), onLeave(pid), onMessage(pid, dados). Convidado: onOpen(), onClose(), onMessage('h', dados).
 export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onError, fake = false }) {
@@ -20,7 +27,7 @@ export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onErro
 
   function startPeer(code) {
     if (typeof window.Peer !== 'function') return fail('sem-rede');
-    peer = isHost ? new window.Peer(peerIdFor('dino-' + code)) : new window.Peer();
+    peer = isHost ? new window.Peer(peerIdFor('dino-' + code), { config: ICE }) : new window.Peer({ config: ICE });
     peer.on('error', (err) => {
       if (err?.type === 'unavailable-id') fail('codigo-em-uso');
       else if (err?.type === 'peer-unavailable') fail('sala-nao-encontrada');
@@ -43,7 +50,7 @@ export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onErro
         c.on('data', (d) => { if (d?.t === 'cheia') return fail('sala-cheia'); if (open) onMessage('h', d); });
         c.on('close', dropped); c.on('error', dropped);
       });
-      timer = setTimeout(() => fail('sala-nao-encontrada'), JOIN_TIMEOUT);
+      timer = setTimeout(() => fail(peer?.open ? 'sem-ligacao' : 'sem-rede'), JOIN_TIMEOUT); // achou a sala (senão já teria dado erro), mas a ligação não fechou
     }
   }
 
