@@ -63,3 +63,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 #roar-arc { position: fixed; left: 50%; top: 50%; width: 92vmin; height: 92vmin; border-radius: 50%; border-top: 9px solid rgba(220,30,20,.6); box-shadow: 0 -6px 14px -6px rgba(220,30,20,.5); opacity: 0; pointer-events: none; transform: translate(-50%,-50%); z-index: 4; box-sizing: border-box; }
 #roar-arc.on { animation: arco 2.2s ease-out; }
 @keyframes arco { 0% { opacity: 0; } 12% { opacity: .85; } 100% { opacity: 0; } }
+
+#join-msg { flex-basis: 100%; margin-top: 6px; padding: 8px 12px; border-radius: 10px; background: rgba(15,20,12,.75); font-weight: 600; font-size: 15px; }
+#join-msg.erro { background: rgba(140,30,20,.85); }

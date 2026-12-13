@@ -974,19 +974,27 @@ function openRoom(asHost, code) {
     fake: FAKE,
     onOpen: () => {
       if (asHost) { role = 'host'; plantTimer = 0; roomText(); }
-      else { role = 'guest'; start(); pos.x += 3 + Math.random() * 4; pos.z += Math.random() * 4 - 2; pos.y = heightAt(pos.x, pos.z); roomText(); say('Você entrou na sala! 🦕🦖', 3); }
+      else { joinBtn.disabled = false; joinBtn.textContent = 'Entrar'; joinMsg(''); role = 'guest'; start(); pos.x += 3 + Math.random() * 4; pos.z += Math.random() * 4 - 2; pos.y = heightAt(pos.x, pos.z); roomText(); say('Você entrou na sala! 🦕🦖', 3); }
     },
     onJoin: () => { roomText(); say('Um amigo entrou! 🦕🦖', 3); plantTimer = 0; },
     onLeave: (id) => { dropFriend(id); netSend({ t: 'bye', id }); roomText(); say('Um amigo saiu', 2.5); },
     onMessage: onNet,
     onClose: () => { for (const id of [...friends.keys()]) dropFriend(id); role = 'solo'; roomEl.innerHTML = `Sala <b>${code}</b> · o dono da sala saiu`; say('O dono da sala saiu', 2.5); },
-    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.', 'sala-cheia': 'Essa sala já tem 4 jogadores.', 'sem-ligacao': 'Achei a sala, mas a internet de um dos tablets bloqueou a ligação. Tente os dois no mesmo Wi-Fi, ou troque de rede (Wi-Fi ↔ 4G) e tente de novo.' }[kind] || 'Não deu para conectar.'; closeNet(); alert(m); },
+    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.', 'sala-cheia': 'Essa sala já tem 4 jogadores.', 'sem-ligacao': 'Achei a sala, mas a internet de um dos tablets bloqueou a ligação. Tente os dois no mesmo Wi-Fi, ou troque de rede (Wi-Fi ↔ 4G) e tente de novo.' }[kind] || 'Não deu para conectar.'; closeNet(); joinBtn.disabled = false; joinBtn.textContent = 'Entrar'; if (state === 'menu') joinMsg(m, true); else say(m, 8); },
   });
   asHost ? net.host(code) : net.join(code);
   roomEl.hidden = false; roomEl.innerHTML = asHost ? `Sala <b>${code}</b> · esperando amigos…` : `Entrando na sala <b>${code}</b>…`;
 }
 document.getElementById('b-host').onclick = () => { const code = makeCode(); start(); openRoom(true, code); };
-document.getElementById('b-join').onclick = () => { const code = normalizeCode(document.getElementById('code-in').value); if (!code) { alert('Digite o código de 3 letras que aparece no outro tablet.'); return; } openRoom(false, code); };
+// Quem entra fica no menu até a ligação fechar: mostra o andamento ali mesmo (sem janelinha, que alguns navegadores bloqueiam).
+const joinBtn = document.getElementById('b-join'), joinMsgEl = document.getElementById('join-msg');
+function joinMsg(text, err = false) { joinMsgEl.hidden = !text; joinMsgEl.textContent = text || ''; joinMsgEl.classList.toggle('erro', err); }
+joinBtn.onclick = () => {
+  const code = normalizeCode(document.getElementById('code-in').value);
+  if (!code) return joinMsg('Digite o código de 3 letras que aparece no tablet de quem criou a sala.', true);
+  joinBtn.disabled = true; joinBtn.textContent = '…'; joinMsg(`Procurando a sala ${code}… (pode levar até 15 segundos)`);
+  openRoom(false, code);
+};
 function makeTag(color) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
   g.fillStyle = color; g.beginPath(); g.moveTo(64, 60); g.lineTo(44, 30); g.lineTo(84, 30); g.fill(); g.beginPath(); g.arc(64, 22, 20, 0, 7); g.fill();
