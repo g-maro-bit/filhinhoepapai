@@ -22,7 +22,7 @@ export const MAX_HP = 100;
 export const species = (id) => SPECIES.find((s) => s.id === id) || SPECIES[0];
 
 export function newDino(id) {
-  return { species: id, size: 1, food: 0, hp: MAX_HP, energy: 100, eaten: 0 };
+  return { species: id, size: 1, food: 0, hp: MAX_HP, hunger: 80, thirst: 80, eaten: 0 };
 }
 
 // Tamanho cresce com a comida, cada vez mais devagar.
@@ -45,7 +45,6 @@ export const PREY = {
   herbivoro:{ name: 'dinossauro herbívoro', size: 3, meat: 1.3 },
 };
 export const PLANT_VALUE = 0.4;
-export const MAX_ENERGY = 100;
 
 // Quais bichos aparecem perto de um dinossauro desse tamanho: os que cabem na boca dele,
 // e o herbívoro grande que acompanha o tamanho do jogador.
@@ -66,13 +65,22 @@ export function foodValue(dietId, food) {
   return food.size * food.size * 4 * k * (fits ? 1 : 0.2);
 }
 
-// Fôlego: correr gasta, descansar enche rápido, andar enche devagar.
-export function stepEnergy(dino, dt, { running = false, resting = false } = {}) {
-  if (running && dino.energy > 0) dino.energy = Math.max(0, dino.energy - 22 * dt);
-  else dino.energy = Math.min(MAX_ENERGY, dino.energy + (resting ? 30 : 6) * dt);
-  if (resting) dino.hp = Math.min(MAX_HP, dino.hp + 12 * dt);
-  return running && dino.energy > 0;
+// Três necessidades: vida (descansar), fome (comer) e sede (beber água).
+// Correr dá mais fome e mais sede. Com fome ou sede zerada, a vida vai caindo.
+export const MAX_FOOD = 100, MAX_WATER = 100;
+export function stepNeeds(dino, dt, { running = false, resting = false, drinking = false } = {}) {
+  const k = running ? 2.5 : resting ? 0.5 : 1;
+  dino.hunger = Math.max(0, dino.hunger - 0.7 * k * dt);
+  dino.thirst = drinking ? Math.min(MAX_WATER, dino.thirst + 30 * dt) : Math.max(0, dino.thirst - 1.0 * k * dt);
+  const starving = dino.hunger <= 0 || dino.thirst <= 0;
+  if (starving) dino.hp = Math.max(0, dino.hp - 3 * dt);
+  else if (resting) dino.hp = Math.min(MAX_HP, dino.hp + 12 * dt);
+  else dino.hp = Math.min(MAX_HP, dino.hp + 0.5 * dt);
+  return starving;
 }
+// Sem vida: volta para o ninho com vida cheia e meio de fome e sede, sem encolher.
+export function faint(dino) { dino.hp = MAX_HP; dino.hunger = Math.max(dino.hunger, 50); dino.thirst = Math.max(dino.thirst, 50); }
+
 // Só dá para engolir o que é bem menor que você.
 export const canEat = (dino, food) => food.kind === 'plant' ? food.size <= dino.size * 1.2 : food.size < dino.size * 0.75;
 export const isThreat = (dino, critter) => critter.size > dino.size * 1.25;
@@ -82,7 +90,7 @@ export function eat(dino, food) {
   const before = stageOf(dino.size);
   dino.food += foodValue(species(dino.species).diet, food);
   dino.size = sizeForFood(dino.food);
-  dino.hp = Math.min(MAX_HP, dino.hp + 8);
+  dino.hunger = Math.min(100, dino.hunger + 6 + foodValue(species(dino.species).diet, food) * 4 / dino.size / dino.size);
   dino.eaten++;
   const after = stageOf(dino.size);
   return { ok: true, grew: after > before, stage: after };
@@ -92,7 +100,7 @@ export function eat(dino, food) {
 export function hurt(dino, amount) {
   dino.hp = Math.max(0, dino.hp - amount);
   if (dino.hp > 0) return false;
-  dino.hp = MAX_HP;
+  faint(dino);
   return true;
 }
 

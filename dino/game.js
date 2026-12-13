@@ -1,6 +1,6 @@
 // Terra dos Dinos: escolha um dinossauro, nasça filhote e cresça comendo.
 import * as THREE from '../vendor/three.module.js';
-import { SPECIES, STAGES, MAX_HP, MAX_ENERGY, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, predatorSize, preyChoices, preySize, stepEnergy } from './logic.js';
+import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, predatorSize, preyChoices, preySize, stepNeeds } from './logic.js';
 
 // ---------- ruído e terreno ----------
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -18,7 +18,24 @@ function heightAt(x, z) {
   const nest = Math.min(1, d / 25);           // ninho plano no centro
   h = h * nest + 1.2 * (1 - nest);
   const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 60);
-  return h + edge * edge * 0.02;              // morros na borda do mundo
+  h += edge * edge * 0.02;                    // morros na borda do mundo
+  // rios e lagoas: cava o leito abaixo do nível da água, com margem suave
+  const w = waterDist(x, z);
+  if (w < 0) h = Math.min(h, WATER - 0.4 - Math.min(1, -w / 5) * 2.4);
+  else if (w < 10) h = Math.min(h, WATER + 0.15 + (h - WATER - 0.15) * (w / 10) ** 1.5);
+  return h;
+}
+// Distância até a água (negativa dentro do rio ou da lagoa).
+const RIVERS = [
+  { along: 'x', f: (t) => -45 + 38 * Math.sin(t * 0.013) + 14 * Math.sin(t * 0.037 + 1), w: (t) => 7 + 3 * Math.sin(t * 0.02) },
+  { along: 'z', f: (t) => 85 + 30 * Math.sin(t * 0.016 + 2) + 10 * Math.sin(t * 0.045), w: (t) => 6 + 2.5 * Math.sin(t * 0.03 + 1) },
+];
+const LAKES = [[-120, 95, 30], [150, -140, 26], [-60, -170, 20], [40, 150, 18]];
+function waterDist(x, z) {
+  let d = 1e9;
+  for (const r of RIVERS) { const t = r.along === 'x' ? x : z, c = r.along === 'x' ? z : x; d = Math.min(d, Math.abs(c - r.f(t)) - r.w(t)); }
+  for (const [lx, lz, lr] of LAKES) d = Math.min(d, Math.hypot(x - lx, z - lz) - lr * (1 + 0.15 * Math.sin(Math.atan2(z - lz, x - lx) * 3)));
+  return d;
 }
 const rnd = (() => { let s = 1234567; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 
@@ -292,12 +309,13 @@ function buildLeg(g, mat, footMat, H, r, style, front) {
 }
 
 // Monta um dinossauro virado para +Z, com ~2 de comprimento no tamanho 1.
-function makeDino(kind, tint) {
+function makeDino(kind, tint, opts = {}) {
   const pal = { ...PALETTE[kind] }; if (tint) Object.assign(pal, tint);
   const skin = skinMat(pal.skin, !!pal.stripes, !!pal.glow), belly = skinMat(pal.belly, false, false);
   const extra = pal.extra ? new THREE.MeshStandardMaterial({ color: pal.extra, roughness: 0.6, ...(pal.glow ? { emissive: pal.extra, emissiveIntensity: 2 } : {}) }) : skin;
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const biped = !LEGS[kind].front, legs = [];
+  const L = opts.quad ? { ...LEGS[kind], front: [.3, .6, .11] } : LEGS[kind];
+  const biped = !L.front, legs = [], toes = biped || kind === 'alien';
   const loft = loftBody(kind, pal);
   const hide = new THREE.Mesh(loft.geo, bodyMat(pal)); hide.castShadow = hide.receiveShadow = true; body.add(hide);
   const at = (z) => { // ponto da coluna mais perto desse z
@@ -308,11 +326,10 @@ function makeDino(kind, tint) {
   const claw = new THREE.MeshStandardMaterial({ color: 0x2a251c, roughness: 0.4 });
   const addLeg = (z, len, th, side, front) => {
     const s = at(z), H = s.p.y - s.r.y * 0.25, g = new THREE.Group(); g.position.set(side * s.r.x * 0.58, H, z); body.add(g);
-    const shin = buildLeg(g, skin, biped ? claw : belly, H, th, biped ? 'dedo' : 'coluna', front);
+    const shin = buildLeg(g, skin, toes ? claw : belly, H, th, toes ? 'dedo' : 'coluna', front);
     if (kind === 'raptor') cone(claw, 0.022, 0.12, side * -0.01, -0.5 * H, -0.06 * H, -0.6, 0, shin);
     legs.push(g); void len;
   };
-  const L = LEGS[kind];
   for (const sd of [1, -1]) addLeg(L.back[0], L.back[1], L.back[2], sd);
   if (L.front) for (const sd of [1, -1]) addLeg(L.front[0], L.front[1], L.front[2], sd, true);
   // bracinhos dos bípedes
@@ -362,6 +379,14 @@ function makeDino(kind, tint) {
       if (kind === 'stego') m.scale.z = 0.22; backDeco.push(m);
     }
     if (kind === 'alien') for (const s of [-1, 1]) cone(crys, 0.025, 0.22, s * 0.08, 0.2, 0.02, -0.9, s * 0.4, skull);
+    if (kind === 'alien') { // cérebro saindo para fora do crânio, com dobras e brilho
+      const bg = new THREE.IcosahedronGeometry(1, 4), bp = bg.attributes.position;
+      for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i); const fold = 1 + 0.07 * Math.sin(x * 14 + Math.sin(z * 9) * 2) * Math.cos(z * 12 + y * 5) - (Math.abs(x) < 0.08 ? 0.12 : 0); bp.setXYZ(i, x * fold, y * fold, z * fold); }
+      bg.computeVertexNormals();
+      const brain = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: 0xe58fb0, roughness: 0.35, emissive: 0x7a1f6a, emissiveIntensity: 0.6 }));
+      brain.scale.set(0.12, 0.09, 0.15); brain.position.set(0, 0.16, 0.07); brain.castShadow = true; skull.add(brain);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.18, 8, 24), skin); rim.scale.set(0.1, 0.13, 0.1); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.12, 0.08); skull.add(rim);
+    }
   }
   if (kind === 'stego') { const tip = at(-1.2); for (const s of [-1, 1]) for (const a of [0.5, -0.4]) backDeco.push(cone(extra, 0.035, 0.38, s * 0.12, tip.p.y + 0.05, tip.p.z + a * 0.25, 0, s * 1.2, body)); }
   backDeco.forEach((m) => { m.userData.x0 = m.position.x; });
@@ -451,7 +476,11 @@ const keys = new Set(); let stick = null; const joy = { x: 0, y: 0 };
 addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'KeyR') roar(); if (e.code === 'KeyE') setRest(!resting); });
 addEventListener('keyup', (e) => keys.delete(e.code));
 const stickEl = document.getElementById('stick'), knob = document.getElementById('knob');
-canvas.addEventListener('pointerdown', (e) => { if (state !== 'play' || stick) return; stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; stickEl.style.left = e.clientX + 'px'; stickEl.style.top = e.clientY + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); document.getElementById('hint').hidden = true; });
+const camDrag = { id: null, x: 0, y: 0, yaw: 0, pitch: 0, idle: 99 };
+canvas.addEventListener('pointerdown', (e) => { if (state !== 'play') return; if (e.clientX > innerWidth / 2) { if (camDrag.id === null) Object.assign(camDrag, { id: e.pointerId, x: e.clientX, y: e.clientY }); return; } });
+addEventListener('pointermove', (e) => { if (e.pointerId !== camDrag.id) return; camDrag.yaw -= (e.clientX - camDrag.x) * 0.006; camDrag.pitch = Math.max(-0.5, Math.min(0.9, camDrag.pitch + (e.clientY - camDrag.y) * 0.004)); camDrag.x = e.clientX; camDrag.y = e.clientY; camDrag.idle = 0; });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId === camDrag.id) camDrag.id = null; });
+canvas.addEventListener('pointerdown', (e) => { if (state !== 'play' || stick || e.clientX > innerWidth / 2) return; stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; stickEl.style.left = e.clientX + 'px'; stickEl.style.top = e.clientY + 'px'; stickEl.style.bottom = 'auto'; stickEl.classList.add('on'); document.getElementById('hint').hidden = true; });
 addEventListener('pointermove', (e) => { if (!stick || e.pointerId !== stick.id) return; let dx = (e.clientX - stick.x) / 55, dy = (e.clientY - stick.y) / 55; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } joy.x = dx; joy.y = dy; knob.style.transform = `translate(${dx * 45}px,${dy * 45}px)`; });
 const endStick = (e) => { if (stick && e.pointerId === stick.id) { stick = null; joy.x = joy.y = 0; stickEl.classList.remove('on'); knob.style.transform = ''; } };
 addEventListener('pointerup', endStick); addEventListener('pointercancel', endStick);
@@ -467,7 +496,7 @@ const Q = new URLSearchParams(location.search), VIEW = Q.has('vista') ? { frente
 let walkSpeed = 3, state = 'menu', picked = Q.get('dino') || 'rex', player = null, me = null, msgTimer = 0, camYaw = 0, roarCd = 0, hurtCd = 0;
 const pos = new THREE.Vector3(), critters = [], plants = [];
 const hud = document.getElementById('hud'), menu = document.getElementById('menu');
-const ui = { en: document.getElementById('en'), name: document.getElementById('sp-name'), stage: document.getElementById('stage'), grow: document.getElementById('grow'), hp: document.getElementById('hp'), msg: document.getElementById('msg') };
+const ui = { food: document.getElementById('food'), water: document.getElementById('water'), name: document.getElementById('sp-name'), stage: document.getElementById('stage'), grow: document.getElementById('grow'), hp: document.getElementById('hp'), msg: document.getElementById('msg') };
 function say(text, secs = 2.5) { ui.msg.textContent = text; ui.msg.hidden = false; msgTimer = secs; }
 
 // menu: cartões + dinossauro girando
@@ -476,7 +505,7 @@ scene.add(preview.group);
 function showPreview(id) {
   if (preview.dino) preview.group.remove(preview.dino.root);
   const isAnimal = ['roedor', 'lagarto', 'ovelha', 'vaca'].includes(id);
-  preview.dino = isAnimal ? makeAnimal(id) : makeDino(id); preview.dino.root.scale.setScalar(isAnimal ? 3.2 : 2.6); preview.group.add(preview.dino.root);
+  preview.dino = isAnimal ? makeAnimal(id) : makeDino(id, null, { quad: id === 'alien' && Q.has('filhote') }); preview.dino.root.scale.setScalar(isAnimal ? 3.2 : 2.6); preview.group.add(preview.dino.root);
   if (isAnimal) return;
   document.getElementById('pick-desc').innerHTML = `<b>${species(id).name}</b> · ${{ herb: 'herbívoro', carn: 'carnívoro', oni: 'come de tudo' }[species(id).diet]}<br>${species(id).desc}`;
 }
@@ -504,8 +533,8 @@ function clearWorld() { if (player) scene.remove(player.root); for (const c of c
 
 function start() {
   clearWorld(); preview.group.visible = false;
-  me = newDino(picked); player = makeDino(picked); scene.add(player.root);
-  pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0;
+  me = newDino(picked); player = makeDino(picked, null, { quad: picked === 'alien' }); player.quad = picked === 'alien'; scene.add(player.root);
+  pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0; camDrag.yaw = camDrag.pitch = 0;
   ui.name.textContent = species(picked).name;
   resting = false; restBtn.classList.remove('on'); state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
   say('Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
@@ -572,20 +601,27 @@ function update(dt) {
   roarCd -= dt; hurtCd -= dt; player.roar = Math.max(0, (player.roar || 0) - dt * 1.2);
   // andar (tanque: lados giram, frente anda)
   if (resting && Math.hypot(inp.x, inp.y) > 0.3) setRest(false);
-  const wantRun = (runHeld || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !resting && inp.y < -0.2;
-  const running = stepEnergy(me, dt, { running: wantRun, resting });
-  if (wantRun && !running && !player.tiredSaid) { say('Sem fôlego! Descanse um pouco 😮‍💨', 2); player.tiredSaid = true; } if (me.energy > 30) player.tiredSaid = false;
+  const running = (runHeld || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !resting && inp.y < -0.2;
+  // água: na boca dá para beber; funda, o dinossauro afunda um pouco e nada
+  const ground = heightAt(pos.x, pos.z), depth = WATER - ground, swimming = depth > 0.5 * size;
+  const mouthWet = heightAt(pos.x + Math.sin(player.heading) * 0.9 * size, pos.z + Math.cos(player.heading) * 0.9 * size) < WATER;
+  const drinking = mouthWet && me.thirst < 100 && !running;
+  if (drinking && !player.drinkSaid) { say('Bebendo água 💧', 1.5); player.drinkSaid = true; } if (!mouthWet) player.drinkSaid = false;
+  if (swimming && !player.swimSaid) { say('Nadando! 🌊', 1.5); player.swimSaid = true; } if (!swimming) player.swimSaid = false;
+  const starving = stepNeeds(me, dt, { running, resting, drinking });
+  if (starving && !player.starveSaid) { say(me.thirst <= 0 ? 'Com sede! Procure um rio 💧' : 'Com fome! Coma alguma coisa 🍖', 3); player.starveSaid = true; } if (!starving) player.starveSaid = false;
+  if (me.hp <= 0) { hurt(me, 1); pos.set(0, heightAt(0, 0), 2); say('Você desmaiou e voltou para o ninho 🥚', 3); }
   player.heading -= (resting ? 0 : inp.x) * dt * 2.4 / Math.pow(size, 0.15);
-  const inWater = heightAt(pos.x, pos.z) < WATER - 0.3 * size;
   walkSpeed = 3.2 * sp.speed * Math.pow(size, 0.6);
-  const fwd = resting ? 0 : -inp.y, speed = walkSpeed * (running ? 1.9 : 1) * (inWater ? 0.55 : 1) * (fwd < 0 ? 0.5 : 1);
+  const fwd = resting ? 0 : -inp.y, speed = walkSpeed * (running ? 1.9 : 1) * (swimming ? 0.5 : depth > 0 ? 0.75 : 1) * (fwd < 0 ? 0.5 : 1);
   const nx = pos.x + Math.sin(player.heading) * fwd * speed * dt, nz = pos.z + Math.cos(player.heading) * fwd * speed * dt;
   if (!moveBlocked(nx, nz, size) && Math.abs(nx) < WORLD - 15 && Math.abs(nz) < WORLD - 15) { pos.x = nx; pos.z = nz; }
-  pos.y = Math.max(heightAt(pos.x, pos.z), WATER - 0.55 * size);
+  const swimY = WATER - 0.5 * size + Math.sin(t * 2.2) * 0.04 * size;
+  pos.y += ((swimming ? swimY : heightAt(pos.x, pos.z)) - pos.y) * Math.min(1, dt * 6);
   player.rest = (player.rest || 0) + ((resting ? 1 : 0) - (player.rest || 0)) * Math.min(1, dt * 3);
   player.root.position.copy(pos); player.root.position.y -= player.rest * 0.3 * size; player.root.rotation.y = player.heading; player.root.scale.setScalar(size);
   const babyHead = 1 + 0.5 * Math.max(0, 1 - (size - 1) / 3); player.head.scale.setScalar(babyHead);
-  animateDino(player, dt, Math.abs(fwd) * Math.min(1.5, speed / (3 * Math.pow(size, 0.6))), t);
+  animateDino(player, dt, (swimming ? 1.2 : 1) * Math.max(swimming ? 0.6 : 0, Math.abs(fwd) * Math.min(1.5, speed / (3 * Math.pow(size, 0.6)))), t);
 
   // comer
   const mx = pos.x + Math.sin(player.heading) * 0.75 * size, mz = pos.z + Math.cos(player.heading) * 0.75 * size;
@@ -617,7 +653,7 @@ function update(dt) {
     c.bite -= dt;
     if (threat && d < c.size * 0.75 + size * 0.4 && c.bite < 0 && hurtCd < 0) {
       c.bite = 1.2; c.model.chomp = 1; hurtCd = 0.6; sound('hurt', c.size); flash();
-      if (hurt(me, 22)) { pos.set(0, heightAt(0, 0), 2); say('Ai! Você fugiu de volta para o ninho 🥚', 3); }
+      if (hurt(me, 22)) { pos.set(0, heightAt(0, 0), 2); player.root.position.copy(pos); say('Ai! Você fugiu de volta para o ninho 🥚', 3); }
     }
     if (d > 140 * Math.sqrt(size)) { scene.remove(c.model.root); critters.splice(i, 1); }
   }
@@ -629,12 +665,17 @@ function update(dt) {
   if (Math.hypot(pos.x - grassAt.x, pos.z - grassAt.z) > 25) placeGrass(pos.x, pos.z);
 
   // câmera atrás, mais longe quanto maior
-  let dy = ((player.heading - camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; camYaw += dy * Math.min(1, dt * 2.2);
-  const dist = 3.2 * Math.pow(size, 0.9) + 1.5, hgt = 1.3 * Math.pow(size, 0.9) + 0.6;
-  const want = new THREE.Vector3(pos.x - Math.sin(camYaw) * dist, 0, pos.z - Math.cos(camYaw) * dist);
-  want.y = Math.max(pos.y + hgt, heightAt(want.x, want.z) + 0.6);
-  camera.position.lerp(want, Math.min(1, dt * 5));
-  camera.lookAt(pos.x + Math.sin(camYaw) * size, pos.y + 0.6 * size, pos.z + Math.cos(camYaw) * size);
+  // câmera: segue devagar para trás do dinossauro quando ele anda numa direção;
+  // o dedo no lado direito gira e inclina, e depois de um tempo ela volta sozinha, suave
+  const moving = Math.abs(fwd) > 0.2;
+  let dy = ((player.heading - camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; camYaw += dy * (1 - Math.exp(-dt * (moving ? 0.9 : 0.15)));
+  if (camDrag.id === null) { camDrag.idle += dt; if (camDrag.idle > 1.5 && moving) { const k = 1 - Math.exp(-dt * 0.6); camDrag.yaw -= camDrag.yaw * k; camDrag.pitch -= camDrag.pitch * k; } }
+  const yaw = camYaw + camDrag.yaw, pitch = 0.32 + camDrag.pitch;
+  const dist = 3.4 * Math.pow(size, 0.9) + 1.6, look = new THREE.Vector3(pos.x, pos.y + 0.75 * size, pos.z);
+  const want = new THREE.Vector3(look.x - Math.sin(yaw) * Math.cos(pitch) * dist, look.y + Math.sin(pitch) * dist, look.z - Math.cos(yaw) * Math.cos(pitch) * dist);
+  want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.5, WATER + 0.3);
+  camera.position.lerp(want, 1 - Math.exp(-dt * 4));
+  camera.lookAt(look.x + Math.sin(yaw) * size * 0.8, look.y, look.z + Math.cos(yaw) * size * 0.8);
   scene.fog.density = 0.0085 / Math.pow(size, 0.45);
   const ext = 12 + 10 * size; sun.position.copy(pos).addScaledVector(SUN_DIR, 80 + ext); sun.target.position.copy(pos);
   const sc = sun.shadow.camera; if (sc.right !== ext) { sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 300 + ext * 2; sc.updateProjectionMatrix(); }
@@ -642,9 +683,13 @@ function update(dt) {
   // hud
   const st = stageOf(me.size), next = STAGES[st + 1];
   ui.stage.textContent = STAGES[st].name; ui.grow.style.width = (next ? (me.size - STAGES[st].size) / (next.size - STAGES[st].size) * 100 : 100) + '%';
-  ui.hp.style.width = (me.hp / MAX_HP * 100) + '%'; ui.en.style.width = (me.energy / MAX_ENERGY * 100) + '%';
+  for (const [el, v] of [[ui.hp, me.hp], [ui.food, me.hunger], [ui.water, me.thirst]]) { el.style.width = v + '%'; el.classList.toggle('low', v < 25); }
   if (msgTimer > 0 && (msgTimer -= dt) <= 0) ui.msg.hidden = true;
   player.lastStage = st;
+  if (player.quad && st >= 3) { // o Xenossauro filhote anda de 4; adulto fica de pé
+    const old = player; scene.remove(old.root); player = makeDino('alien'); Object.assign(player, { heading: old.heading, lastStage: st, rest: old.rest, quad: false }); scene.add(player.root);
+    say('Seu Xenossauro ficou de pé! 👽', 3);
+  }
 }
 function onAte(r) {
   player.chomp = 1; sound('chomp', me.size);
@@ -653,4 +698,4 @@ function onAte(r) {
 let flashEl; function flash() { flashEl ||= Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;inset:0;background:rgba(200,0,0,.35);pointer-events:none;transition:opacity .4s;opacity:0' }); flashEl.style.opacity = 1; setTimeout(() => flashEl.style.opacity = 0, 80); }
 
 renderer.setAnimationLoop(() => { update(Math.min(clock.getDelta(), 0.05)); renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 3 * me.size; pos.z = c.z; c.x = pos.x + 3 * me.size; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };
+if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; }, get state() { return state; }, toRiver(off = 16) { const x = 30, zc = RIVERS[0].f(x); pos.set(x, heightAt(x, zc + off), zc + off); player.heading = Math.PI; camYaw = Math.PI; camera.position.set(x + 6, pos.y + 4, zc + 24); }, cam(y, p) { camDrag.yaw = y; camDrag.pitch = p; camDrag.idle = 0; }, get y() { return pos.y; }, look(type) { const c = critters.find((k) => k.type === type); if (!c) return false; pos.x = c.x - 3 * me.size; pos.z = c.z; c.x = pos.x + 3 * me.size; player.heading = Math.PI / 2; camYaw = player.heading; c.scared = 0; return true; }, grow(n) { me.food = n; me.size = 1 + Math.sqrt(n) * 0.3; }, get me() { return me; }, get critters() { return critters.length; }, get plants() { return plants.length; } };

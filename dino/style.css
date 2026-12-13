@@ -39,5 +39,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 #roar { grid-area: roar; width: 92px; height: 92px; font-size: 15px; background: rgba(160,60,30,.8); }
 #rest { grid-area: rest; width: 92px; height: 92px; font-size: 10px; padding: 0; background: rgba(70,110,60,.8); }
 #rest.on { background: rgba(120,170,90,.95); }
-.en i { background: linear-gradient(90deg, #2d7fc1, #7cc7f2); }
+.stat { display: flex; align-items: center; gap: 6px; margin-top: 4px; } .stat span { width: 20px; font-size: 13px; text-align: center; } .stat .bar { flex: 1; margin: 0; }
+.food i { background: linear-gradient(90deg, #b5651d, #e9a14a); }
+.water i { background: linear-gradient(90deg, #2d7fc1, #7cc7f2); }
+.bar i.low { animation: blink .8s infinite; } @keyframes blink { 50% { opacity: .35; } }
 #hint { position: fixed; left: 16px; bottom: 16px; font-size: 13px; opacity: .75; pointer-events: none; text-shadow: 0 1px 4px #000; }

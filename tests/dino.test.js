@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newDino, eat, canEat, isThreat, hurt, stageOf, sizeForFood, predatorSize, preyChoices, stepEnergy, SPECIES, MAX_SIZE } from '../dino/logic.js';
+import { newDino, eat, canEat, isThreat, hurt, stageOf, sizeForFood, predatorSize, preyChoices, stepNeeds, SPECIES, MAX_SIZE } from '../dino/logic.js';
 
 test('tem dinossauro alienígena no menu', () => {
   assert.ok(SPECIES.some((s) => s.id === 'alien'));
@@ -47,10 +47,18 @@ test('filhote só vê bicho pequeno; grandão vê vaca e herbívoro', () => {
   assert.ok(preyChoices(3).includes('vaca') && preyChoices(3).includes('herbivoro'));
 });
 
-test('correr gasta fôlego até acabar, descansar recupera fôlego e vida', () => {
-  const d = newDino('rex'); d.hp = 50;
-  let ran = 0; for (let i = 0; i < 600; i++) if (stepEnergy(d, 1 / 60, { running: true })) ran++;
-  assert.ok(ran > 200 && ran < 600); assert.equal(d.energy < 1, true);
-  for (let i = 0; i < 300; i++) stepEnergy(d, 1 / 60, { resting: true });
-  assert.ok(d.energy > 90 && d.hp > 90);
+test('correr dá sede e fome; beber mata a sede; descansar cura', () => {
+  const a = newDino('rex'), b = newDino('rex');
+  for (let i = 0; i < 600; i++) { stepNeeds(a, 1 / 60); stepNeeds(b, 1 / 60, { running: true }); }
+  assert.ok(b.thirst < a.thirst && b.hunger < a.hunger);
+  for (let i = 0; i < 120; i++) stepNeeds(b, 1 / 60, { drinking: true });
+  assert.equal(b.thirst, 100);
+  b.hp = 40; for (let i = 0; i < 300; i++) stepNeeds(b, 1 / 60, { resting: true });
+  assert.ok(b.hp > 90);
+});
+
+test('comer enche a fome; com sede zerada a vida cai', () => {
+  const d = newDino('tri'); d.hunger = 10;
+  eat(d, { kind: 'plant', size: 0.8 }); assert.ok(d.hunger > 15);
+  d.thirst = 0; const hp = d.hp; stepNeeds(d, 1); assert.ok(d.hp < hp);
 });
