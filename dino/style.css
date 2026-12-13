@@ -54,9 +54,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 #room b { font-size: 22px; letter-spacing: .15em; color: #e9c46a; }
 #ver { font-size: 12px; opacity: .6; margin-left: 10px; }
 #eat.fight { background: rgba(170,40,30,.9); }
-#friend-arrow { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; text-shadow: 0 1px 4px #000; }
-#friend-arrow i { font-style: normal; font-size: 34px; color: #e9c46a; transition: transform .3s; }
-#friend-arrow span { font-size: 13px; font-weight: 700; }
+.friend-arrow { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; text-shadow: 0 1px 4px #000; }
+.friend-arrow i { font-style: normal; font-size: 34px; color: #e9c46a; transition: transform .3s; }
+.friend-arrow span { font-size: 13px; font-weight: 700; }
 
 #mapa { position: fixed; top: 14px; right: 72px; width: 120px; height: 120px; border-radius: 12px; border: 2px solid rgba(255,255,255,.5); box-shadow: 0 2px 8px #0008; transition: width .2s, height .2s; z-index: 5; }
 #mapa.big { width: min(70vw, 70vh); height: min(70vw, 70vh); }

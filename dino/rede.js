@@ -1,0 +1,97 @@
+// Sala para até 4 tablets (PeerJS/WebRTC). Quem cria a sala é o "dono": todos se ligam a ele,
+// e ele repassa o que cada um manda para os outros.
+// Com ?fakenet usa BroadcastChannel no lugar, para testar em várias abas sem internet.
+import { peerIdFor } from '../js/protocol.js';
+
+export const MAX_PLAYERS = 4;
+const JOIN_TIMEOUT = 10000;
+
+// Dono: onJoin(pid), onLeave(pid), onMessage(pid, dados). Convidado: onOpen(), onClose(), onMessage('h', dados).
+export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onError, fake = false }) {
+  let peer = null, channel = null, closed = false, timer = null, isHost = false, open = false, nextId = 1;
+  const conns = new Map(); // dono: pid -> conexão (ou true no fakenet); convidado: 'h' -> conexão
+  const myId = 'g' + Math.random().toString(36).slice(2, 9);
+
+  const fail = (kind) => { if (closed) return; clearTimeout(timer); onError(kind); };
+  const joined = (pid, c) => { conns.set(pid, c); onJoin?.(pid); };
+  const left = (pid) => { if (!conns.delete(pid) || closed) return; onLeave?.(pid); };
+  const opened = () => { if (open || closed) return; open = true; clearTimeout(timer); onOpen?.(); };
+  const dropped = () => { if (!open || closed) return; open = false; onClose?.(); };
+
+  function startPeer(code) {
+    if (typeof window.Peer !== 'function') return fail('sem-rede');
+    peer = isHost ? new window.Peer(peerIdFor('dino-' + code)) : new window.Peer();
+    peer.on('error', (err) => {
+      if (err?.type === 'unavailable-id') fail('codigo-em-uso');
+      else if (err?.type === 'peer-unavailable') fail('sala-nao-encontrada');
+      else if (!isHost && !open) fail('sem-rede');
+    });
+    peer.on('disconnected', () => { if (!closed && peer && !peer.destroyed) { try { peer.reconnect(); } catch { /* segue sem o servidor de encontro */ } } });
+    if (isHost) {
+      peer.on('open', () => onOpen?.());
+      peer.on('connection', (c) => {
+        if (conns.size >= MAX_PLAYERS - 1) { c.on('open', () => { try { c.send({ t: 'cheia' }); } catch { /* */ } setTimeout(() => c.close(), 400); }); return; }
+        const pid = 'p' + nextId++;
+        c.on('open', () => joined(pid, c));
+        c.on('data', (d) => { if (conns.has(pid)) onMessage(pid, d); });
+        c.on('close', () => left(pid)); c.on('error', () => left(pid));
+      });
+    } else {
+      peer.on('open', () => {
+        const c = peer.connect(peerIdFor('dino-' + code), { serialization: 'json' });
+        c.on('open', () => { conns.set('h', c); opened(); });
+        c.on('data', (d) => { if (d?.t === 'cheia') return fail('sala-cheia'); if (open) onMessage('h', d); });
+        c.on('close', dropped); c.on('error', dropped);
+      });
+      timer = setTimeout(() => fail('sala-nao-encontrada'), JOIN_TIMEOUT);
+    }
+  }
+
+  function startFake(code) {
+    channel = new BroadcastChannel('fakenet-dino-' + code);
+    const post = (o) => { try { channel.postMessage(o); } catch { /* já fechado */ } };
+    channel.onmessage = ({ data: m }) => {
+      if (closed || !m) return;
+      if (isHost) {
+        if (m.to !== 'host') return;
+        if (m.kind === 'hello') {
+          if (conns.size >= MAX_PLAYERS - 1) return post({ to: m.from, kind: 'cheia' });
+          post({ to: m.from, kind: 'welcome' }); joined(m.from, true);
+        } else if (m.kind === 'bye') left(m.from);
+        else if (m.kind === 'msg' && conns.has(m.from)) onMessage(m.from, m.body);
+      } else {
+        if (m.to !== myId && m.to !== 'all') return;
+        if (m.kind === 'welcome') opened();
+        else if (m.kind === 'cheia') fail('sala-cheia');
+        else if (m.kind === 'bye') dropped();
+        else if (m.kind === 'msg' && open) onMessage('h', m.body);
+      }
+    };
+    if (isHost) setTimeout(() => onOpen?.(), 0);
+    else { post({ to: 'host', from: myId, kind: 'hello' }); timer = setTimeout(() => fail('sala-nao-encontrada'), 6000); }
+    addEventListener('pagehide', () => { if (!closed) post(isHost ? { to: 'all', kind: 'bye' } : { to: 'host', from: myId, kind: 'bye' }); });
+    return post;
+  }
+  let fakePost = null;
+
+  return {
+    host(code) { isHost = true; fake ? (fakePost = startFake(code)) : startPeer(code); },
+    join(code) { isHost = false; fake ? (fakePost = startFake(code)) : startPeer(code); },
+    get count() { return conns.size; },
+    // Dono: para = pid (um só) ou nada (todos); 'exceto' pula quem mandou. Convidado: sempre para o dono.
+    send(obj, to, except) {
+      try {
+        if (!isHost) { if (!open) return; if (fakePost) fakePost({ to: 'host', from: myId, kind: 'msg', body: obj }); else conns.get('h')?.send(obj); return; }
+        for (const [pid, c] of conns) {
+          if ((to && pid !== to) || pid === except) continue;
+          if (fakePost) fakePost({ to: pid, kind: 'msg', body: obj }); else if (c.open) c.send(obj);
+        }
+      } catch { /* perder um pacote não importa */ }
+    },
+    close() {
+      closed = true; clearTimeout(timer);
+      try { fakePost?.(isHost ? { to: 'all', kind: 'bye' } : { to: 'host', from: myId, kind: 'bye' }); channel?.close(); } catch { /* já fechado */ }
+      try { for (const c of conns.values()) if (c !== true) c.close(); peer?.destroy(); } catch { /* já fechado */ }
+    },
+  };
+}

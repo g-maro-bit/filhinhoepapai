@@ -1,6 +1,6 @@
 // Terra dos Dinos: escolha um dinossauro, nasça filhote e cresça comendo.
 import * as THREE from '../vendor/three.module.js';
-import { createNet } from '../js/net.js';
+import { createRoom } from './rede.js';
 import { makeCode, normalizeCode } from '../js/protocol.js';
 import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, CARCASS_BITES, carcassPiece, predatorSize, preyChoices, preySize, stepNeeds, sizeForFood } from './logic.js';
 
@@ -95,13 +95,13 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 1200);
 
 const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color(0x5a8fc9) }, bottom: { value: FOG }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.3).normalize() } },
+  uniforms: { top: { value: new THREE.Color(0x5a8fc9) }, bottom: { value: FOG.clone() }, glow: { value: new THREE.Color(1, 0.9, 0.7) }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.3).normalize() } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: 'uniform vec3 top,bottom,sun; varying vec3 vP; void main(){ float h=clamp(vP.y*1.6,0.,1.); vec3 c=mix(bottom,top,pow(h,.7)); float s=max(dot(vP,sun),0.); c+=vec3(1.,.9,.7)*(pow(s,600.)*3.+pow(s,8.)*.25); gl_FragColor=vec4(c,1.); }',
+  fragmentShader: 'uniform vec3 top,bottom,sun,glow; varying vec3 vP; void main(){ float h=clamp(vP.y*1.6,0.,1.); vec3 c=mix(bottom,top,pow(h,.7)); float s=max(dot(vP,sun),0.); c+=glow*(pow(s,600.)*3.+pow(s,8.)*.25); gl_FragColor=vec4(c,1.); }',
 }));
 scene.add(sky);
 
-scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x4a4330, 0.9));
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a4330, 0.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
@@ -691,7 +691,7 @@ function spawnCritter(threat, p) {
 let role = 'solo';
 function people() {
   const l = [{ x: pos.x, z: pos.z, size: me.size, diet: species(me.species).diet, local: true, fly: pos.y > heightAt(pos.x, pos.z) + 2 }];
-  if (friend && friend.tx !== undefined && role === 'host') l.push({ x: friend.tx, z: friend.tz, size: friend.size, diet: species(friend.sp).diet, local: false, fly: (friend.ty ?? 0) > heightAt(friend.tx, friend.tz) + 2 });
+  if (role === 'host') for (const f of friends.values()) if (f.tx !== undefined) l.push({ pid: f.id, x: f.tx, z: f.tz, size: f.size, diet: species(f.sp).diet, local: false, fly: (f.ty ?? 0) > heightAt(f.tx, f.tz) + 2 });
   return l;
 }
 // Mordida de alguém (eu ou o amigo) num bicho ou planta. Devolve a comida, se comeu.
@@ -756,7 +756,7 @@ function stepWorld(dt) {
     else if (threat && d < 26 * Math.sqrt(c.size)) {
       want = Math.atan2(dx, dz); run = 0.85;
       const warn = `Cuidado! Um ${species(c.type).name} grande está te caçando! ⚔️ ATACAR ou 🏃 CORRER`;
-      if (near.local && !c.warned) { c.warned = true; say(warn, 3.5); } else if (!near.local && !c.warnedF) { c.warnedF = true; netSend({ t: 'say', m: warn, s: 3.5 }); }
+      if (near.local && !c.warned) { c.warned = true; say(warn, 3.5); } else if (!near.local && !(c.warnedP ||= new Set()).has(near.pid)) { c.warnedP.add(near.pid); netSend({ t: 'say', m: warn, s: 3.5 }, near.pid); }
     } else { c.wander -= dt; if (c.wander < 0) { c.wander = 2 + Math.random() * 4; c.heading += (Math.random() - 0.5) * 2; c.walk = Math.random() < 0.6 ? 0.35 : 0; } want = c.heading; run = c.walk || 0; }
     let dh = ((want - c.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI; c.heading += dh * Math.min(1, dt * 4);
     if (c.freeze > 0) { c.freeze -= dt; run = 0; }
@@ -776,7 +776,7 @@ function stepWorld(dt) {
     if (threat && d < c.size * 0.75 + near.size * 0.4 && c.bite < 0) {
       c.bite = 1.2; c.model.chomp = 1;
       if (near.local) { if (hurtCd < 0) { hurtCd = 0.6; bitten(22); netSend({ t: 'e', k: 'ouch' }); } }
-      else netSend({ t: 'bitten', dmg: 22 });
+      else netSend({ t: 'bitten', dmg: 22 }, near.pid);
     }
     if (Math.min(...ps.map((p) => Math.hypot(p.x - c.x, p.z - c.z) / Math.sqrt(p.size))) > 140) removeCritter(c);
   }
@@ -956,92 +956,109 @@ function onAte(r) {
 let flashEl; function flash() { flashEl ||= Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;inset:0;background:rgba(200,0,0,.35);pointer-events:none;transition:opacity .4s;opacity:0' }); flashEl.style.opacity = 1; setTimeout(() => flashEl.style.opacity = 0, 80); }
 
 
-// ---------- dois jogadores: quem cria a sala manda o mundo (bichos e plantas); os dois veem o mesmo ----------
+// ---------- até 4 jogadores: quem cria a sala manda o mundo (bichos, plantas, hora do dia) e repassa o resto ----------
 const FAKE = Q.has('fakenet');
-let net = null, friend = null, netTimer = 0, plantTimer = 0;
-const roomEl = document.getElementById('room'), arrowEl = document.getElementById('friend-arrow');
-function netSend(obj) { net?.send(obj); }
-function closeNet() { net?.close(); net = null; dropFriend(); roomEl.hidden = true; role = 'solo'; }
-function dropFriend() { if (friend) scene.remove(friend.model.root, friend.tag); friend = null; arrowEl.hidden = true; }
+const PCOL = ['#e9c46a', '#6ac8f0', '#f07ab8', '#9be86a'];
+let net = null, netTimer = 0, plantTimer = 0, roomCode = '';
+const friends = new Map(); // id -> { sp, model, tag, x, y, z, h, size, ... }
+const roomEl = document.getElementById('room'), arrowTpl = document.getElementById('friend-arrow');
+// dono: para = id de um convidado (ou todos); convidado: sempre para o dono
+function netSend(obj, to, except) { net?.send(obj, to, except); }
+function roomText() { if (!net) return; const n = 1 + (role === 'host' ? net.count : friends.size); roomEl.innerHTML = `Sala <b>${roomCode}</b> · ${n} jogando${role === 'host' && n < 4 ? ' (cabem 4)' : ''}`; }
+function closeNet() { net?.close(); net = null; for (const id of [...friends.keys()]) dropFriend(id); roomEl.hidden = true; role = 'solo'; }
+function dropFriend(id) { const f = friends.get(id); if (!f) return; scene.remove(f.model.root, f.tag); f.arrow.remove(); friends.delete(id); }
 function openRoom(asHost, code) {
-  closeNet();
-  net = createNet({
+  closeNet(); roomCode = code;
+  net = createRoom({
     fake: FAKE,
     onOpen: () => {
-      roomEl.innerHTML = `Sala <b>${code}</b> · 2 jogando`; say('Seu amigo entrou! 🦕🦖', 3);
-      if (asHost) { role = 'host'; plantTimer = 0; }
-      else { role = 'guest'; start(); pos.x += 4; pos.y = heightAt(pos.x, pos.z); }
+      if (asHost) { role = 'host'; plantTimer = 0; roomText(); }
+      else { role = 'guest'; start(); pos.x += 3 + Math.random() * 4; pos.z += Math.random() * 4 - 2; pos.y = heightAt(pos.x, pos.z); roomText(); say('Você entrou na sala! 🦕🦖', 3); }
     },
+    onJoin: () => { roomText(); say('Um amigo entrou! 🦕🦖', 3); plantTimer = 0; },
+    onLeave: (id) => { dropFriend(id); netSend({ t: 'bye', id }); roomText(); say('Um amigo saiu', 2.5); },
     onMessage: onNet,
-    onClose: () => { dropFriend(); role = 'solo'; roomEl.innerHTML = `Sala <b>${code}</b> · amigo saiu`; say('Seu amigo saiu', 2.5); },
-    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.' }[kind] || 'Não deu para conectar.'; closeNet(); alert(m); },
+    onClose: () => { for (const id of [...friends.keys()]) dropFriend(id); role = 'solo'; roomEl.innerHTML = `Sala <b>${code}</b> · o dono da sala saiu`; say('O dono da sala saiu', 2.5); },
+    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.', 'sala-cheia': 'Essa sala já tem 4 jogadores.' }[kind] || 'Não deu para conectar.'; closeNet(); alert(m); },
   });
-  asHost ? net.host('dino-' + code) : net.join('dino-' + code);
-  roomEl.hidden = false; roomEl.innerHTML = asHost ? `Sala <b>${code}</b> · esperando amigo…` : `Entrando na sala <b>${code}</b>…`;
+  asHost ? net.host(code) : net.join(code);
+  roomEl.hidden = false; roomEl.innerHTML = asHost ? `Sala <b>${code}</b> · esperando amigos…` : `Entrando na sala <b>${code}</b>…`;
 }
 document.getElementById('b-host').onclick = () => { const code = makeCode(); start(); openRoom(true, code); };
 document.getElementById('b-join').onclick = () => { const code = normalizeCode(document.getElementById('code-in').value); if (!code) { alert('Digite o código de 3 letras que aparece no outro tablet.'); return; } openRoom(false, code); };
-function makeTag() {
+function makeTag(color) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = 'rgba(233,196,106,.95)'; g.beginPath(); g.moveTo(64, 60); g.lineTo(44, 30); g.lineTo(84, 30); g.fill(); g.beginPath(); g.arc(64, 22, 20, 0, 7); g.fill();
+  g.fillStyle = color; g.beginPath(); g.moveTo(64, 60); g.lineTo(44, 30); g.lineTo(84, 30); g.fill(); g.beginPath(); g.arc(64, 22, 20, 0, 7); g.fill();
   g.fillStyle = '#2b2210'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('★', 64, 31);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); sp.scale.set(1, 0.5, 1); return sp;
 }
-function onNet(m) {
+function friendFor(id, m) {
+  let f = friends.get(id);
+  if (f && f.sp === m.sp && f.q === m.q) return f;
+  const col = f?.col || PCOL[[1, 2, 3].find((i) => ![...friends.values()].some((o) => o.col === PCOL[i])) ?? 1];
+  if (f) { scene.remove(f.model.root, f.tag); f.arrow.remove(); } else if (role === 'guest' && id !== 'h') say('Um amigo entrou! 🦕🦖', 3);
+  const arrow = arrowTpl.cloneNode(true); arrow.removeAttribute('id'); arrow.className = 'friend-arrow'; arrow.hidden = true; arrow.style.color = col; arrow.firstChild.style.color = col; document.body.appendChild(arrow);
+  f = { id, sp: m.sp, q: m.q, col, arrow, model: makeDino(m.sp, null, { quad: m.q }), tag: makeTag(col), x: m.x, y: m.y, z: m.z, h: m.h, size: m.sz };
+  scene.add(f.model.root, f.tag); friends.set(id, f); if (role === 'guest') roomText(); return f;
+}
+// from = quem mandou ('h' para o dono, ou o id do convidado, visto pelo dono)
+function onNet(from, m) {
   if (state !== 'play') return;
-  // pedidos do amigo (só quem manda no mundo recebe)
-  if (m.t === 'act' && role === 'host') {
-    const c = m.plant ? plants.find((k) => k.id === m.id) : critters.find((k) => k.id === m.id);
-    if (!c) return;
-    const r = applyBite(c, { size: m.sz, diet: m.diet, local: false });
-    if (r.food) netSend({ t: 'ate', food: r.food }); if (r.msg) netSend({ t: 'say', m: r.msg, s: r.long ? 3 : 0.9 });
-    return;
-  }
-  // respostas e o mundo (só quem entrou recebe)
-  if (role === 'guest') {
+  const id = role === 'host' ? from : (m.id ?? from);
+  if (role === 'host') {
+    // pedidos dos amigos (só quem manda no mundo recebe)
+    if (m.t === 'act') {
+      const c = m.plant ? plants.find((k) => k.id === m.id) : critters.find((k) => k.id === m.id);
+      if (!c) return;
+      const r = applyBite(c, { size: m.sz, diet: m.diet, local: false });
+      if (r.food) netSend({ t: 'ate', food: r.food }, from); if (r.msg) netSend({ t: 'say', m: r.msg, s: r.long ? 3 : 0.9 }, from);
+      return;
+    }
+    if (m.t === 's' || m.t === 'e') netSend({ ...m, id: from }, undefined, from); // repassa para os outros
+  } else {
     if (m.t === 'w') return applyWorld(m);
-    if (m.t === 'pl') return applyPlants(m);
+    if (m.t === 'pl') { if (m.dc !== undefined) dayClock = m.dc; return applyPlants(m); }
     if (m.t === 'ate') return onAte(eat(me, m.food));
     if (m.t === 'bitten') { if (hurtCd < 0) { hurtCd = 0.6; bitten(m.dmg); netSend({ t: 'e', k: 'ouch' }); } return; }
+    if (m.t === 'bye') { dropFriend(m.id); roomText(); say('Um amigo saiu', 2.5); return; }
   }
   if (m.t === 'say') return say(m.m, m.s || 2);
-  if (m.t === 'e' && friend) {
+  if (m.t === 'e') {
     if (m.k === 'proar') return hearRoar(m.x, m.z, m.sz);
-    if (m.k === 'roar') { roarArc(friend.x, friend.z); friend.model.roar = 1; sound('roar', friend.size); scareNear(friend.x, friend.z, friend.size); }
-    else if (m.k === 'ouch') { flashModel(friend.model); if (!friend.ouchSaid || t - friend.ouchSaid > 6) { friend.ouchSaid = t; say('Seu amigo está sendo atacado! ⚔️ Vá ajudar!', 3); } }
-    else friend.model.chomp = 1;
+    const f = friends.get(id); if (!f) return;
+    if (m.k === 'roar') { roarArc(f.x, f.z); f.model.roar = 1; sound('roar', f.size); scareNear(f.x, f.z, f.size); }
+    else if (m.k === 'ouch') { flashModel(f.model); if (!f.ouchSaid || t - f.ouchSaid > 6) { f.ouchSaid = t; say('Seu amigo está sendo atacado! ⚔️ Vá ajudar!', 3); } }
+    else f.model.chomp = 1;
     return;
   }
   if (m.t !== 's') return;
-  if (!friend || friend.sp !== m.sp || friend.q !== m.q) {
-    if (friend) scene.remove(friend.model.root, friend.tag);
-    friend = { sp: m.sp, q: m.q, model: makeDino(m.sp, null, { quad: m.q }), tag: makeTag(), x: m.x, y: m.y, z: m.z, h: m.h, size: m.sz };
-    scene.add(friend.model.root, friend.tag);
-  }
-  Object.assign(friend, { tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r });
+  Object.assign(friendFor(id, m), { tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r });
 }
 function stepNet(dt) {
   if (!net) return;
   if ((netTimer -= dt) <= 0 && player && state === 'play') {
     netTimer = 0.08;
-    netSend({ t: 's', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5 });
-    if (role === 'host' && friend) netSend(worldSnapshot());
+    netSend({ t: 's', id: 'h', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5 });
+    if (role === 'host' && net.count) netSend(worldSnapshot());
   }
-  if (role === 'host' && friend && (plantTimer -= dt) <= 0) { plantTimer = 0.5; netSend(plantSnapshot()); }
-  if (!friend || friend.tx === undefined) return;
-  const k = 1 - Math.exp(-dt * 10), f = friend;
-  f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k;
-  f.h += ((((f.th - f.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
-  f.model.root.position.set(f.x, f.y, f.z); f.model.root.rotation.y = f.h; f.model.root.scale.setScalar(f.size);
-  f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2); f.model.flying = f.y > heightAt(f.x, f.z) + 1.2;
-  animateDino(f.model, dt, f.spd || 0, t);
-  f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
-  // seta na tela apontando para o amigo quando ele está longe
-  const dist = Math.hypot(f.x - pos.x, f.z - pos.z);
-  arrowEl.hidden = dist < 25 || state !== 'play';
-  if (!arrowEl.hidden) {
-    const yaw = camYaw + camDrag.yaw, ang = Math.atan2(f.x - pos.x, f.z - pos.z) - yaw;
-    arrowEl.firstChild.style.transform = `rotate(${-ang}rad)`; arrowEl.lastChild.textContent = `amigo · ${Math.round(dist)} m`;
+  if (role === 'host' && net.count && (plantTimer -= dt) <= 0) { plantTimer = 0.5; netSend({ ...plantSnapshot(), dc: +dayClock.toFixed(1) }); }
+  let i = 0; const shown = [...friends.values()].filter((f) => f.tx !== undefined);
+  for (const f of shown) {
+    const k = 1 - Math.exp(-dt * 10);
+    f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k;
+    f.h += ((((f.th - f.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
+    f.model.root.position.set(f.x, f.y, f.z); f.model.root.rotation.y = f.h; f.model.root.scale.setScalar(f.size);
+    f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2); f.model.flying = f.y > heightAt(f.x, f.z) + 1.2;
+    animateDino(f.model, dt, f.spd || 0, t);
+    f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
+    // seta na tela apontando para cada amigo que está longe (uma cor para cada um)
+    const dist = Math.hypot(f.x - pos.x, f.z - pos.z);
+    f.arrow.hidden = dist < 25 || state !== 'play';
+    if (!f.arrow.hidden) {
+      const yaw = camYaw + camDrag.yaw, ang = Math.atan2(f.x - pos.x, f.z - pos.z) - yaw;
+      f.arrow.style.left = `calc(50% + ${(i++ - (shown.length - 1) / 2) * 110}px)`;
+      f.arrow.firstChild.style.transform = `rotate(${-ang}rad)`; f.arrow.lastChild.textContent = `${species(f.sp).name} · ${Math.round(dist)} m`;
+    }
   }
 }
 // ---------- Parque-laboratório (canto do mapa) ----------
@@ -1126,6 +1143,35 @@ function stepFacility(dt) {
     s.m.root.position.set(x, FAC.h, z); s.m.root.rotation.y = Math.atan2(-Math.sin(s.a), Math.cos(s.a) * 0.6); animateDino(s.m, dt, 0.3, t);
   }
 }
+// ---------- dia e noite: uns 4 minutos e meio de sol, uns 4 minutos e meio de noite ----------
+const DAY_LEN = 270, CYCLE = 540, TWILIGHT = 25;
+let dayClock = 15, wasNight = false;
+const stars = (() => {
+  const v = []; for (let i = 0; i < 1500; i++) { const a = Math.random() * 6.28, y = Math.random() * 0.95 + 0.05, r = Math.sqrt(1 - y * y); v.push(Math.cos(a) * r * 850, y * 850, Math.sin(a) * r * 850); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); sky.add(p); return p;
+})();
+const DAYC = { fog: FOG.clone(), top: new THREE.Color(0x5a8fc9), hemi: new THREE.Color(0xcfe3ff), sun: new THREE.Color(0xfff0d8), glow: new THREE.Color(1, 0.9, 0.7) };
+const NIGHTC = { fog: new THREE.Color(0x2c3a55), top: new THREE.Color(0x070d1c), hemi: new THREE.Color(0x7d93c8), sun: new THREE.Color(0x8fa6ff), glow: new THREE.Color(0.8, 0.85, 1) };
+function nightAmount(c) {
+  c = ((c % CYCLE) + CYCLE) % CYCLE;
+  const k = c < DAY_LEN - TWILIGHT ? 0 : c < DAY_LEN ? (c - DAY_LEN + TWILIGHT) / TWILIGHT : c < CYCLE - TWILIGHT ? 1 : 1 - (c - CYCLE + TWILIGHT) / TWILIGHT;
+  return k * k * (3 - 2 * k);
+}
+function stepDay(dt) {
+  if (state === 'play') dayClock += dt;
+  const n = nightAmount(dayClock), u = sky.material.uniforms;
+  sky.position.copy(camera.position);
+  sun.intensity = 2.6 * (1 - 0.62 * n); sun.color.copy(DAYC.sun).lerp(NIGHTC.sun, n);
+  hemi.intensity = 0.9 - 0.2 * n; hemi.color.copy(DAYC.hemi).lerp(NIGHTC.hemi, n);
+  scene.fog.color.copy(DAYC.fog).lerp(NIGHTC.fog, n); u.bottom.value.copy(scene.fog.color);
+  u.top.value.copy(DAYC.top).lerp(NIGHTC.top, n); u.glow.value.copy(DAYC.glow).lerp(NIGHTC.glow, n);
+  stars.material.opacity = Math.max(0, n * 1.2 - 0.2);
+  renderer.toneMappingExposure = 1.05 + 0.35 * n;
+  const night = n > 0.5;
+  if (state === 'play' && night !== wasNight) say(night ? 'Anoiteceu 🌙 Cuidado no escuro!' : 'Amanheceu ☀️', 3);
+  wasNight = night;
+}
 // Arco vermelho na borda da tela mostrando de onde veio o rugido do amigo.
 const arcEl = document.getElementById('roar-arc');
 function roarArc(x, z) {
@@ -1161,12 +1207,12 @@ let mapT = 0;
 function drawMap(dt) {
   if (state !== 'play' || (mapT -= dt) > 0) return; mapT = 0.15;
   mg.clearRect(0, 0, MS, MS); mg.drawImage(mapBase, 0, 0);
-  if (friend) mapDot(friend.x, friend.z, friend.h ?? 0, '#e9c46a');
+  for (const f of friends.values()) if (f.tx !== undefined) mapDot(f.x, f.z, f.h ?? 0, f.col);
   mapDot(pos.x, pos.z, player.heading, '#ff5a4a');
 }
 mapEl.onclick = () => mapEl.classList.toggle('big');
-renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepNet(dt); drawMap(dt); if (state === 'play') { stepBits(dt); stepFacility(dt); } renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
+renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepDay(dt); stepNet(dt); drawMap(dt); if (state === 'play') { stepBits(dt); stepFacility(dt); } renderer.render(scene, camera); });
+if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, nfriends() { return [...friends.values()].filter((f) => f.tx !== undefined).length; }, feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
   world() { return { cr: critters.map((c) => [c.id, c.type, Math.round(c.x), Math.round(c.z), !!c.fled]).sort((a, b) => a[0] - b[0]), pl: plants.map((p) => p.id).sort((a, b) => a - b) }; },
