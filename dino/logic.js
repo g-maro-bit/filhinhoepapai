@@ -70,10 +70,10 @@ export function foodValue(dietId, food) {
 export const MAX_FOOD = 100, MAX_WATER = 100;
 export function stepNeeds(dino, dt, { running = false, resting = false, drinking = false } = {}) {
   const k = running ? 2.5 : resting ? 0.5 : 1;
-  dino.hunger = Math.max(0, dino.hunger - 0.7 * k * dt);
-  dino.thirst = drinking ? Math.min(MAX_WATER, dino.thirst + 30 * dt) : Math.max(0, dino.thirst - 1.0 * k * dt);
+  dino.hunger = Math.max(0, dino.hunger - 0.17 * k * dt);   // cheio → vazio em ~10 min andando
+  dino.thirst = drinking ? Math.min(MAX_WATER, dino.thirst + 30 * dt) : Math.max(0, dino.thirst - 0.25 * k * dt);   // ~6,5 min
   const starving = dino.hunger <= 0 || dino.thirst <= 0;
-  if (starving) dino.hp = Math.max(0, dino.hp - 3 * dt);
+  if (starving) dino.hp = Math.max(0, dino.hp - 1.2 * dt);   // ainda dá ~1,5 min para achar comida/água
   else if (resting) dino.hp = Math.min(MAX_HP, dino.hp + 12 * dt);
   else dino.hp = Math.min(MAX_HP, dino.hp + 0.5 * dt);
   return starving;

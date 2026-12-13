@@ -647,8 +647,8 @@ function update(dt) {
   // comer: o botão mostra o que está na frente da boca; cada aperto é uma mordida
   const mx = pos.x + Math.sin(player.heading) * 0.75 * size, mz = pos.z + Math.cos(player.heading) * 0.75 * size;
   let target = null, best = 1e9;
-  for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 0.6 * size + c.size * 0.55 && canEat(me, c) && d < best) { best = d; target = c; } }
-  if (!target) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 0.5 * size + p.size * 0.45 && canEat(me, p) && d < best) { best = d; target = p; } }
+  for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.2 * size + c.size * 0.6 + 0.4 && canEat(me, c) && d < best) { best = d; target = c; } }
+  if (!target) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 1.0 * size + p.size * 0.5 + 0.3 && canEat(me, p) && d < best) { best = d; target = p; } }
   const icon = target ? (target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
   if (eatBtn.dataset.icon !== icon) { eatBtn.dataset.icon = icon; eatBtn.firstChild.textContent = icon; eatBtn.lastChild.textContent = icon === '💧' ? 'BEBER' : 'COMER'; }
   eatBtn.classList.toggle('off', !target && !mouthWet); eatBtn.classList.toggle('ready', !!target);
@@ -691,7 +691,7 @@ function update(dt) {
     if (d > 140 * Math.sqrt(size)) { scene.remove(c.model.root); critters.splice(i, 1); }
   }
   for (let i = plants.length - 1; i >= 0; i--) { const p = plants[i]; if (Math.hypot(p.x - pos.x, p.z - pos.z) > 90 * Math.sqrt(size)) { scene.remove(p.mesh); plants.splice(i, 1); } }
-  const plantWant = sp.diet === 'carn' ? 40 : 70, preyWant = sp.diet === 'herb' ? 8 : 12, predWant = size < 1.4 ? 2 : 3;
+  const plantWant = sp.diet === 'carn' ? 40 : 70, preyWant = sp.diet === 'herb' ? 8 : 12, predWant = [0, 1, 2, 3, 3][stageOf(size)];
   while (plants.length < plantWant) spawnPlant(true);
   const preds = critters.filter((c) => c.threat).length, preys = critters.length - preds;
   if (preys < preyWant) spawnCritter(false); if (preds < predWant) spawnCritter(true);

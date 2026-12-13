@@ -69,3 +69,10 @@ test('bicho pequeno sai numa mordida, bicho grande precisa de várias', async ()
   assert.ok(bitesFor(3, 2) >= 3);
   assert.ok(bitesFor(1, 0.7) <= 4);
 });
+
+test('parado sem comer nem beber, aguenta bem mais de 5 minutos', async () => {
+  const { stepNeeds } = await import('../dino/logic.js');
+  const d = newDino('rex'); let s = 0;
+  while (d.hp > 0 && s < 3600) { stepNeeds(d, 1); s++; }
+  assert.ok(s > 300, `morreu em ${s}s`);
+});
