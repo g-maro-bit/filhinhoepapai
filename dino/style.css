@@ -36,7 +36,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 #btns button { border-radius: 50%; border: 3px solid rgba(255,255,255,.4); color: #fff; font: inherit; font-weight: 800; touch-action: none; }
 #btns button:active, #btns button.on { transform: scale(.94); border-color: #fff; }
 #run { grid-area: run; width: 112px; height: 112px; font-size: 16px; background: rgba(40,110,170,.8); }
-#roar { grid-area: roar; width: 92px; height: 92px; font-size: 15px; background: rgba(160,60,30,.8); }
+#roar { grid-area: roar; width: 92px; height: 92px; font-size: 15px; background: rgba(160,60,30,.8); touch-action: none; }
 #eat { grid-area: eat; width: 112px; height: 112px; font-size: 15px; background: rgba(70,120,50,.85); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; transition: opacity .2s, background .2s; }
 #eat i { font-style: normal; font-size: 30px; }
 #eat.off { opacity: .4; }

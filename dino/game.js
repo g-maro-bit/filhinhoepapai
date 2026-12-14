@@ -597,7 +597,7 @@ showPreview(picked);
 document.getElementById('start').onclick = () => { closeNet(); start(); };
 if (VIEW !== null) menu.hidden = true;
 document.getElementById('menu-btn').onclick = () => { closeNet(); state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
-document.getElementById('roar').onclick = roar;
+document.getElementById('roar').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); roar(); });
 const runBtn = document.getElementById('run'), eatBtn = document.getElementById('eat');
 let runHeld = false, resting = false, eatHeld = false, eatPress = false, biteCd = 0, still = 0;
 // Pterossauro: o mesmo botão vira VOAR / POUSAR (um toque sobe, outro desce).
@@ -1247,7 +1247,7 @@ function drawMap(dt) {
 }
 mapEl.onclick = () => mapEl.classList.toggle('big');
 renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepDay(dt); stepNet(dt); drawMap(dt); if (state === 'play') { stepBits(dt); stepFacility(dt); } renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, nfriends() { return [...friends.values()].filter((f) => f.tx !== undefined).length; }, feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
+if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, rcd() { return roarCd; }, nfriends() { return [...friends.values()].filter((f) => f.tx !== undefined).length; }, feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
   world() { return { cr: critters.map((c) => [c.id, c.type, Math.round(c.x), Math.round(c.z), !!c.fled]).sort((a, b) => a[0] - b[0]), pl: plants.map((p) => p.id).sort((a, b) => a - b) }; },
