@@ -19,13 +19,20 @@ const MOUNTS = [[-160, 50, 60, 55], [200, -200, 50, 40], [-280, 300, 45, 35]]; /
 const FAC = { x: 275, z: 280, hx: 95, hz: 70, h: 2 };
 const inFence = (x, z) => Math.abs(x - FAC.x) < FAC.hx && Math.abs(z - FAC.z) < FAC.hz;
 const facDist = (x, z) => Math.hypot(Math.max(0, Math.abs(x - FAC.x) - FAC.hx), Math.max(0, Math.abs(z - FAC.z) - FAC.hz));
+// cordilheira: cristas pontudas em cadeia (ruído "ridged"), sobe perto da borda e continua além dela
+function ridgeAt(x, z) {
+  const e = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 95); if (e <= 0) return 0;
+  const r1 = 1 - Math.abs(2 * fbm(x * 0.011 + 40, z * 0.011 - 20) - 1), r2 = 1 - Math.abs(2 * fbm(x * 0.03 - 9, z * 0.03 + 4) - 1);
+  const ridge = r1 * r1 * 0.75 + r2 * r2 * 0.35;
+  const ramp = Math.min(1, e / 95);
+  return ramp * ramp * (18 + ridge * 85) + e * 0.05;
+}
 function heightAt(x, z) {
   let h = (fbm(x * 0.012 + 3, z * 0.012 - 7) - 0.39) * 26 + (fbm(x * 0.05, z * 0.05) - 0.5) * 3;
   const d = Math.hypot(x, z);
   const nest = Math.min(1, d / 25);           // ninho plano no centro
   h = h * nest + 1.2 * (1 - nest);
-  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - WORLD + 80);
-  h += edge * edge * 0.012;                   // morros na borda do mundo
+  h += ridgeAt(x, z);                         // cordilheira em volta do mundo
   for (const [mx, mz, mr, mh] of MOUNTS) { const md = Math.hypot(x - mx, z - mz); if (md < mr * 2.5) h += mh * Math.exp(-((md / mr) ** 2)) * (0.85 + 0.3 * fbm(x * 0.04 + 5, z * 0.04)); }
   // rios e lagoas: cava o leito abaixo do nível da água, com margem suave
   const w = waterDist(x, z);
@@ -91,9 +98,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene();
 const FOG = new THREE.Color(0xb7c4b0);
 scene.fog = new THREE.FogExp2(FOG, 0.006);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 1200);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 4000);
 
-const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
+const sky = new THREE.Mesh(new THREE.SphereGeometry(3500, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: { top: { value: new THREE.Color(0x5a8fc9) }, bottom: { value: FOG.clone() }, glow: { value: new THREE.Color(1, 0.9, 0.7) }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.3).normalize() } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -114,18 +121,28 @@ const SUN_DIR = new THREE.Vector3(0.5, 0.45, 0.3).normalize();
   for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
   const nrm = geo.attributes.normal, c = new THREE.Color();
-  const grass = new THREE.Color(0x4f6a2c), dry = new THREE.Color(0x857a48), dirt = new THREE.Color(0x6b5638), rock = new THREE.Color(0x6e6a62), sand = new THREE.Color(0xa49470);
+  const grass = new THREE.Color(0x4f6a2c), dry = new THREE.Color(0x857a48), dirt = new THREE.Color(0x6b5638), rock = new THREE.Color(0x6e6a62), sand = new THREE.Color(0xa49470), snow = new THREE.Color(0xf2f4f7);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), y = p.getY(i), slope = 1 - nrm.getY(i);
     c.copy(grass).lerp(dry, fbm(x * 0.03 + 50, z * 0.03) * 0.9);
     if (y < WATER + 0.8) c.lerp(sand, Math.min(1, (WATER + 0.8 - y) / 0.8));
-    c.lerp(dirt, Math.min(1, slope * 3.5)); if (slope > 0.35 || y > 13) c.lerp(rock, 0.7);
+    c.lerp(dirt, Math.min(1, slope * 3.5)); if (slope > 0.35 || y > 13) c.lerp(rock, 0.7); if (y > 55) c.lerp(snow, Math.min(1, (y - 55) / 12));
     if (Math.hypot(x, z) < 6) c.lerp(dirt, 0.6);
     col.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: groundTex, roughness: 0.95 }));
   m.receiveShadow = true; scene.add(m);
+  { const F = WORLD * 5, fg = new THREE.PlaneGeometry(F * 2, F * 2, 180, 180); fg.rotateX(-Math.PI / 2);
+    const fp = fg.attributes.position, fc = [];
+    for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i), ch = Math.max(Math.abs(x), Math.abs(z));
+      let y = ch < WORLD - 5 ? -40 : heightAt(Math.max(-WORLD, Math.min(WORLD, x)), Math.max(-WORLD, Math.min(WORLD, z))) * Math.max(0, 1 - (ch - WORLD) / 300) + (ch > WORLD ? ridgeAt(x, z) * Math.min(1, (ch - WORLD) / 300) : 0);
+      if (ch > WORLD + 500) y = y * 0.8 + 25 * fbm(x * 0.004, z * 0.004);
+      fp.setY(i, y); }
+    fg.computeVertexNormals(); const fn = fg.attributes.normal;
+    for (let i = 0; i < fp.count; i++) { const y = fp.getY(i), s = 1 - fn.getY(i); c.copy(rock).lerp(grass, Math.max(0, 0.6 - s * 2)); if (y > 55) c.lerp(snow, Math.min(1, (y - 55) / 12)); fc.push(c.r, c.g, c.b); }
+    fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
+    scene.add(new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }))); }
   const water = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2, WORLD * 2), new THREE.MeshStandardMaterial({ color: 0x2f5a5e, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.82 }));
   water.rotation.x = -Math.PI / 2; water.position.y = WATER; scene.add(water);
 }
@@ -940,7 +957,7 @@ function update(dt) {
   if ((eatHeld || eatPress) && aim && biteCd <= 0) {
     eatPress = false; biteCd = foe ? 0.5 : 0.45; player.chomp = 1; player.eatAnim = foe ? 0 : 0.6; player.eatUp = false; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
     const who = { size: me.size, diet: sp.diet, local: true };
-    if (aim.kind === 'tree') { player.eatUp = true; onAte(eat(me, { kind: 'plant', size: aim.size })); say('Folhas de pinheiro! 🌲', 0.9); chunks(aim.x, aim.z, 1, 0x2f5a22); shrinkTree(aim, ++aim.bites); }
+    if (aim.kind === 'tree') { player.eatUp = true; onAte(eat(me, { kind: 'plant', size: aim.size })); say('Folhas de pinheiro! 🌲', 0.9); chunks(aim.x, aim.z, 1, 0x2f5a22); shrinkTree(aim, ++aim.bites); netSend({ t: 'e', k: 'tree', i: aim.i, b: aim.bites }); }
     else if (role === 'guest') netSend({ t: 'act', id: aim.id, plant: aim.kind === 'plant', sz: me.size, diet: sp.diet });
     else { const r = applyBite(aim, who); if (r.food) onAte(eat(me, r.food)); if (r.msg) say(r.msg, r.long ? 3 : 0.9); }
   }
@@ -961,7 +978,7 @@ function update(dt) {
   want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.5, WATER + 0.3);
   camera.position.lerp(want, 1 - Math.exp(-dt * 4));
   camera.lookAt(look.x + Math.sin(yaw) * size * 0.8, look.y, look.z + Math.cos(yaw) * size * 0.8);
-  scene.fog.density = 0.006 / Math.pow(size, 0.45);
+  scene.fog.density = 0.006 / Math.pow(size, 0.45) / (1 + Math.max(0, pos.y - Math.max(WATER, heightAt(pos.x, pos.z))) / 12);
   const ext = 12 + 10 * size; sun.position.copy(pos).addScaledVector(SUN_DIR, 80 + ext); sun.target.position.copy(pos);
   const sc = sun.shadow.camera; if (sc.right !== ext) { sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 300 + ext * 2; sc.updateProjectionMatrix(); }
 
@@ -1060,6 +1077,7 @@ function onNet(from, m) {
   if (m.t === 'say') return say(m.m, m.s || 2);
   if (m.t === 'e') {
     if (m.k === 'proar') return hearRoar(m.x, m.z, m.sz);
+    if (m.k === 'tree') { const tr = trees.list[m.i]; if (tr && m.b > tr.bites) { tr.bites = m.b; chunks(tr.x, tr.z, 1, 0x2f5a22); shrinkTree(tr, m.b); } return; }
     const f = friends.get(id); if (!f) return;
     if (m.k === 'roar') { roarArc(f.x, f.z); f.model.roar = 1; sound('roar', f.size); scareNear(f.x, f.z, f.size); }
     else if (m.k === 'ouch') { flashModel(f.model); if (!f.ouchSaid || t - f.ouchSaid > 6) { f.ouchSaid = t; say('Seu amigo está sendo atacado! ⚔️ Vá ajudar!', 3); } }
@@ -1067,13 +1085,13 @@ function onNet(from, m) {
     return;
   }
   if (m.t !== 's') return;
-  Object.assign(friendFor(id, m), { tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r });
+  Object.assign(friendFor(id, m), { px: m.px || 0, hx: m.hx || 0, tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r });
 }
 function stepNet(dt) {
   if (!net) return;
   if ((netTimer -= dt) <= 0 && player && state === 'play') {
     netTimer = 0.08;
-    netSend({ t: 's', id: 'h', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5 });
+    netSend({ t: 's', id: 'h', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5, px: +player.root.rotation.x.toFixed(2), hx: +player.head.rotation.x.toFixed(2) });
     if (role === 'host' && net.count) netSend(worldSnapshot());
   }
   if (role === 'host' && net.count && (plantTimer -= dt) <= 0) { plantTimer = 0.5; netSend({ ...plantSnapshot(), dc: +dayClock.toFixed(1) }); }
@@ -1085,6 +1103,7 @@ function stepNet(dt) {
     f.model.root.position.set(f.x, f.y, f.z); f.model.root.rotation.y = f.h; f.model.root.scale.setScalar(f.size);
     f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2); f.model.flying = f.y > heightAt(f.x, f.z) + 1.2;
     animateDino(f.model, dt, f.spd || 0, t);
+    f.rpx = (f.rpx || 0) + ((f.px || 0) - (f.rpx || 0)) * k; f.model.root.rotation.x = f.rpx; if (Math.abs(f.hx || 0) > 0.2) f.model.head.rotation.x = f.hx;
     f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
     // seta na tela apontando para cada amigo que está longe (uma cor para cada um)
     const dist = Math.hypot(f.x - pos.x, f.z - pos.z);
