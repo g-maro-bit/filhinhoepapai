@@ -770,12 +770,13 @@ function stepWorld(dt) {
       const warn = `Cuidado! Um ${species(c.type).name} grande está te caçando! ⚔️ ATACAR ou 🏃 CORRER`;
       if (near.local && !c.warned) { c.warned = true; say(warn, 3.5); } else if (!near.local && !(c.warnedP ||= new Set()).has(near.pid)) { c.warnedP.add(near.pid); netSend({ t: 'say', m: warn, s: 3.5 }, near.pid); }
     } else { c.wander -= dt; if (c.wander < 0) { c.wander = 2 + Math.random() * 4; c.heading += (Math.random() - 0.5) * 2; c.walk = Math.random() < 0.6 ? 0.35 : 0; } want = c.heading; run = c.walk || 0; }
+    if (c.avoid > 0) { c.avoid -= dt; want = c.heading; }
     let dh = ((want - c.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI; c.heading += dh * Math.min(1, dt * 4);
     if (c.freeze > 0) { c.freeze -= dt; run = 0; }
     const ws = 3.2 * Math.pow(near.size, 0.6);
     const v = run * ws * (threat ? 1.2 : prey ? 1.05 : 0.8);
     const cx = c.x + Math.sin(c.heading) * v * dt, cz = c.z + Math.cos(c.heading) * v * dt;
-    if (heightAt(cx, cz) > WATER - 0.2 && Math.abs(cx) < WORLD - 20 && Math.abs(cz) < WORLD - 20 && !moveBlocked(cx, cz, c.size) && inFence(cx, cz) === inFence(c.x, c.z)) { c.x = cx; c.z = cz; } else c.heading += 1.5;
+    if (heightAt(cx, cz) > WATER - 0.2 && Math.abs(cx) < WORLD - 20 && Math.abs(cz) < WORLD - 20 && !moveBlocked(cx, cz, c.size) && inFence(cx, cz) === inFence(c.x, c.z)) { c.x = cx; c.z = cz; } else if (!(c.avoid > 0)) { c.heading += (Math.random() < 0.5 ? 1 : -1) * (1.6 + Math.random()); c.avoid = 1.2 + Math.random(); c.wander = Math.max(c.wander || 0, c.avoid); }
     c.run = run;
     c.model.root.position.set(c.x, heightAt(c.x, c.z), c.z); c.model.root.rotation.y = c.heading; placeTag(c);
     if (Math.hypot(c.x - pos.x, c.z - pos.z) < 70 * Math.sqrt(me.size)) animateDino(c.model, dt, run * 1.2, t + i);
@@ -882,7 +883,8 @@ function update(dt) {
   const mouthWet = heightAt(pos.x + Math.sin(player.heading) * 0.9 * size, pos.z + Math.cos(player.heading) * 0.9 * size) < WATER;
   const drinking = !airborne && mouthWet && (eatHeld || eatPress) && me.thirst < 100 && !running;
   if (drinking && !player.drinkSaid) { say('Bebendo água 💧', 1.5); player.drinkSaid = true; } if (!drinking) player.drinkSaid = false;
-  player.drinking = drinking;
+  player.drinkHold = drinking ? 0.4 : Math.max(0, (player.drinkHold || 0) - dt); player.drinking = player.drinkHold > 0;
+  player.drinkPose = (player.drinkPose || 0) + ((player.drinking ? 1 : 0) - (player.drinkPose || 0)) * Math.min(1, dt * 6);
   if (swimming && !player.swimSaid) { say('Nadando! 🌊', 1.5); player.swimSaid = true; } if (!swimming) player.swimSaid = false;
   const starving = stepNeeds(me, dt, { running, resting, drinking });
   if (starving && !player.starveSaid) { say(me.thirst <= 0 ? 'Com sede! Procure um rio 💧' : 'Com fome! Coma alguma coisa 🍖', 3); player.starveSaid = true; } if (!starving) player.starveSaid = false;
@@ -908,7 +910,7 @@ function update(dt) {
     player.head.rotation.x += 0.7 * e; player.jaw.rotation.x = Math.max(player.jaw.rotation.x, Math.abs(Math.sin(t * 14)) * 0.45 * e);
     player.root.rotation.x = 0.12 * e;
   } else { player.pitch = (player.pitch || 0) + ((player.wantFly ? -altHeld * 0.45 : 0) - (player.pitch || 0)) * Math.min(1, dt * 5); player.root.rotation.x = player.pitch; }
-  if (player.drinking) { player.head.rotation.x = 0.55; player.jaw.rotation.x = 0.15 + Math.abs(Math.sin(t * 6)) * 0.2; }
+  if (player.drinkPose > 0.01) { const k = player.drinkPose; player.head.rotation.x += (0.55 + Math.sin(t * 2.4) * 0.05 - player.head.rotation.x) * k; player.jaw.rotation.x += (0.15 + (0.5 + 0.5 * Math.sin(t * 4.8)) * 0.15 - player.jaw.rotation.x) * k; }
 
   // comer: o botão mostra o que está na frente da boca; cada aperto é uma mordida.
   // Com um grandão agressor perto, o mesmo botão vira ATACAR.
@@ -1241,4 +1243,15 @@ if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, nfriends() { r
   goTo(x, z, h) { pos.x = x; pos.z = z; player.heading = h; camYaw = h; }, get pos() { return { x: pos.x, z: pos.z }; }, get button() { return eatBtn.textContent; },
   get me() { return me; }, growlSoon() { critters.forEach((c) => { c.growl = 0.1; }); }, grow(n) { me.food = n; me.size = sizeForFood(n); }, get y() { return pos.y; },
  };
+{ const wild = [], clk = new THREE.Clock();
+  for (let i = 0; i < 7; i++) { const m = makeFlyer(); m.flying = true; m.root.scale.setScalar(1.2 + Math.random() * 1.6); scene.add(m.root);
+    wild.push({ m, cx: (Math.random() * 2 - 1) * (WORLD - 80), cz: (Math.random() * 2 - 1) * (WORLD - 80), r: 25 + Math.random() * 40, a: Math.random() * 6.28, w: (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.1), h: 28 + Math.random() * 30, drift: Math.random() * 6.28 }); }
+  if (Q.has("teste")) window.__wild = wild;
+  (function fly() { requestAnimationFrame(fly); const dt = Math.min(0.1, clk.getDelta()), t = clk.elapsedTime;
+    for (const f of wild) { f.a += f.w * dt; f.drift += dt * 0.03; f.cx += Math.cos(f.drift) * dt * 2; f.cz += Math.sin(f.drift) * dt * 2;
+      if (Math.abs(f.cx) > WORLD - 60) f.cx *= 0.99; if (Math.abs(f.cz) > WORLD - 60) f.cz *= 0.99;
+      const x = f.cx + Math.cos(f.a) * f.r, z = f.cz + Math.sin(f.a) * f.r, R = f.m.root;
+      R.position.set(x, Math.max(heightAt(x, z), WATER) + f.h + Math.sin(t * 0.4 + f.r) * 3, z);
+      R.rotation.y = -f.a + (f.w > 0 ? 0 : Math.PI); R.rotation.z = -Math.sign(f.w) * 0.25;
+      if (camera.position.distanceTo(R.position) < 260) animateDino(f.m, dt, Math.sin(t * 0.3 + f.r) > 0.3 ? 1 : 0.1, t + f.r); } })(); }
 window.__dinoOk = true;
