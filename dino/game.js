@@ -600,7 +600,11 @@ const runBtn = document.getElementById('run'), eatBtn = document.getElementById(
 let runHeld = false, resting = false, eatHeld = false, eatPress = false, biteCd = 0, still = 0;
 // Pterossauro: o mesmo botão vira VOAR / POUSAR (um toque sobe, outro desce).
 let flyAlt = 0.13, altHeld = 0; const altBox = document.getElementById('alt');
-for (const [id, d] of [['alt-up', 1], ['alt-down', -1]]) { const b = document.getElementById(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); altHeld = d; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { altHeld = 0; }); }
+{ const knob = document.getElementById('alt-knob'); let pid = null, y0 = 0;
+  const set = (v) => { altHeld = Math.max(-1, Math.min(1, v)); knob.style.transform = `translateY(${-altHeld * 55}px)`; };
+  altBox.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pid = e.pointerId; altBox.setPointerCapture(pid); const r = altBox.getBoundingClientRect(); y0 = r.top + r.height / 2; set((y0 - e.clientY) / 55); });
+  altBox.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set((y0 - e.clientY) / 55); });
+  for (const ev of ['pointerup', 'pointercancel']) altBox.addEventListener(ev, (e) => { if (e.pointerId === pid) { pid = null; set(0); } }); }
 function toggleFly() { if (!player || !species(me.species).fly) return; player.wantFly = !player.wantFly; runBtn.textContent = player.wantFly ? 'POUSAR' : 'VOAR'; runBtn.classList.toggle('on', player.wantFly); say(player.wantFly ? 'Voando! 🪽' : 'Pousando…', 1.2); }
 runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (me && species(me.species).fly) return toggleFly(); runHeld = true; runBtn.classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; if (!(me && species(me.species).fly)) runBtn.classList.remove('on'); });
@@ -889,7 +893,7 @@ function update(dt) {
   const nx = pos.x + Math.sin(player.heading) * fwd * speed * dt, nz = pos.z + Math.cos(player.heading) * fwd * speed * dt;
   if ((airborne || !moveBlocked(nx, nz, size)) && inFence(nx, nz) === inFence(pos.x, pos.z) && Math.abs(nx) < WORLD - 15 && Math.abs(nz) < WORLD - 15) { pos.x = nx; pos.z = nz; }
   const swimY = WATER - 0.5 * size + Math.sin(t * 2.2) * 0.04 * size;
-  if (player.wantFly) { const dir = (altHeld || (keys.has('KeyQ') ? 1 : keys.has('KeyZ') ? -1 : 0)); flyAlt = Math.min(1, Math.max(0, flyAlt + dir * dt * 0.35)); }
+  if (player.wantFly) { const dir = (altHeld || (keys.has('KeyQ') ? 1 : keys.has('KeyZ') ? -1 : 0)); flyAlt = Math.min(1, Math.max(0, flyAlt + dir * dt * 0.4)); }
   altBox.classList.toggle('show', !!player.wantFly);
   const airY = Math.max(heightAt(pos.x, pos.z), WATER) + 2 + (2 + 2.5 * size) * (0.4 + flyAlt * 4.6) + Math.sin(t * 1.3) * 0.3 * size;
   pos.y += ((player.wantFly ? airY : swimming ? swimY : heightAt(pos.x, pos.z)) - pos.y) * Math.min(1, dt * (player.wantFly || airborne ? 1.6 : 6));
