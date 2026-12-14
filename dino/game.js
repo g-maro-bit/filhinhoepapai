@@ -601,9 +601,9 @@ let runHeld = false, resting = false, eatHeld = false, eatPress = false, biteCd 
 // Pterossauro: o mesmo botão vira VOAR / POUSAR (um toque sobe, outro desce).
 let flyAlt = 0.13, altHeld = 0; const altBox = document.getElementById('alt');
 { const knob = document.getElementById('alt-knob'); let pid = null, y0 = 0;
-  const set = (v) => { altHeld = Math.max(-1, Math.min(1, v)); knob.style.transform = `translateY(${-altHeld * 55}px)`; };
-  altBox.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pid = e.pointerId; altBox.setPointerCapture(pid); const r = altBox.getBoundingClientRect(); y0 = r.top + r.height / 2; set((y0 - e.clientY) / 55); });
-  altBox.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set((y0 - e.clientY) / 55); });
+  const set = (v) => { altHeld = Math.max(-1, Math.min(1, v)); knob.style.transform = `translateY(${altHeld * 55}px)`; };
+  altBox.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pid = e.pointerId; altBox.setPointerCapture(pid); const r = altBox.getBoundingClientRect(); y0 = r.top + r.height / 2; set((e.clientY - y0) / 55); });
+  altBox.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set((e.clientY - y0) / 55); });
   for (const ev of ['pointerup', 'pointercancel']) altBox.addEventListener(ev, (e) => { if (e.pointerId === pid) { pid = null; set(0); } }); }
 function toggleFly() { if (!player || !species(me.species).fly) return; player.wantFly = !player.wantFly; runBtn.textContent = player.wantFly ? 'POUSAR' : 'VOAR'; runBtn.classList.toggle('on', player.wantFly); say(player.wantFly ? 'Voando! 🪽' : 'Pousando…', 1.2); }
 runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (me && species(me.species).fly) return toggleFly(); runHeld = true; runBtn.classList.add('on'); });
@@ -893,9 +893,9 @@ function update(dt) {
   const nx = pos.x + Math.sin(player.heading) * fwd * speed * dt, nz = pos.z + Math.cos(player.heading) * fwd * speed * dt;
   if ((airborne || !moveBlocked(nx, nz, size)) && inFence(nx, nz) === inFence(pos.x, pos.z) && Math.abs(nx) < WORLD - 15 && Math.abs(nz) < WORLD - 15) { pos.x = nx; pos.z = nz; }
   const swimY = WATER - 0.5 * size + Math.sin(t * 2.2) * 0.04 * size;
-  if (player.wantFly) { const dir = (altHeld || (keys.has('KeyQ') ? 1 : keys.has('KeyZ') ? -1 : 0)); flyAlt = Math.min(1, Math.max(0, flyAlt + dir * dt * 0.4)); }
+  if (player.wantFly) { const dir = (altHeld || (keys.has('KeyQ') ? 1 : keys.has('KeyZ') ? -1 : 0)); flyAlt = Math.min(1, Math.max(0, flyAlt + dir * dt * 0.28)); }
   altBox.classList.toggle('show', !!player.wantFly);
-  const airY = Math.max(heightAt(pos.x, pos.z), WATER) + 2 + (2 + 2.5 * size) * (0.4 + flyAlt * 4.6) + Math.sin(t * 1.3) * 0.3 * size;
+  const airY = Math.max(heightAt(pos.x, pos.z), WATER) + 2 + (2 + 2.5 * size) * (0.4 + flyAlt * 8) + Math.sin(t * 1.3) * 0.3 * size;
   pos.y += ((player.wantFly ? airY : swimming ? swimY : heightAt(pos.x, pos.z)) - pos.y) * Math.min(1, dt * (player.wantFly || airborne ? 1.6 : 6));
   player.flying = player.wantFly || airborne;
   player.rest = (player.rest || 0) + ((resting ? 1 : 0) - (player.rest || 0)) * Math.min(1, dt * 3);
@@ -907,7 +907,7 @@ function update(dt) {
     player.eatAnim -= dt; const e = Math.sin(Math.max(0, player.eatAnim) / 0.6 * Math.PI);
     player.head.rotation.x += 0.7 * e; player.jaw.rotation.x = Math.max(player.jaw.rotation.x, Math.abs(Math.sin(t * 14)) * 0.45 * e);
     player.root.rotation.x = 0.12 * e;
-  } else player.root.rotation.x = 0;
+  } else { player.pitch = (player.pitch || 0) + ((player.wantFly ? -altHeld * 0.45 : 0) - (player.pitch || 0)) * Math.min(1, dt * 5); player.root.rotation.x = player.pitch; }
   if (player.drinking) { player.head.rotation.x = 0.55; player.jaw.rotation.x = 0.15 + Math.abs(Math.sin(t * 6)) * 0.2; }
 
   // comer: o botão mostra o que está na frente da boca; cada aperto é uma mordida.

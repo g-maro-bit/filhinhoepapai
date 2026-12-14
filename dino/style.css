@@ -68,6 +68,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 #join-msg.erro { background: rgba(140,30,20,.85); }
 #zoom { position: fixed; top: 142px; right: 72px; display: flex; gap: 8px; z-index: 5; }
 #zoom button { width: 56px; height: 48px; font-size: 30px; font-weight: bold; border-radius: 12px; border: 2px solid rgba(255,255,255,.6); background: rgba(0,0,0,.45); color: #fff; touch-action: none; }
-#alt { position: fixed; right: 250px; bottom: 30px; width: 40px; height: 150px; border-radius: 20px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.35); display: none; flex-direction: column; align-items: center; justify-content: space-between; color: rgba(255,255,255,.6); font-size: 11px; padding: 4px 0; box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; z-index: 5; }
+#alt { position: fixed; right: 250px; bottom: 30px; width: 40px; height: 150px; border-radius: 20px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.35); display: none; flex-direction: column; align-items: center; justify-content: space-between; color: rgba(255,255,255,.6); font-size: 9px; padding: 5px 0; box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; z-index: 5; }
 #alt.show { display: flex; }
 #alt-knob { position: absolute; top: 55px; left: 2px; width: 34px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.75); box-shadow: 0 2px 6px #0007; transition: transform .12s; pointer-events: none; }
