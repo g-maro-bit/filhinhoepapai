@@ -137,6 +137,7 @@ function instanced(geo, mat, spots, place) {
   spots.forEach((s, i) => { o.position.set(s[0], s[1], s[2]); o.rotation.set(0, rnd() * 6.28, 0); o.scale.setScalar(1); place(o, s, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
   m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
 }
+const trees = { list: [] }; // pinheiros: o braquiossauro come as folhas
 const solids = []; // troncos que bloqueiam passagem
 {
   const pines = scatter(1170, (x, y, z) => y > WATER + 1 && Math.hypot(x, z) > 18 && fbm(x * 0.02, z * 0.02 + 9) > 0.47);
@@ -145,7 +146,8 @@ const solids = []; // troncos que bloqueiam passagem
   instanced(trunk, new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 1 }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
   const crown = new THREE.ConeGeometry(2.6, 9, 8, 3); crown.translate(0, 8.5, 0);
   const cp = crown.attributes.position; for (let i = 0; i < cp.count; i++) { const k = 1 + (hash(i, 3) - 0.5) * 0.35; cp.setX(i, cp.getX(i) * k); cp.setZ(i, cp.getZ(i) * k); } crown.computeVertexNormals();
-  instanced(crown, new THREE.MeshStandardMaterial({ color: 0x24391f, roughness: 0.9, flatShading: true }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
+  trees.crown = instanced(crown, new THREE.MeshStandardMaterial({ color: 0x24391f, roughness: 0.9, flatShading: true }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
+  pines.forEach((s, i) => trees.list.push({ kind: 'tree', i, x: s[0], z: s[2], y: s[1], s: scl[i], size: 1.6, bites: 0, bare: 0 }));
   pines.forEach((s, i) => solids.push({ x: s[0], z: s[2], r: 0.5 * scl[i] }));
 
   const cyc = scatter(855, (x, y, z) => y > WATER + 0.5 && y < 14 && Math.hypot(x, z) > 10);
@@ -606,6 +608,9 @@ let flyAlt = 0.13, altHeld = 0; const altBox = document.getElementById('alt');
   altBox.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set((e.clientY - y0) / 55); });
   for (const ev of ['pointerup', 'pointercancel']) altBox.addEventListener(ev, (e) => { if (e.pointerId === pid) { pid = null; set(0); } }); }
 const flyBtn = document.getElementById('fly');
+function shrinkTree(tr, b) { const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  trees.crown.getMatrixAt(tr.i, m); m.decompose(p, q, s); s.setScalar(tr.s * Math.max(0.25, 1 - b * 0.19)); m.compose(p, q, s); trees.crown.setMatrixAt(tr.i, m); trees.crown.instanceMatrix.needsUpdate = true;
+  if (b >= 4) setTimeout(() => { tr.bites = 0; shrinkTree(tr, 0); }, 150000); }
 function toggleFly() { if (!player || !species(me.species).fly) return; player.wantFly = !player.wantFly; flyBtn.textContent = player.wantFly ? 'POUSAR' : 'VOAR'; flyBtn.classList.toggle('on', player.wantFly); runBtn.textContent = player.wantFly ? 'SPRINT' : 'CORRER'; say(player.wantFly ? 'Voando! 🪽' : 'Pousando…', 1.2); }
 flyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleFly(); });
 runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); runHeld = true; runBtn.classList.add('on'); });
@@ -909,10 +914,12 @@ function update(dt) {
   animateDino(player, dt, player.spd, t);
   if (player.eatAnim > 0) { // comendo: abaixa a cabeça, puxa e mastiga
     player.eatAnim -= dt; const e = Math.sin(Math.max(0, player.eatAnim) / 0.6 * Math.PI);
-    player.head.rotation.x += 0.7 * e; player.jaw.rotation.x = Math.max(player.jaw.rotation.x, Math.abs(Math.sin(t * 14)) * 0.45 * e);
-    player.root.rotation.x = 0.12 * e;
+    player.head.rotation.x += (player.eatUp ? -0.6 : 0.7) * e; player.jaw.rotation.x = Math.max(player.jaw.rotation.x, Math.abs(Math.sin(t * 14)) * 0.45 * e);
+    player.root.rotation.x = (player.eatUp ? -0.15 : 0.12) * e;
   } else { player.pitch = (player.pitch || 0) + ((player.wantFly ? -altHeld * 0.45 : 0) - (player.pitch || 0)) * Math.min(1, dt * 5); player.root.rotation.x = player.pitch; }
-  if (player.drinkPose > 0.01) { const k = player.drinkPose; player.head.rotation.x += (0.55 + Math.sin(t * 2.4) * 0.05 - player.head.rotation.x) * k; player.jaw.rotation.x += (0.15 + (0.5 + 0.5 * Math.sin(t * 4.8)) * 0.15 - player.jaw.rotation.x) * k; }
+  if (player.drinkPose > 0.01) { const k = player.drinkPose; const hp = player.head.getWorldPosition(new THREE.Vector3());
+    player.dip = Math.min(0.75, Math.max(0, (player.dip || 0) + (hp.y > WATER + 0.12 * size ? 1 : -1) * dt * 0.8));
+    player.root.rotation.x += player.dip * k; player.root.position.y -= Math.sin(player.dip) * 0.35 * size * k; player.head.rotation.x += (0.55 + Math.sin(t * 2.4) * 0.05 - player.head.rotation.x) * k; player.jaw.rotation.x += (0.15 + (0.5 + 0.5 * Math.sin(t * 4.8)) * 0.15 - player.jaw.rotation.x) * k; }
 
   // comer: o botão mostra o que está na frente da boca; cada aperto é uma mordida.
   // Com um grandão agressor perto, o mesmo botão vira ATACAR.
@@ -922,7 +929,8 @@ function update(dt) {
   best = 1e9;
   if (!foe && !airborne) for (const c of critters) { const d = Math.hypot(c.x - mx, c.z - mz); if (d < 1.2 * size + c.size * (c.dead ? 1.1 : 0.6) + 0.4 && (c.dead || canEat(me, c)) && d < best) { best = d; target = c; } }
   if (!foe && !target && !airborne) for (const p of plants) { const d = Math.hypot(p.x - mx, p.z - mz); if (d < 1.0 * size + p.size * 0.5 + 0.3 && canEat(me, p) && d < best) { best = d; target = p; } }
-  const icon = foe ? '⚔️' : target ? (target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
+  if (!foe && !target && !airborne && me.species === 'braqui' && size >= 4) { best = 1e9; for (const tr of trees.list) { if (tr.bites >= 4) continue; const d = Math.hypot(tr.x - mx, tr.z - mz); if (d < 0.7 * size + 1.5 && d < best) { best = d; target = tr; } } }
+  const icon = foe ? '⚔️' : target ? (target.kind === 'tree' ? '🌲' : target.kind === 'plant' ? '🌿' : '🍖') : mouthWet ? '💧' : '🌿';
   if (eatBtn.dataset.icon !== icon) { eatBtn.dataset.icon = icon; eatBtn.firstChild.textContent = icon; eatBtn.lastChild.textContent = icon === '💧' ? 'BEBER' : icon === '⚔️' ? 'ATACAR' : 'COMER'; }
   eatBtn.classList.toggle('off', !target && !foe && !mouthWet); eatBtn.classList.toggle('ready', !!(target || foe)); eatBtn.classList.toggle('fight', !!foe);
   const aim = foe || target;
@@ -930,9 +938,10 @@ function update(dt) {
   if (aim) { const r = foe ? foe.size * 0.8 : aim.size * (aim.dead ? 1.1 : 0.7) + 0.2; marker.position.set(aim.x, heightAt(aim.x, aim.z) + 0.05, aim.z); marker.scale.setScalar(r * (1 + Math.sin(t * 6) * 0.08)); }
   biteCd -= dt;
   if ((eatHeld || eatPress) && aim && biteCd <= 0) {
-    eatPress = false; biteCd = foe ? 0.5 : 0.45; player.chomp = 1; player.eatAnim = foe ? 0 : 0.6; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
+    eatPress = false; biteCd = foe ? 0.5 : 0.45; player.chomp = 1; player.eatAnim = foe ? 0 : 0.6; player.eatUp = false; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
     const who = { size: me.size, diet: sp.diet, local: true };
-    if (role === 'guest') netSend({ t: 'act', id: aim.id, plant: aim.kind === 'plant', sz: me.size, diet: sp.diet });
+    if (aim.kind === 'tree') { player.eatUp = true; onAte(eat(me, { kind: 'plant', size: aim.size })); say('Folhas de pinheiro! 🌲', 0.9); chunks(aim.x, aim.z, 1, 0x2f5a22); shrinkTree(aim, ++aim.bites); }
+    else if (role === 'guest') netSend({ t: 'act', id: aim.id, plant: aim.kind === 'plant', sz: me.size, diet: sp.diet });
     else { const r = applyBite(aim, who); if (r.food) onAte(eat(me, r.food)); if (r.msg) say(r.msg, r.long ? 3 : 0.9); }
   }
   if (!aim) eatPress = false;
@@ -1248,7 +1257,7 @@ if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, nfriends() { r
 { const wild = [], clk = new THREE.Clock(); let sd = 12345; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 7; i++) { const m = makeFlyer(); m.flying = true; m.root.scale.setScalar(1.2 + R() * 1.6); scene.add(m.root);
     wild.push({ m, cx: (R() * 2 - 1) * (WORLD - 110), cz: (R() * 2 - 1) * (WORLD - 110), r: 25 + R() * 40, a0: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.12 + R() * 0.1), h: 28 + R() * 30, d0: R() * 6.28, dw: 0.01 + R() * 0.02 }); }
-  if (Q.has('teste')) window.__wild = wild;
+  if (Q.has('teste')) { window.__wild = wild; window.__trees = trees; window.__cam = camDrag; }
   (function fly() { requestAnimationFrame(fly); const dt = Math.min(0.1, clk.getDelta()), t = dayClock;
     for (const f of wild) { const a = f.a0 + f.w * t, d = f.d0 + f.dw * t, ox = f.cx + Math.cos(d) * 40, oz = f.cz + Math.sin(d * 1.3) * 40;
       const x = ox + Math.cos(a) * f.r, z = oz + Math.sin(a) * f.r, M = f.m.root;
