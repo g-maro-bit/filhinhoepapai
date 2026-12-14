@@ -605,9 +605,11 @@ let flyAlt = 0.13, altHeld = 0; const altBox = document.getElementById('alt');
   altBox.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pid = e.pointerId; altBox.setPointerCapture(pid); const r = altBox.getBoundingClientRect(); y0 = r.top + r.height / 2; set((e.clientY - y0) / 55); });
   altBox.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set((e.clientY - y0) / 55); });
   for (const ev of ['pointerup', 'pointercancel']) altBox.addEventListener(ev, (e) => { if (e.pointerId === pid) { pid = null; set(0); } }); }
-function toggleFly() { if (!player || !species(me.species).fly) return; player.wantFly = !player.wantFly; runBtn.textContent = player.wantFly ? 'POUSAR' : 'VOAR'; runBtn.classList.toggle('on', player.wantFly); say(player.wantFly ? 'Voando! 🪽' : 'Pousando…', 1.2); }
-runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (me && species(me.species).fly) return toggleFly(); runHeld = true; runBtn.classList.add('on'); });
-for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; if (!(me && species(me.species).fly)) runBtn.classList.remove('on'); });
+const flyBtn = document.getElementById('fly');
+function toggleFly() { if (!player || !species(me.species).fly) return; player.wantFly = !player.wantFly; flyBtn.textContent = player.wantFly ? 'POUSAR' : 'VOAR'; flyBtn.classList.toggle('on', player.wantFly); runBtn.textContent = player.wantFly ? 'SPRINT' : 'CORRER'; say(player.wantFly ? 'Voando! 🪽' : 'Pousando…', 1.2); }
+flyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleFly(); });
+runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); runHeld = true; runBtn.classList.add('on'); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; runBtn.classList.remove('on'); });
 addEventListener('keydown', (e) => { if (e.code === 'KeyV') toggleFly(); if (e.code === 'Minus' || e.code === 'NumpadSubtract') setZoom(zoom * 1.25); if (e.code === 'Equal' || e.code === 'NumpadAdd') setZoom(zoom / 1.25); });
 let zoom = +(localStorage.getItem('dino-zoom') || 1);
 function setZoom(z) { zoom = Math.min(3, Math.max(0.6, z)); try { localStorage.setItem('dino-zoom', zoom); } catch (e) {} }
@@ -624,7 +626,7 @@ function start() {
   clearWorld(); preview.group.visible = false;
   me = newDino(picked); player = makeDino(picked, null, { quad: picked === 'alien' }); player.quad = picked === 'alien'; scene.add(player.root);
   pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0; camDrag.yaw = camDrag.pitch = 0;
-  ui.name.textContent = species(picked).name; runBtn.textContent = species(picked).fly ? 'VOAR' : 'CORRER'; runBtn.classList.remove('on');
+  ui.name.textContent = species(picked).name; runBtn.textContent = 'CORRER'; runBtn.classList.remove('on'); flyBtn.textContent = 'VOAR'; flyBtn.classList.remove('on'); flyBtn.style.display = species(picked).fly ? '' : 'none';
   resting = false; still = 0; state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
   say('Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
 }
@@ -1243,15 +1245,14 @@ if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, nfriends() { r
   goTo(x, z, h) { pos.x = x; pos.z = z; player.heading = h; camYaw = h; }, get pos() { return { x: pos.x, z: pos.z }; }, get button() { return eatBtn.textContent; },
   get me() { return me; }, growlSoon() { critters.forEach((c) => { c.growl = 0.1; }); }, grow(n) { me.food = n; me.size = sizeForFood(n); }, get y() { return pos.y; },
  };
-{ const wild = [], clk = new THREE.Clock();
-  for (let i = 0; i < 7; i++) { const m = makeFlyer(); m.flying = true; m.root.scale.setScalar(1.2 + Math.random() * 1.6); scene.add(m.root);
-    wild.push({ m, cx: (Math.random() * 2 - 1) * (WORLD - 80), cz: (Math.random() * 2 - 1) * (WORLD - 80), r: 25 + Math.random() * 40, a: Math.random() * 6.28, w: (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.1), h: 28 + Math.random() * 30, drift: Math.random() * 6.28 }); }
-  if (Q.has("teste")) window.__wild = wild;
-  (function fly() { requestAnimationFrame(fly); const dt = Math.min(0.1, clk.getDelta()), t = clk.elapsedTime;
-    for (const f of wild) { f.a += f.w * dt; f.drift += dt * 0.03; f.cx += Math.cos(f.drift) * dt * 2; f.cz += Math.sin(f.drift) * dt * 2;
-      if (Math.abs(f.cx) > WORLD - 60) f.cx *= 0.99; if (Math.abs(f.cz) > WORLD - 60) f.cz *= 0.99;
-      const x = f.cx + Math.cos(f.a) * f.r, z = f.cz + Math.sin(f.a) * f.r, R = f.m.root;
-      R.position.set(x, Math.max(heightAt(x, z), WATER) + f.h + Math.sin(t * 0.4 + f.r) * 3, z);
-      R.rotation.y = -f.a + (f.w > 0 ? 0 : Math.PI); R.rotation.z = -Math.sign(f.w) * 0.25;
-      if (camera.position.distanceTo(R.position) < 260) animateDino(f.m, dt, Math.sin(t * 0.3 + f.r) > 0.3 ? 1 : 0.1, t + f.r); } })(); }
+{ const wild = [], clk = new THREE.Clock(); let sd = 12345; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 7; i++) { const m = makeFlyer(); m.flying = true; m.root.scale.setScalar(1.2 + R() * 1.6); scene.add(m.root);
+    wild.push({ m, cx: (R() * 2 - 1) * (WORLD - 110), cz: (R() * 2 - 1) * (WORLD - 110), r: 25 + R() * 40, a0: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.12 + R() * 0.1), h: 28 + R() * 30, d0: R() * 6.28, dw: 0.01 + R() * 0.02 }); }
+  if (Q.has('teste')) window.__wild = wild;
+  (function fly() { requestAnimationFrame(fly); const dt = Math.min(0.1, clk.getDelta()), t = dayClock;
+    for (const f of wild) { const a = f.a0 + f.w * t, d = f.d0 + f.dw * t, ox = f.cx + Math.cos(d) * 40, oz = f.cz + Math.sin(d * 1.3) * 40;
+      const x = ox + Math.cos(a) * f.r, z = oz + Math.sin(a) * f.r, M = f.m.root;
+      M.position.set(x, Math.max(heightAt(x, z), WATER) + f.h + Math.sin(t * 0.4 + f.r) * 3, z);
+      M.rotation.y = -a + (f.w > 0 ? 0 : Math.PI); M.rotation.z = -Math.sign(f.w) * 0.25;
+      if (camera.position.distanceTo(M.position) < 260) animateDino(f.m, dt, Math.sin(t * 0.3 + f.r) > 0.3 ? 1 : 0.1, t + f.r); } })(); }
 window.__dinoOk = true;
