@@ -602,7 +602,12 @@ let runHeld = false, resting = false, eatHeld = false, eatPress = false, biteCd 
 function toggleFly() { if (!player || !species(me.species).fly) return; player.wantFly = !player.wantFly; runBtn.textContent = player.wantFly ? 'POUSAR' : 'VOAR'; runBtn.classList.toggle('on', player.wantFly); say(player.wantFly ? 'Voando! 🪽' : 'Pousando…', 1.2); }
 runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (me && species(me.species).fly) return toggleFly(); runHeld = true; runBtn.classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; if (!(me && species(me.species).fly)) runBtn.classList.remove('on'); });
-addEventListener('keydown', (e) => { if (e.code === 'KeyV') toggleFly(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyV') toggleFly(); if (e.code === 'Minus' || e.code === 'NumpadSubtract') setZoom(zoom * 1.25); if (e.code === 'Equal' || e.code === 'NumpadAdd') setZoom(zoom / 1.25); });
+let zoom = +(localStorage.getItem('dino-zoom') || 1);
+function setZoom(z) { zoom = Math.min(3, Math.max(0.6, z)); try { localStorage.setItem('dino-zoom', zoom); } catch (e) {} }
+document.getElementById('zoom-out').addEventListener('pointerdown', (e) => { e.stopPropagation(); setZoom(zoom * 1.3); });
+document.getElementById('zoom-in').addEventListener('pointerdown', (e) => { e.stopPropagation(); setZoom(zoom / 1.3); });
+addEventListener('wheel', (e) => setZoom(zoom * (e.deltaY > 0 ? 1.12 : 1 / 1.12)), { passive: true });
 eatBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); eatHeld = true; eatPress = true; eatBtn.classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) eatBtn.addEventListener(ev, () => { eatHeld = false; eatBtn.classList.remove('on'); });
 function setRest(on) { if (state !== 'play' || resting === on) return; resting = on; if (on) say('Descansando… 💤', 1.8); }
@@ -930,7 +935,7 @@ function update(dt) {
   let dy = ((player.heading - camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; camYaw += dy * (1 - Math.exp(-dt * (moving ? 0.9 : 0.15)));
   if (camDrag.id === null) { camDrag.idle += dt; if (camDrag.idle > 1.5 && moving) { const k = 1 - Math.exp(-dt * 0.6); camDrag.yaw -= camDrag.yaw * k; camDrag.pitch -= camDrag.pitch * k; } }
   const yaw = camYaw + camDrag.yaw, pitch = 0.32 + camDrag.pitch;
-  const dist = 3.4 * Math.pow(size, 0.75) + 1.6, look = new THREE.Vector3(pos.x, pos.y + 0.75 * size, pos.z);
+  const dist = (3.4 * Math.pow(size, 0.75) + 1.6) * zoom, look = new THREE.Vector3(pos.x, pos.y + 0.75 * size, pos.z);
   const want = new THREE.Vector3(look.x - Math.sin(yaw) * Math.cos(pitch) * dist, look.y + Math.sin(pitch) * dist, look.z - Math.cos(yaw) * Math.cos(pitch) * dist);
   want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.5, WATER + 0.3);
   camera.position.lerp(want, 1 - Math.exp(-dt * 4));

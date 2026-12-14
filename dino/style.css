@@ -66,3 +66,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2418; fon
 
 #join-msg { flex-basis: 100%; margin-top: 6px; padding: 8px 12px; border-radius: 10px; background: rgba(15,20,12,.75); font-weight: 600; font-size: 15px; }
 #join-msg.erro { background: rgba(140,30,20,.85); }
+#zoom { position: fixed; top: 142px; right: 72px; display: flex; gap: 8px; z-index: 5; }
+#zoom button { width: 56px; height: 48px; font-size: 30px; font-weight: bold; border-radius: 12px; border: 2px solid rgba(255,255,255,.6); background: rgba(0,0,0,.45); color: #fff; touch-action: none; }
