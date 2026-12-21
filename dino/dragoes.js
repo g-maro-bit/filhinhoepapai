@@ -165,7 +165,7 @@ export function animateDragon(d, dt, speed, t) {
     d.body.rotation.x = lerp(d.body.rotation.x, o * (0.08 + dv * 0.12), k);
     d.body.position.y = o * Math.sin(t * 1.4) * 0.06;
     d.body.rotation.z = o * Math.sin(d.waveT * 4.8) * 0.04;
-    d.head.rotation.x = lerp(d.head.rotation.x, -0.1 - o * dv * 0.25 + o * Math.sin(d.waveT * 4.8 + 2.4) * 0.12, k);
+    d.head.rotation.x = d.headX = lerp(d.headX ?? -0.1, -0.1 - o * dv * 0.25 + o * Math.sin(d.waveT * 4.8 + 2.4) * 0.12, k);
     d.head.rotation.y = 0;
     d.legs.forEach((l, i) => { const walk = Math.sin(d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.5 * w; const paddle = Math.sin(t * 3 + i * 1.6) * 0.35; l.rotation.x = lerp(walk, (i > 1 ? 1.9 : 1.3) + paddle * 0.3, o); });
     if (d.pearl) d.pearl.position.y += Math.sin(t * 2) * 0.002;
@@ -189,7 +189,7 @@ export function animateDragon(d, dt, speed, t) {
     const push = down ? Math.sin(Math.PI * uu / 0.35) : 0; // empurrão: o corpo sobe e avança na batida
     d.body.position.y = o * (push * 0.2 - (down ? 0 : Math.sin(Math.PI * (uu - 0.35) / 0.65) * 0.05)) + (1 - o) * (Math.abs(Math.sin(d.phase)) * 0.025 * w);
     d.body.position.z = o * push * 0.06; d.body.rotation.x = d.bodyPitch - o * push * 0.07;
-    d.head.rotation.x = lerp(d.head.rotation.x, (1 - o) * (Math.sin(d.phase * 2) * 0.04 * w + 0.15) + o * (0.12 - dv * 0.1 + push * 0.06), k);
+    d.head.rotation.x = d.headX = lerp(d.headX ?? 0.15, (1 - o) * (Math.sin(d.phase * 2) * 0.04 * w + 0.15) + o * (0.12 - dv * 0.1 + push * 0.06), k);
     d.legs.forEach((l, i) => { const walk = Math.sin(d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.55 * w; l.rotation.x = lerp(walk, (i % 2 === 0 ? 1.2 : 1.7) + Math.sin(t * 2 + i) * 0.04, o); });
   }
   d.jaw.rotation.x = Math.max(jawOpen, o * (d.kind === 'dragao' ? 0.18 + Math.max(0, d.diveS) * 0.25 : 0.08));

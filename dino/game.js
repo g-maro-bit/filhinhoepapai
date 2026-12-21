@@ -891,6 +891,7 @@ function roar() {
 const flames = [], flameGeo = new THREE.IcosahedronGeometry(1, 1);
 const flameMats = [0xffe45c, 0xff9418, 0xe23c0a, 0x4a4542, 0xdfe6ea].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: i >= 3 ? 0.45 : 0.9, depthWrite: false, fog: i >= 3 }));
 const burning = [], drySpots = [];
+let WILD = []; // pterossauros selvagens do céu (o fogo derruba)
 let fireCd = 0, fireT = 0, fireDir = null;
 const FIRE_TIME = 1.2, FIRE_CD = 2.6, TREE_BACK = 70, DRY_TIME = 35;
 const isDry = (x, z) => drySpots.some((s) => Math.hypot(x - s.x, z - s.z) < s.r);
@@ -922,7 +923,9 @@ function breatheFire() {
   fireCd = FIRE_CD; fireT = FIRE_TIME; player.roar = 1; sound('fire', me.size);
   const { mouth, dir, L } = fireAim(player, player.heading, me.size, !!player.flying); fireDir = dir;
   const pts = firePoints(mouth, dir, me.size, L); if (Q.has('teste')) window.__fire = { pts, mouth: mouth.toArray(), dir: dir.toArray(), L, w: pts.map(([x, z]) => +waterDist(x, z).toFixed(1)) };
-  setTimeout(() => { if (state === 'play') fireEffects(pts, me.size, role !== 'guest', true); }, 250); // o fogo chega um pouquinho depois
+  setTimeout(() => { if (state === 'play') fireEffects(pts, me.size, role !== 'guest', true); }, 250);
+  WILD.forEach((f, i) => { if (f.down) return; const p = f.m.root.position, v = p.clone().sub(mouth), along = Math.max(0, Math.min(L, v.dot(dir)));
+    if (v.addScaledVector(dir, -along).length() < 3 + 1.2 * me.size + f.m.root.scale.x * 1.2) { downPtero(i, true); netSend({ t: 'e', k: 'ptero', i }); } }); // o fogo chega um pouquinho depois
   netSend({ t: 'e', k: 'fire', p: pts, sz: +me.size.toFixed(2), d: [+dir.x.toFixed(2), +dir.y.toFixed(2), +dir.z.toFixed(2)], l: +L.toFixed(1) });
 }
 function burnTree(tr) {
@@ -984,6 +987,28 @@ function jet(mouth, dir, size, L) {
   for (let n = 0; n < 3; n++) {
     const v = dir.clone().multiplyScalar(sp * (0.8 + Math.random() * 0.4)).add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(sp * 0.12));
     puff(mouth.clone(), v, 0.3 * size + 0.12, 0.6 + Math.random() * 0.3, 0);
+  }
+}
+
+// Pterossauro selvagem atingido pelo fogo: cai girando e pegando fogo; no chão vira comida (frito).
+function downPtero(i, local) {
+  const f = WILD[i]; if (!f || f.down) return;
+  f.down = { vy: 0, spin: 0, t: 0, landed: false };
+  f.m.root.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(0x6b3a16), 0.75); } });
+  if (local) { say('Pterossauro frito! Ele caiu no chão 🔥🍗', 3); sound('grow'); }
+}
+function fallPtero(f, dt) {
+  const d = f.down, M = f.m.root; d.t += dt;
+  if (!d.landed) {
+    d.vy -= 14 * dt; M.position.y += d.vy * dt; d.spin += dt * 5; M.rotation.z = d.spin; M.rotation.x = 0.6;
+    if (Math.random() < dt * 25) puff(M.position.clone(), new THREE.Vector3(0, 2, 0), 0.5 + M.scale.x * 0.3, 0.8, Math.random() < 0.5 ? 1 : 3);
+    const g = Math.max(heightAt(M.position.x, M.position.z), WATER);
+    if (M.position.y <= g) {
+      d.landed = true; scene.remove(M); chunks(M.position.x, M.position.z, 1, 0x3a2210);
+      if (role !== 'guest' && state === 'play') { const c = addCritter(++critterId, 'ptero', 'ptero', -1, false, M.scale.x * 0.8, M.position.x, M.position.z, Math.random() * 6.28); fryCritter(c, false); c.meat = 3; }
+    }
+  } else if (d.t > 90) { // um tempo depois, outro pterossauro aparece no céu
+    const s = M.scale.x; f.m = makeFlyer(); f.m.flying = true; f.m.root.scale.setScalar(s); scene.add(f.m.root); f.down = null;
   }
 }
 
@@ -1187,6 +1212,7 @@ function onNet(from, m) {
   if (m.t === 'say') return say(m.m, m.s || 2);
   if (m.t === 'e') {
     if (m.k === 'proar') return hearRoar(m.x, m.z, m.sz);
+    if (m.k === 'ptero') return downPtero(m.i, false);
     if (m.k === 'fire') { fireEffects(m.p, m.sz, role === 'host'); const f = friends.get(id); if (f) { f.model.roar = 1; f.fireT = 1.2; f.fireDir = m.d; f.fireL = m.l; } return; }
     if (m.k === 'tree') { const tr = trees.list[m.i]; if (tr && m.b > tr.bites) { tr.bites = m.b; chunks(tr.x, tr.z, 1, 0x2f5a22); shrinkTree(tr, m.b); } return; }
     const f = friends.get(id); if (!f) return;
@@ -1387,9 +1413,10 @@ if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, rcd() { return
 { const wild = [], clk = new THREE.Clock(); let sd = 12345; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 7; i++) { const m = makeFlyer(); m.flying = true; m.root.scale.setScalar(1.2 + R() * 1.6); scene.add(m.root);
     wild.push({ m, cx: (R() * 2 - 1) * (WORLD - 110), cz: (R() * 2 - 1) * (WORLD - 110), r: 25 + R() * 40, a0: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.12 + R() * 0.1), h: 28 + R() * 30, d0: R() * 6.28, dw: 0.01 + R() * 0.02 }); }
-  if (Q.has('teste')) { window.__wild = wild; window.__trees = trees; window.__cam = camDrag; }
+  WILD = wild;
+  if (Q.has('teste')) { window.__downPtero = (i) => downPtero(i, true); window.__wild = wild; window.__trees = trees; window.__cam = camDrag; }
   (function fly() { requestAnimationFrame(fly); const dt = Math.min(0.1, clk.getDelta()), t = dayClock;
-    for (const f of wild) { const a = f.a0 + f.w * t, d = f.d0 + f.dw * t, ox = f.cx + Math.cos(d) * 40, oz = f.cz + Math.sin(d * 1.3) * 40;
+    for (const f of wild) { if (f.down) { fallPtero(f, dt); continue; } const a = f.a0 + f.w * t, d = f.d0 + f.dw * t, ox = f.cx + Math.cos(d) * 40, oz = f.cz + Math.sin(d * 1.3) * 40;
       const x = ox + Math.cos(a) * f.r, z = oz + Math.sin(a) * f.r, M = f.m.root;
       M.position.set(x, Math.max(heightAt(x, z), WATER) + f.h + Math.sin(t * 0.4 + f.r) * 3, z);
       M.rotation.y = -a + (f.w > 0 ? 0 : Math.PI); M.rotation.z = -Math.sign(f.w) * 0.25;
