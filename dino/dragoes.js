@@ -41,7 +41,7 @@ export function makeDragon(kind, scaleTex) {
   const d = { root, body, head, jaw, legs, hide: null, loft: null, backDeco: [], wings, kind, biped: false, phase: 0, chomp: 0, swayAmp: 0, flying: 0, dragon: true };
   if (kind === 'dragao') {
     const sk = scaled(0x8f8550, scaleTex(true)), bl = scaled(0xc2b088, ribTex(), { bump: 2.5 }), bone = M(0xece2c6, { roughness: 0.35 }), dk = scaled(0x4a3c28, scaleTex(false)), claw = M(0x221a12, { roughness: 0.3 });
-    const memb = scaled(0xa08c58, scaleTex(false), { side: THREE.DoubleSide, bump: 0.4, rough: 0.9 });
+    const memb = scaled(0xa08c58, scaleTex(false), { side: THREE.DoubleSide, bump: 0.4, rough: 0.9 }); memb.emissive = new THREE.Color(0x3a2c14);
     const spine = [[0, .75, -3.4, .03, .02], [0, .72, -2.8, .08, .07], [0, .82, -2.1, .16, .15], [0, 1.02, -1.3, .32, .3], [0, 1.2, -.5, .55, .5], [0, 1.3, .25, .58, .55], [0, 1.42, .85, .42, .42], [0, 1.72, 1.25, .24, .26], [0, 2.12, 1.45, .19, .2], [0, 2.42, 1.6, .17, .18]];
     tube(sk, spine, art, { seg: 70, rs: 18 });
     tube(bl, [[0, .85, -1.4, .26, .18], [0, .82, -.5, .47, .4], [0, .92, .4, .47, .42], [0, 1.22, .98, .3, .26], [0, 1.6, 1.33, .17, .14], [0, 2.05, 1.55, .12, .1]], art, { seg: 40 });
@@ -82,6 +82,7 @@ export function makeDragon(kind, scaleTex) {
       add(Wp, B, O); add(Wp, O, tips[0].clone().lerp(Wp, .98));
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, memb));
     }
+    d.waveCfg = { z0: -0.8, zl: 2.8, ax: 0.12, ay: 0.3, k: 1.3, w: 4.5 }; // só a cauda ondula
     art.scale.setScalar(0.42); art.position.z = 0.15;
   } else { // dragão chinês
     const sk = scaled(0xe0402c, scaleTex(false), { rough: .55, metal: .1, bump: .8 }); sk.map.repeat.set(.55, .55);
@@ -116,8 +117,80 @@ export function makeDragon(kind, scaleTex) {
       for (let k = 0; k < 3; k++) cone(gn, .05, .3, s * .25, -.25 + k * .06, -.12 - k * .04, -2.1, 0, s * .35, g, 6);
       ball(sk, .12, fx, fy, .2, g, 1, .6, 1.2); claws(gold, fx, fy - .02, .27, 1.3, g, 4);
     }
-    d.wave = { pts, art }; art.scale.setScalar(0.34); art.position.z = 0.1;
+    d.waveCfg = { z0: 4.0, zl: 7.5, ax: 0.6, ay: 0.5, k: 1.6, w: 4.8 }; // o corpo todo serpenteia, a cabeça fica firme
+    art.scale.setScalar(0.34); art.position.z = 0.1;
   }
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  d.art = art; addWave(d);
   return d;
+}
+
+// Onda que corre pelo corpo (feita na placa de vídeo): cada ponto se mexe conforme a distância da cabeça.
+function addWave(d) {
+  const u = d.waveU = { uTime: { value: 0 }, uAmp: { value: 0 }, uArt: { value: new THREE.Matrix4() }, uArtInv: { value: new THREE.Matrix4() }, uCfg: { value: new THREE.Vector4() }, uZ: { value: new THREE.Vector2() }, uNeck: { value: 0 } };
+  const c = d.waveCfg; u.uCfg.value.set(c.ax, c.ay, c.k, c.w); u.uZ.value.set(c.z0, c.zl);
+  const seen = new Set();
+  d.art.traverse((o) => {
+    if (!o.isMesh || seen.has(o.material)) return; seen.add(o.material);
+    o.material.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = 'uniform float uTime, uAmp, uNeck; uniform mat4 uArt, uArtInv; uniform vec4 uCfg; uniform vec2 uZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 aP = uArtInv * modelMatrix * vec4(transformed, 1.0);
+        float mm = clamp((uZ.x - aP.z) / uZ.y, 0.0, 1.0); mm = pow(mm, 0.7) * (1.0 - 0.75 * smoothstep(0.6, 1.0, mm));
+        float ph = uCfg.z * aP.z + uCfg.w * uTime;
+        aP.x += uAmp * uCfg.x * mm * sin(ph + 1.57); aP.y += uAmp * uCfg.y * mm * sin(ph);
+        float nw = smoothstep(0.9, 1.7, aP.z) * uNeck; // pescoço esticado para a frente e para baixo (voo bravo)
+        if (nw != 0.0) { vec2 q = aP.yz - vec2(1.35, 0.9); float c = cos(nw), s = sin(nw); aP.yz = vec2(1.35, 0.9) + vec2(q.x * c - q.y * s, q.x * s + q.y * c); }
+        transformed = (inverse(modelMatrix) * uArt * aP).xyz;`);
+    };
+    o.material.customProgramCacheKey = () => 'dragao-onda';
+  });
+}
+const lerp = (a, b, k) => a + (b - a) * k;
+// Animação dos dragões. dive: +1 descendo (mergulho), -1 subindo.
+export function animateDragon(d, dt, speed, t) {
+  const k = Math.min(1, dt * 4), fly = d.flying ? 1 : 0;
+  d.air = lerp(d.air ?? fly, fly, Math.min(1, dt * 3)); const o = d.air;
+  d.diveS = lerp(d.diveS ?? 0, (d.dive || 0) * o, k); const dv = d.diveS;
+  const w = Math.min(1, speed);
+  d.phase += dt * (2 + speed * 7);
+  d.chomp = Math.max(0, d.chomp - dt * 4); d.roar = Math.max(0, (d.roar || 0) - dt * 0.6);
+  const jawOpen = Math.sin(Math.min(1, d.chomp) * Math.PI) * 0.6 + (d.roar || 0) * 0.7;
+  // onda do corpo
+  const u = d.waveU; d.art.updateMatrixWorld(); u.uArt.value.copy(d.art.matrixWorld); u.uArtInv.value.copy(d.art.matrixWorld).invert();
+  d.waveT = (d.waveT || 0) + dt * (d.kind === 'longo' ? 0.55 + 0.35 * w + 0.5 * Math.abs(dv) + (1 - o) * 0.2 * w : 0.5 + 0.5 * w);
+  u.uTime.value = d.waveT;
+  if (d.kind === 'longo') {
+    u.uAmp.value = lerp(u.uAmp.value, 0.2 + o * (0.8 + 0.2 * w) + (1 - o) * 0.5 * w, k); // no chão só um pouco; no ar remexe como cobra na água
+    d.body.rotation.x = lerp(d.body.rotation.x, o * (0.08 + dv * 0.12), k);
+    d.body.position.y = o * Math.sin(t * 1.4) * 0.06;
+    d.body.rotation.z = o * Math.sin(d.waveT * 4.8) * 0.04;
+    d.head.rotation.x = lerp(d.head.rotation.x, -0.1 - o * dv * 0.25 + o * Math.sin(d.waveT * 4.8 + 2.4) * 0.12, k);
+    d.head.rotation.y = 0;
+    d.legs.forEach((l, i) => { const walk = Math.sin(d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.5 * w; const paddle = Math.sin(t * 3 + i * 1.6) * 0.35; l.rotation.x = lerp(walk, (i > 1 ? 1.9 : 1.3) + paddle * 0.3, o); });
+    if (d.pearl) d.pearl.position.y += Math.sin(t * 2) * 0.002;
+  } else {
+    u.uAmp.value = lerp(u.uAmp.value, 0.4 + 0.6 * w + o * (0.5 - dv * 0.4), k);
+    // voo: corpo inclinado para frente, pernas puxadas para trás, cabeça baixa e boca rosnando
+    const flapRate = 1.0 + 0.3 * w - Math.max(0, dv) * 0.5 + Math.max(0, -dv) * 0.35; // batidas por segundo
+    d.flapPh = ((d.flapPh || 0) + dt * flapRate * o) % 1;
+    const uu = d.flapPh, down = uu < 0.35; // descida rápida (35%) e forte, subida lenta
+    const val = down ? Math.cos(uu / 0.35 * Math.PI) : -Math.cos((uu - 0.35) / 0.65 * Math.PI); // 1 = asa em cima, -1 = embaixo
+    const glide = Math.max(0, dv); // mergulhando: asas meio recolhidas em V para trás, tremendo
+    const tremor = Math.sin(t * 19) * 0.04 * glide;
+    for (const wg of d.wings) { const sd = wg.userData.sd;
+      const flapA = lerp(-0.22 + (val + 1) / 2 * (1.15 + Math.max(0, -dv) * 0.25), 0.35 + Math.sin(t * 9) * 0.12 + tremor, glide);
+      wg.rotation.z = sd * (o * flapA + (1 - o) * 0.9);
+      wg.rotation.y = sd * (o * lerp((down ? 0.2 : -0.15) * Math.sin(Math.PI * (down ? uu / 0.35 : (uu - 0.35) / 0.65)), -0.75, glide) + (1 - o) * 1.1);
+      wg.rotation.x = o * ((down ? -0.25 : 0.1) * (1 - glide) * Math.sin(Math.PI * (down ? uu / 0.35 : (uu - 0.35) / 0.65)) + glide * Math.sin(t * 11 + sd) * 0.16);
+      wg.scale.set(1, 1, 1); wg.scale.x = (1 - o) * 0.45 + o * lerp(down ? 1 : 0.85 + 0.15 * Math.abs(val), 0.78, glide); }
+    u.uNeck.value = lerp(u.uNeck.value, o * (0.5 - dv * 0.25), k);
+    d.bodyPitch = lerp(d.bodyPitch ?? 0, o * (0.08 + dv * 0.12), k);
+    const push = down ? Math.sin(Math.PI * uu / 0.35) : 0; // empurrão: o corpo sobe e avança na batida
+    d.body.position.y = o * (push * 0.2 - (down ? 0 : Math.sin(Math.PI * (uu - 0.35) / 0.65) * 0.05)) + (1 - o) * (Math.abs(Math.sin(d.phase)) * 0.025 * w);
+    d.body.position.z = o * push * 0.06; d.body.rotation.x = d.bodyPitch - o * push * 0.07;
+    d.head.rotation.x = lerp(d.head.rotation.x, (1 - o) * (Math.sin(d.phase * 2) * 0.04 * w + 0.15) + o * (0.12 - dv * 0.1 + push * 0.06), k);
+    d.legs.forEach((l, i) => { const walk = Math.sin(d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.55 * w; l.rotation.x = lerp(walk, (i % 2 === 0 ? 1.2 : 1.7) + Math.sin(t * 2 + i) * 0.04, o); });
+  }
+  d.jaw.rotation.x = Math.max(jawOpen, o * (d.kind === 'dragao' ? 0.18 + Math.max(0, d.diveS) * 0.25 : 0.08));
 }

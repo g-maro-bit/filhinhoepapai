@@ -1,7 +1,7 @@
 // Terra dos Dinos: escolha um dinossauro, nasça filhote e cresça comendo.
 import * as THREE from '../vendor/three.module.js';
 import { createRoom } from './rede.js';
-import { makeDragon } from './dragoes.js';
+import { makeDragon, animateDragon } from './dragoes.js';
 import { makeCode, normalizeCode } from '../js/protocol.js';
 import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, CARCASS_BITES, carcassPiece, predatorSize, preyChoices, preySize, stepNeeds, sizeForFood } from './logic.js';
 
@@ -436,6 +436,7 @@ function makeDino(kind, tint, opts = {}) {
 }
 
 function animateDino(d, dt, speed, t) {
+  if (d.dragon) return animateDragon(d, dt, speed, t);
   d.phase += dt * (2 + speed * 7);
   const w = Math.min(1, speed);
   d.legs.forEach((l, i) => { const ph = d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0); l.rotation.x = Math.sin(ph) * 0.55 * w; if (l.children[1]) l.children[1].rotation.x = Math.max(0, -Math.cos(ph)) * 0.6 * w; });
@@ -449,7 +450,6 @@ function animateDino(d, dt, speed, t) {
     const o = d.wingOpen, flap = Math.sin(t * 5.5) * (0.25 + 0.35 * Math.min(1, speed)) * o;
     for (const w of d.wings) { w.scale.x = 0.25 + 0.75 * o; w.rotation.z = w.userData.sd * (flap + (1 - o) * 0.5); w.rotation.y = w.userData.sd * (1 - o) * 0.9; }
     d.body.rotation.x = -0.12 * o;
-    if (d.wave) { d.wave.art.rotation.x = 0.22 * o; d.wave.art.rotation.z = Math.sin(t * 2.2) * 0.08 * o; d.wave.art.rotation.y = Math.sin(t * 1.6) * 0.1; }
     for (const l of d.legs) { l.rotation.x = l.rotation.x * (1 - o) + 1.35 * o; if (l.children[1]) l.children[1].rotation.x *= 1 - o; } // voando: pernas recolhidas para trás
   }
   // rabo balança dobrando a própria pele (sem emenda)
@@ -1033,7 +1033,7 @@ function update(dt) {
   altBox.classList.toggle('show', !!player.wantFly);
   const airY = Math.max(heightAt(pos.x, pos.z), WATER) + 2 + (2 + 2.5 * size) * (0.4 + flyAlt * 8) + Math.sin(t * 1.3) * 0.3 * size;
   pos.y += ((player.wantFly ? airY : swimming ? swimY : heightAt(pos.x, pos.z)) - pos.y) * Math.min(1, dt * (player.wantFly || airborne ? 1.6 : 6));
-  player.flying = player.wantFly || airborne;
+  player.flying = player.wantFly || airborne; player.dive = player.wantFly ? -(altHeld || (keys.has('KeyQ') ? 1 : keys.has('KeyZ') ? -1 : 0)) : 0;
   player.rest = (player.rest || 0) + ((resting ? 1 : 0) - (player.rest || 0)) * Math.min(1, dt * 3);
   player.root.position.copy(pos); player.root.position.y -= player.rest * 0.3 * size; player.root.rotation.y = player.heading; player.root.scale.setScalar(size);
   const babyHead = 1 + 0.5 * Math.max(0, 1 - (size - 1) / 3); player.head.scale.setScalar(babyHead);
@@ -1043,7 +1043,7 @@ function update(dt) {
     player.eatAnim -= dt; const e = Math.sin(Math.max(0, player.eatAnim) / 0.6 * Math.PI);
     player.head.rotation.x += (player.eatUp ? -0.6 : 0.7) * e; player.jaw.rotation.x = Math.max(player.jaw.rotation.x, Math.abs(Math.sin(t * 14)) * 0.45 * e);
     player.root.rotation.x = (player.eatUp ? -0.15 : 0.12) * e;
-  } else { player.pitch = (player.pitch || 0) + ((player.wantFly ? -altHeld * 0.45 : 0) - (player.pitch || 0)) * Math.min(1, dt * 5); player.root.rotation.x = player.pitch; }
+  } else { player.pitch = (player.pitch || 0) + ((player.wantFly ? -altHeld * (player.dragon ? 0.3 : 0.45) : 0) - (player.pitch || 0)) * Math.min(1, dt * 5); player.root.rotation.x = player.pitch; }
   if (player.drinkPose > 0.01) { const k = player.drinkPose; const hp = player.head.getWorldPosition(new THREE.Vector3());
     player.dip = Math.min(0.75, Math.max(0, (player.dip || 0) + (hp.y > WATER + 0.12 * size ? 1 : -1) * dt * 0.8));
     player.root.rotation.x += player.dip * k; player.root.position.y -= Math.sin(player.dip) * 0.35 * size * k; player.head.rotation.x += (0.55 + Math.sin(t * 2.4) * 0.05 - player.head.rotation.x) * k; player.jaw.rotation.x += (0.15 + (0.5 + 0.5 * Math.sin(t * 4.8)) * 0.15 - player.jaw.rotation.x) * k; }
@@ -1212,7 +1212,7 @@ function stepNet(dt) {
     f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k;
     f.h += ((((f.th - f.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) * k;
     f.model.root.position.set(f.x, f.y, f.z); f.model.root.rotation.y = f.h; f.model.root.scale.setScalar(f.size);
-    f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2); f.model.flying = f.y > heightAt(f.x, f.z) + 1.2;
+    f.model.roar = Math.max(0, (f.model.roar || 0) - dt * 1.2); f.model.flying = f.y > heightAt(f.x, f.z) + 1.2; f.model.dive = Math.max(-1, Math.min(1, (f.px || 0) / 0.45));
     animateDino(f.model, dt, f.spd || 0, t);
     f.rpx = (f.rpx || 0) + ((f.px || 0) - (f.rpx || 0)) * k; f.model.root.rotation.x = f.rpx; if (Math.abs(f.hx || 0) > 0.2) f.model.head.rotation.x = f.hx;
     f.tag.position.set(f.x, f.y + f.size * 2.4 + 0.5, f.z); f.tag.scale.set(0.9 + f.size * 0.25, (0.9 + f.size * 0.25) / 2, 1);
