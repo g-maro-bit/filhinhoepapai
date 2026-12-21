@@ -109,7 +109,6 @@ export function makeDragon(kind, scaleTex) {
       for (let i = 0; i < 12; i++) cone(gn, .11, .6, s * (.2 + i * .015), .1 - i * .06, -.18 - i * .03, -1.95 + i * .1, 0, s * (-.5 - i * .08), head, 6);
       for (let i = 0; i < 3; i++) cone(gn, .05, .3, s * .08, -.42 - i * .02, .2 - i * .1, Math.PI - .3, 0, s * .3, head, 6);
     }
-    const pearl = ball(M(0xeaf6ff, { emissive: 0x6ab8ff, emissiveIntensity: 1.3, metalness: .5, roughness: .05 }), .14, p0.x + .05, p0.y + .65, p0.z + 2.15, art); d.pearl = pearl;
     for (const t of [.16, .5]) for (const s of [-1, 1]) {
       const p = c.getPointAt(t), R = .32 * (1 - t) ** .7 + .03, g = new THREE.Group(); g.position.set(p.x + s * R * .7, p.y - R * .3, p.z); art.add(g); legs.push(g);
       const fx = s * (R * .3 + .3), fy = Math.max(.08, p.y - .75) - g.position.y;
@@ -168,7 +167,6 @@ export function animateDragon(d, dt, speed, t) {
     d.head.rotation.x = d.headX = lerp(d.headX ?? -0.1, -0.1 - o * dv * 0.25 + o * Math.sin(d.waveT * 4.8 + 2.4) * 0.12, k);
     d.head.rotation.y = 0;
     d.legs.forEach((l, i) => { const walk = Math.sin(d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.5 * w; const paddle = Math.sin(t * 3 + i * 1.6) * 0.35; l.rotation.x = lerp(walk, (i > 1 ? 1.9 : 1.3) + paddle * 0.3, o); });
-    if (d.pearl) d.pearl.position.y += Math.sin(t * 2) * 0.002;
   } else {
     u.uAmp.value = lerp(u.uAmp.value, 0.4 + 0.6 * w + o * (0.5 - dv * 0.4), k);
     // voo: corpo inclinado para frente, pernas puxadas para trás, cabeça baixa e boca rosnando

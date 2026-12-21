@@ -8,7 +8,7 @@ export const SPECIES = [
   { id: 'stego', name: 'Estegossauro', diet: 'herb', speed: 0.8, desc: 'Placas nas costas e cauda de espinhos.' },
   { id: 'ptero', name: 'Pterossauro', diet: 'carn', speed: 1.1, fly: true, desc: 'Voa! Toque em VOAR para subir e de novo para pousar.' },
   { id: 'dragao', name: 'Dragão Medieval', diet: 'carn', speed: 1.1, fly: true, fire: true, desc: 'Asas enormes e chifres. Voa e cospe FOGO: queima árvores, frita bichos e seca rios!' },
-  { id: 'longo', name: 'Dragão Chinês', diet: 'oni', speed: 1.15, fly: true, fire: true, desc: 'Voa sem asas, com a pérola mágica. Cospe FOGO: queima árvores, frita bichos e seca rios!' },
+  { id: 'longo', name: 'Dragão Chinês', diet: 'oni', speed: 1.15, fly: true, fire: true, desc: 'Voa sem asas, remexendo como cobra. Cospe FOGO: queima árvores, frita bichos e seca rios!' },
   { id: 'alien', name: 'Xenossauro', diet: 'oni', speed: 1.15, desc: 'Veio de outro planeta. Come de tudo e brilha no escuro.' },
 ];
 
