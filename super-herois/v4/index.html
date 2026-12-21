@@ -30,6 +30,11 @@
   #win div{font-size:clamp(26px,6vw,48px);color:#ffd21f;-webkit-text-stroke:2px #222;text-shadow:0 5px 0 #222;font-weight:bold;text-align:center}
   #toast{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);font-size:clamp(22px,5vw,40px);color:#fff;-webkit-text-stroke:2px #222;text-shadow:0 4px 0 #222;font-weight:bold;pointer-events:none;opacity:0;transition:opacity .3s;text-align:center;white-space:nowrap}
 </style>
+<meta name="theme-color" content="#7ec8ff">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("../sw.js");</script>
 </head>
 <body>
 <div id="hud" style="display:none">
