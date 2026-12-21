@@ -6,7 +6,7 @@ Jogo 3D de navegador para dois: papai, filhinho e o Ezio sobem uma montanha junt
 
 **Jogo novo — Terra dos Dinos:** https://g-maro-bit.github.io/filhinhoepapai/dino/ (escolha um dinossauro, até um alienígena, nasça filhote e cresça comendo plantas e bichinhos menores).
 
-**Super Heróis de Blocos:** https://g-maro-bit.github.io/filhinhoepapai/super-herois/ (três heróis numa cidade de blocos: voar, planar, super pulo e resgatar pessoas). Abra a versão 4 (a mais nova).
+**Super Heróis de Blocos:** https://g-maro-bit.github.io/filhinhoepapai/super-herois/ (três heróis numa cidade de blocos: voar, planar, super pulo e resgatar pessoas). Abre direto na versão mais nova (v4); as antigas continuam em `super-herois/v1/` a `v3/`.
 
 ## Como jogar juntos (dois tablets)
 
