@@ -1,6 +1,7 @@
 // Terra dos Dinos: escolha um dinossauro, nasça filhote e cresça comendo.
 import * as THREE from '../vendor/three.module.js';
 import { createRoom } from './rede.js';
+import { makeDragon } from './dragoes.js';
 import { makeCode, normalizeCode } from '../js/protocol.js';
 import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, CARCASS_BITES, carcassPiece, predatorSize, preyChoices, preySize, stepNeeds, sizeForFood } from './logic.js';
 
@@ -164,6 +165,7 @@ const solids = []; // troncos que bloqueiam passagem
   const crown = new THREE.ConeGeometry(2.6, 9, 8, 3); crown.translate(0, 8.5, 0);
   const cp = crown.attributes.position; for (let i = 0; i < cp.count; i++) { const k = 1 + (hash(i, 3) - 0.5) * 0.35; cp.setX(i, cp.getX(i) * k); cp.setZ(i, cp.getZ(i) * k); } crown.computeVertexNormals();
   trees.crown = instanced(crown, new THREE.MeshStandardMaterial({ color: 0x24391f, roughness: 0.9, flatShading: true }), pines, (o, s, i) => o.scale.setScalar(scl[i]));
+  pines.forEach((s, i) => trees.crown.setColorAt(i, new THREE.Color(0xffffff))); // cor por árvore: o fogo deixa preta
   pines.forEach((s, i) => trees.list.push({ kind: 'tree', i, x: s[0], z: s[2], y: s[1], s: scl[i], size: 1.6, bites: 0, bare: 0 }));
   pines.forEach((s, i) => solids.push({ x: s[0], z: s[2], r: 0.5 * scl[i] }));
 
@@ -349,6 +351,7 @@ function buildLeg(g, mat, footMat, H, r, style, front) {
 // Monta um dinossauro virado para +Z, com ~2 de comprimento no tamanho 1.
 function makeDino(kind, tint, opts = {}) {
   if (kind === 'ptero') return makeFlyer(tint);
+  if (kind === 'dragao' || kind === 'longo') return makeDragon(kind, scaleTex);
   const pal = { ...PALETTE[kind] }; if (tint) Object.assign(pal, tint);
   const skin = skinMat(pal.skin, !!pal.stripes, !!pal.glow), belly = skinMat(pal.belly, false, false);
   const extra = pal.extra ? new THREE.MeshStandardMaterial({ color: pal.extra, roughness: 0.6, ...(pal.glow ? { emissive: pal.extra, emissiveIntensity: 2 } : {}) }) : skin;
@@ -446,6 +449,7 @@ function animateDino(d, dt, speed, t) {
     const o = d.wingOpen, flap = Math.sin(t * 5.5) * (0.25 + 0.35 * Math.min(1, speed)) * o;
     for (const w of d.wings) { w.scale.x = 0.25 + 0.75 * o; w.rotation.z = w.userData.sd * (flap + (1 - o) * 0.5); w.rotation.y = w.userData.sd * (1 - o) * 0.9; }
     d.body.rotation.x = -0.12 * o;
+    if (d.wave) { d.wave.art.rotation.x = 0.22 * o; d.wave.art.rotation.z = Math.sin(t * 2.2) * 0.08 * o; d.wave.art.rotation.y = Math.sin(t * 1.6) * 0.1; }
     for (const l of d.legs) { l.rotation.x = l.rotation.x * (1 - o) + 1.35 * o; if (l.children[1]) l.children[1].rotation.x *= 1 - o; } // voando: pernas recolhidas para trás
   }
   // rabo balança dobrando a própria pele (sem emenda)
@@ -560,6 +564,11 @@ function sound(type, size = 1, vol = 1) {
       const flt = actx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 900; o.disconnect(); o.connect(flt).connect(g);
       g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.start(t); o.stop(t + len);
     }
+    if (type === 'fire') { // chiado de fogo: ruído filtrado
+      const len = 1.3, buf = actx.createBuffer(1, actx.sampleRate * len, actx.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      const src = actx.createBufferSource(), flt = actx.createBiquadFilter(); src.buffer = buf; flt.type = 'lowpass'; flt.frequency.setValueAtTime(1800 / Math.sqrt(size), t); flt.frequency.linearRampToValueAtTime(500, t + len);
+      src.connect(flt).connect(g); g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.35 * vol, t + 0.1); g.gain.exponentialRampToValueAtTime(0.001, t + len); src.start(t); src.stop(t + len); return;
+    }
     if (type === 'grow') { o.type = 'triangle'; [0, 0.12, 0.24].forEach((d, i) => o.frequency.setValueAtTime([392, 523, 784][i], t + d)); g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6); o.start(t); o.stop(t + 0.6); }
   } catch { /* sem som */ }
 }
@@ -598,7 +607,7 @@ scene.add(preview.group);
 function showPreview(id) {
   if (preview.dino) preview.group.remove(preview.dino.root);
   const isAnimal = ['roedor', 'lagarto', 'ovelha', 'vaca'].includes(id);
-  preview.dino = isAnimal ? makeAnimal(id) : makeDino(id, null, { quad: id === 'alien' && Q.has('filhote') }); preview.dino.root.scale.setScalar(isAnimal ? 3.2 : 2.6); preview.group.add(preview.dino.root); preview.dino.flying = id === 'ptero' ? 1 : 0;
+  preview.dino = isAnimal ? makeAnimal(id) : makeDino(id, null, { quad: id === 'alien' && Q.has('filhote') }); preview.dino.root.scale.setScalar(isAnimal ? 3.2 : 2.6); preview.group.add(preview.dino.root); preview.dino.flying = species(id).fly && !isAnimal ? 1 : 0;
   if (isAnimal) return;
   document.getElementById('pick-desc').innerHTML = `<b>${species(id).name}</b> · ${{ herb: 'herbívoro', carn: 'carnívoro', oni: 'come de tudo' }[species(id).diet]}<br>${species(id).desc}`;
 }
@@ -624,7 +633,8 @@ let flyAlt = 0.13, altHeld = 0; const altBox = document.getElementById('alt');
   altBox.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pid = e.pointerId; altBox.setPointerCapture(pid); const r = altBox.getBoundingClientRect(); y0 = r.top + r.height / 2; set((e.clientY - y0) / 55); });
   altBox.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set((e.clientY - y0) / 55); });
   for (const ev of ['pointerup', 'pointercancel']) altBox.addEventListener(ev, (e) => { if (e.pointerId === pid) { pid = null; set(0); } }); }
-const flyBtn = document.getElementById('fly');
+const flyBtn = document.getElementById('fly'), fireBtn = document.getElementById('fire');
+fireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); breatheFire(); });
 function shrinkTree(tr, b) { const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   trees.crown.getMatrixAt(tr.i, m); m.decompose(p, q, s); s.setScalar(tr.s * Math.max(0.25, 1 - b * 0.19)); m.compose(p, q, s); trees.crown.setMatrixAt(tr.i, m); trees.crown.instanceMatrix.needsUpdate = true;
   if (b >= 4) setTimeout(() => { tr.bites = 0; shrinkTree(tr, 0); }, 150000); }
@@ -632,7 +642,7 @@ function toggleFly() { if (!player || !species(me.species).fly) return; player.w
 flyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleFly(); });
 runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); runHeld = true; runBtn.classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(ev, () => { runHeld = false; runBtn.classList.remove('on'); });
-addEventListener('keydown', (e) => { if (e.code === 'KeyV') toggleFly(); if (e.code === 'Minus' || e.code === 'NumpadSubtract') setZoom(zoom * 1.25); if (e.code === 'Equal' || e.code === 'NumpadAdd') setZoom(zoom / 1.25); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyG') breatheFire(); if (e.code === 'KeyV') toggleFly(); if (e.code === 'Minus' || e.code === 'NumpadSubtract') setZoom(zoom * 1.25); if (e.code === 'Equal' || e.code === 'NumpadAdd') setZoom(zoom / 1.25); });
 let zoom = +(localStorage.getItem('dino-zoom') || 1);
 function setZoom(z) { zoom = Math.min(3, Math.max(0.6, z)); try { localStorage.setItem('dino-zoom', zoom); } catch (e) {} }
 document.getElementById('zoom-out').addEventListener('pointerdown', (e) => { e.stopPropagation(); setZoom(zoom * 1.3); });
@@ -642,13 +652,13 @@ eatBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); eatHeld = tr
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) eatBtn.addEventListener(ev, () => { eatHeld = false; eatBtn.classList.remove('on'); });
 function setRest(on) { if (state !== 'play' || resting === on) return; resting = on; if (on) say('Descansando… 💤', 1.8); }
 
-function clearWorld() { if (player) scene.remove(player.root); for (const c of critters) scene.remove(c.model.root); for (const p of plants) scene.remove(p.mesh); critters.length = 0; plants.length = 0; player = null; }
+function clearWorld() { fireT = 0; fireBtn.classList.remove('on', 'wait'); if (player) scene.remove(player.root); for (const c of critters) scene.remove(c.model.root); for (const p of plants) scene.remove(p.mesh); critters.length = 0; plants.length = 0; player = null; }
 
 function start() {
   clearWorld(); preview.group.visible = false;
   me = newDino(picked); player = makeDino(picked, null, { quad: picked === 'alien' }); player.quad = picked === 'alien'; scene.add(player.root);
   pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0; camDrag.yaw = camDrag.pitch = 0;
-  ui.name.textContent = species(picked).name; runBtn.textContent = 'CORRER'; runBtn.classList.remove('on'); flyBtn.textContent = 'VOAR'; flyBtn.classList.remove('on'); flyBtn.style.display = species(picked).fly ? '' : 'none';
+  ui.name.textContent = species(picked).name; runBtn.textContent = 'CORRER'; runBtn.classList.remove('on'); flyBtn.textContent = 'VOAR'; flyBtn.classList.remove('on'); flyBtn.style.display = species(picked).fly ? '' : 'none'; fireBtn.style.display = species(picked).fire ? '' : 'none';
   resting = false; still = 0; state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
   say('Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
 }
@@ -877,6 +887,106 @@ function roar() {
   scareNear(pos.x, pos.z, me.size);
 }
 
+// ---------- fogo dos dragões: queima árvores, frita bichos e seca rios por um tempo ----------
+const flames = [], flameGeo = new THREE.IcosahedronGeometry(1, 1);
+const flameMats = [0xffe45c, 0xff9418, 0xe23c0a, 0x4a4542, 0xdfe6ea].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: i >= 3 ? 0.45 : 0.9, depthWrite: false, fog: i >= 3 }));
+const burning = [], drySpots = [];
+let fireCd = 0, fireT = 0, fireDir = null;
+const FIRE_TIME = 1.2, FIRE_CD = 2.6, TREE_BACK = 70, DRY_TIME = 35;
+const isDry = (x, z) => drySpots.some((s) => Math.hypot(x - s.x, z - s.z) < s.r);
+function puff(p, v, s, life, kind) {
+  if (flames.length > 500) return;
+  const m = new THREE.Mesh(flameGeo, flameMats[kind]); m.position.copy(p); m.scale.setScalar(s); m.rotation.set(Math.random() * 6, Math.random() * 6, 0); scene.add(m);
+  flames.push({ m, v, life, max: life, s, kind });
+}
+// Direção do jato: em frente; voando, aponta para o chão lá na frente.
+function fireAim(model, heading, size, flying) {
+  const a = flying ? 0.62 : 0.2, dir = new THREE.Vector3(Math.sin(heading) * Math.cos(a), -Math.sin(a), Math.cos(heading) * Math.cos(a));
+  const mouth = model.head.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, 0.45 * size);
+  let L = 6 * Math.pow(size, 0.85) + 4; // voando alto, o jato vai até o chão
+  if (flying) L = Math.max(L, (mouth.y - Math.max(heightAt(mouth.x + dir.x * L, mouth.z + dir.z * L), WATER)) / Math.sin(a) + 2 * size);
+  return { mouth, dir, L: Math.min(L, 90) };
+}
+// Pontos do chão atingidos pelo jato (o mesmo cálculo vale para quem recebe pela rede).
+function firePoints(mouth, dir, size, L) {
+  const out = [];
+  for (let k = 1; k <= 8; k++) {
+    const d = L * k / 8, p = mouth.clone().addScaledVector(dir, d), g = Math.max(heightAt(p.x, p.z), WATER);
+    const r = 0.6 * size + d * 0.18;
+    if (p.y - g < 4 + r + size) { out.push([+p.x.toFixed(1), +p.z.toFixed(1), +r.toFixed(2)]); if (p.y < g) break; }
+  }
+  return out;
+}
+function breatheFire() {
+  if (state !== 'play' || !player || !species(me.species).fire || fireCd > 0) return;
+  fireCd = FIRE_CD; fireT = FIRE_TIME; player.roar = 1; sound('fire', me.size);
+  const { mouth, dir, L } = fireAim(player, player.heading, me.size, !!player.flying); fireDir = dir;
+  const pts = firePoints(mouth, dir, me.size, L); if (Q.has('teste')) window.__fire = { pts, mouth: mouth.toArray(), dir: dir.toArray(), L, w: pts.map(([x, z]) => +waterDist(x, z).toFixed(1)) };
+  setTimeout(() => { if (state === 'play') fireEffects(pts, me.size, role !== 'guest', true); }, 250); // o fogo chega um pouquinho depois
+  netSend({ t: 'e', k: 'fire', p: pts, sz: +me.size.toFixed(2), d: [+dir.x.toFixed(2), +dir.y.toFixed(2), +dir.z.toFixed(2)], l: +L.toFixed(1) });
+}
+function burnTree(tr) {
+  if (tr.burnt) return; tr.burnt = TREE_BACK; tr.bites = 4; burning.push(tr);
+  trees.crown.setColorAt(tr.i, new THREE.Color(0x2a2522)); trees.crown.instanceColor.needsUpdate = true; tr.fire = 6;
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  trees.crown.getMatrixAt(tr.i, m); m.decompose(p, q, s); s.setScalar(tr.s * 0.55); m.compose(p, q, s); trees.crown.setMatrixAt(tr.i, m); trees.crown.instanceMatrix.needsUpdate = true;
+}
+function fryCritter(c, local) {
+  if (c.type === 'pessoa') { c.scared = 6; return; } // gente só sai correndo
+  if (c.threat && !c.fled) { c.php ??= c.size * 5; c.php -= 4; c.scared = 2; flashModel(c.model); if (c.php > 0) return; }
+  killCritter(c); c.fried = true; c.meat = c.threat || c.type === 'herbivoro' ? 4 : c.type === 'vaca' || c.type === 'ovelha' ? 2 : 1;
+  c.model.root.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(0x6b3a16), 0.75); if (o.material.emissive) o.material.emissiveIntensity = 0; } });
+  chunks(c.x, c.z, c.size, 0x3a2210);
+  if (local) say(c.threat ? `Você fritou o ${species(c.type).name}! Agora COMA 🍗` : 'Bicho frito! Agora COMA 🍗', 2.5);
+}
+// Efeitos no mundo: árvores e rios em todo tablet; bichos só onde o mundo é cuidado (sozinho ou dono da sala).
+function fireEffects(pts, size, doCritters, local) {
+  let dried = false, burnt = 0, fried = 0;
+  for (const [x, z, r] of pts) {
+    for (const tr of trees.list) if (!tr.burnt && Math.abs(tr.x - x) < r + 3 && Math.hypot(tr.x - x, tr.z - z) < r + 1.2 * tr.s) { burnTree(tr); burnt++; }
+    if (doCritters) for (const c of [...critters]) if (!c.dead && Math.hypot(c.x - x, c.z - z) < r + c.size * 0.6) { fryCritter(c, local); fried++; }
+    if (waterDist(x, z) < 1 && !isDry(x, z)) {
+      const rr = Math.max(4, r * 1.6), mesh = new THREE.Mesh(new THREE.CircleGeometry(rr, 28), new THREE.MeshStandardMaterial({ color: 0x8a7350, roughness: 1, transparent: true, opacity: 0.95 }));
+      mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, WATER + 0.04, z); mesh.receiveShadow = true; scene.add(mesh);
+      drySpots.push({ x, z, r: rr, t: DRY_TIME, mesh }); dried = true;
+    }
+  }
+  if (local && dried && !fried) say('O fogo secou o rio! 💨 (a água volta daqui a pouco)', 2.5);
+  else if (local && burnt && !fried) say('Árvore queimando! 🔥🌲', 1.5);
+}
+function stepFire(dt) {
+  fireCd -= dt; fireBtn.classList.toggle('wait', fireCd > 0 && fireT <= 0);
+  if (fireT > 0 && player) { // jato saindo da boca
+    fireT -= dt; fireBtn.classList.toggle('on', fireT > 0); player.roar = 1;
+    const { mouth, dir, L } = fireAim(player, player.heading, me.size, !!player.flying); jet(mouth, dir, me.size, L);
+  }
+  for (const f of friends.values()) if (f.fireT > 0 && f.fireDir) { f.fireT -= dt; f.model.roar = 1; const dir = new THREE.Vector3(...f.fireDir), mouth = f.model.head.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, 0.45 * f.size); jet(mouth, dir, f.size, f.fireL || 10); }
+  for (let i = flames.length - 1; i >= 0; i--) {
+    const f = flames[i]; f.life -= dt; if (f.life <= 0) { scene.remove(f.m); flames.splice(i, 1); continue; }
+    const k = f.life / f.max; f.m.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * (f.kind >= 3 ? 0.8 : 1.6)); f.v.y += dt * (f.kind >= 3 ? 1.2 : 2) * f.s;
+    f.m.scale.setScalar(f.s * (f.kind >= 3 ? 2 - k : 0.4 + (1 - k) * 2.2) * Math.min(1, k * 5));
+    if (f.kind < 3) { const nk = k > 0.75 ? 0 : k > 0.45 ? 1 : k > 0.18 ? 2 : 3; if (nk > f.kind) { f.kind = nk; f.m.material = flameMats[nk]; } }
+  }
+  for (let i = burning.length - 1; i >= 0; i--) { // árvore em chamas por uns segundos, depois só o tronco preto até brotar de novo
+    const tr = burning[i]; tr.burnt -= dt;
+    if (tr.fire > 0) { tr.fire -= dt; if (Math.random() < dt * 14 && Math.hypot(tr.x - pos.x, tr.z - pos.z) < 140) { const y = tr.y + tr.s * (5 + Math.random() * 5); puff(new THREE.Vector3(tr.x + (Math.random() - 0.5) * 2 * tr.s, y, tr.z + (Math.random() - 0.5) * 2 * tr.s), new THREE.Vector3(0, 2 + Math.random() * 2, 0), 0.6 + Math.random() * tr.s * 0.6, 1 + Math.random(), tr.fire > 1.5 ? 1 : 3); } }
+    if (tr.burnt <= 0) { tr.burnt = 0; tr.bites = 0; trees.crown.setColorAt(tr.i, new THREE.Color(0xffffff)); trees.crown.instanceColor.needsUpdate = true; shrinkTree(tr, 0); burning.splice(i, 1); }
+  }
+  for (let i = drySpots.length - 1; i >= 0; i--) { // rio seco: solta vapor e depois a água volta devagar
+    const s = drySpots[i]; s.t -= dt;
+    if (s.t > DRY_TIME - 4 && Math.random() < dt * 7) puff(new THREE.Vector3(s.x + (Math.random() - 0.5) * s.r, WATER + 0.3, s.z + (Math.random() - 0.5) * s.r), new THREE.Vector3(0, 1.5 + Math.random(), 0), 0.4 + Math.random() * 0.5, 2 + Math.random(), 4);
+    s.mesh.material.opacity = 0.95 * Math.min(1, s.t / 5);
+    if (s.t <= 0) { scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.material.dispose(); drySpots.splice(i, 1); }
+  }
+}
+function jet(mouth, dir, size, L) {
+  const sp = L * 1.7;
+  for (let n = 0; n < 3; n++) {
+    const v = dir.clone().multiplyScalar(sp * (0.8 + Math.random() * 0.4)).add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(sp * 0.12));
+    puff(mouth.clone(), v, 0.3 * size + 0.12, 0.6 + Math.random() * 0.3, 0);
+  }
+}
+
 // ---------- laço ----------
 const clock = new THREE.Clock();
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -894,7 +1004,7 @@ function update(dt) {
     return;
   }
   const sp = species(me.species), size = me.size, inp = readInput();
-  roarCd -= dt; hurtCd -= dt; player.roar = Math.max(0, (player.roar || 0) - dt * 1.2);
+  roarCd -= dt; hurtCd -= dt; stepFire(dt); player.roar = Math.max(0, (player.roar || 0) - dt * 1.2);
   // andar (tanque: lados giram, frente anda)
   // descanso automático: parado uns 3 segundos (fora da água) ele deita; mexeu, levanta
   const airborne = pos.y > heightAt(pos.x, pos.z) + 1.2 && pos.y > WATER + 1;
@@ -904,7 +1014,7 @@ function update(dt) {
   const running = (runHeld || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !resting && inp.y < -0.2;
   // água: na boca dá para beber; funda, o dinossauro afunda um pouco e nada
   const ground = heightAt(pos.x, pos.z), depth = WATER - ground, swimming = !player.wantFly && !airborne && depth > 0.5 * size;
-  const mouthWet = heightAt(pos.x + Math.sin(player.heading) * 0.9 * size, pos.z + Math.cos(player.heading) * 0.9 * size) < WATER;
+  const mouthWet = heightAt(pos.x + Math.sin(player.heading) * 0.9 * size, pos.z + Math.cos(player.heading) * 0.9 * size) < WATER && !isDry(pos.x + Math.sin(player.heading) * 0.9 * size, pos.z + Math.cos(player.heading) * 0.9 * size);
   const drinking = !airborne && mouthWet && (eatHeld || eatPress) && me.thirst < 100 && !running;
   if (drinking && !player.drinkSaid) { say('Bebendo água 💧', 1.5); player.drinkSaid = true; } if (!drinking) player.drinkSaid = false;
   player.drinkHold = drinking ? 0.4 : Math.max(0, (player.drinkHold || 0) - dt); player.drinking = player.drinkHold > 0;
@@ -1077,6 +1187,7 @@ function onNet(from, m) {
   if (m.t === 'say') return say(m.m, m.s || 2);
   if (m.t === 'e') {
     if (m.k === 'proar') return hearRoar(m.x, m.z, m.sz);
+    if (m.k === 'fire') { fireEffects(m.p, m.sz, role === 'host'); const f = friends.get(id); if (f) { f.model.roar = 1; f.fireT = 1.2; f.fireDir = m.d; f.fireL = m.l; } return; }
     if (m.k === 'tree') { const tr = trees.list[m.i]; if (tr && m.b > tr.bites) { tr.bites = m.b; chunks(tr.x, tr.z, 1, 0x2f5a22); shrinkTree(tr, m.b); } return; }
     const f = friends.get(id); if (!f) return;
     if (m.k === 'roar') { roarArc(f.x, f.z); f.model.roar = 1; sound('roar', f.size); scareNear(f.x, f.z, f.size); }
@@ -1266,7 +1377,7 @@ function drawMap(dt) {
 }
 mapEl.onclick = () => mapEl.classList.toggle('big');
 renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepDay(dt); stepNet(dt); drawMap(dt); if (state === 'play') { stepBits(dt); stepFacility(dt); } renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, rcd() { return roarCd; }, nfriends() { return [...friends.values()].filter((f) => f.tx !== undefined).length; }, feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
+if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, rcd() { return roarCd; }, nfriends() { return [...friends.values()].filter((f) => f.tx !== undefined).length; }, nearTree() { const tr = trees.list.filter((k) => !k.burnt).reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); player.heading = Math.atan2(tr.x - pos.x, tr.z - pos.z); pos.x = tr.x - Math.sin(player.heading) * 5; pos.z = tr.z - Math.cos(player.heading) * 5; camYaw = player.heading; return tr.i; }, nearWater() { let best = null; for (let a = 0; a < 6.28; a += 0.1) for (let r = 5; r < 200; r += 3) { const x = pos.x + Math.sin(a) * r, z = pos.z + Math.cos(a) * r; if (waterDist(x, z) < -2) { if (!best || r < best.r) best = { a, r }; break; } } player.heading = best.a; pos.x += Math.sin(best.a) * (best.r - 5); pos.z += Math.cos(best.a) * (best.r - 5); camYaw = player.heading; }, dry() { return drySpots.length; }, get flames() { return flames.slice(-4).map((f) => [f.m.position.toArray().map((v) => +v.toFixed(1)), f.kind, +f.life.toFixed(2), +f.m.scale.x.toFixed(2)]); }, get head() { return player.head.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)); }, get ppos() { return pos.toArray().map((v) => +v.toFixed(1)); }, feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
   world() { return { cr: critters.map((c) => [c.id, c.type, Math.round(c.x), Math.round(c.z), !!c.fled]).sort((a, b) => a[0] - b[0]), pl: plants.map((p) => p.id).sort((a, b) => a - b) }; },

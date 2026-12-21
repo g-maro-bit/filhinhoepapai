@@ -76,3 +76,7 @@ test('parado sem comer nem beber, aguenta bem mais de 5 minutos', async () => {
   while (d.hp > 0 && s < 3600) { stepNeeds(d, 1); s++; }
   assert.ok(s > 300, `morreu em ${s}s`);
 });
+
+test('os dois dragões voam e cospem fogo', () => {
+  for (const id of ['dragao', 'longo']) { const s = SPECIES.find((k) => k.id === id); assert.ok(s && s.fly && s.fire, id); }
+});
