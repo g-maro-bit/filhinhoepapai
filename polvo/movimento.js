@@ -32,7 +32,7 @@ export function passoCorpo(c, quer, dt, mundo) {
   c.chao += ((perto && !querNadar ? 1 : 0) - c.chao) * (1 - Math.exp(-dt * 5)); if (alto < 3 * c.s) mundo.normal(viz, c.p.x, c.p.y, c.p.z, .16 + .2 * c.s, _n); else _n.set(0, 1, 0); if (_n.y < -.2) _n.setY(-.2).normalize(); c.n.lerp(_n, 1 - Math.exp(-dt * 6.5)).normalize();
   c.assenta += ((c.chao > .5 && (mag < .1 || c.camo > .5) ? (mag < .1 ? 1 : .5) : 0) - c.assenta) * (1 - Math.exp(-dt * 1.6)); if (ar) c.chao += (1 - c.chao) * Math.min(1, dt * 8);
   const nd = querNadar && !ar ? (c.turbo >= 0 ? 1 : passo(.05, .5, mag)) : 0; if (nd > .4 && c.nado < .15 && c.turbo < 0) c.fase = .44; c.nado += (nd - c.nado) * (1 - Math.exp(-dt * (nd > c.nado ? 7 : 1.8)));
-  c.fase += dt * mix(.32, .58 + .24 * mag, c.nado);
+  c.calmo = (c.calmo || 0) + ((c.pega ? 1 : 0) - (c.calmo || 0)) * (1 - Math.exp(-dt * (c.pega ? 9 : 2.5))); if (c.pega) { const d = .93 - (c.fase % 1); if (d > 0) c.fase += Math.min(d, dt * 2.2); } else c.fase += dt * mix(.32, .58 + .24 * mag, c.nado);
   const freio = tb ? 1.0 : mix(1.5, 3.2, c.chao), f = c.camo > .5 ? .5 : 1;
   c.v.multiplyScalar(Math.exp(-freio * dt));
   _qs.setFromUnitVectors(EY, c.n); _dir.copy(quer); if (c.chao > .3 && mag > .02) { _dir.y = 0; _dir.setLength(mag).applyQuaternion(_qs); } // no chão e na pedra, "para a frente" acompanha a superfície
@@ -65,7 +65,7 @@ export function passoMole(c, dt) {
 }
 export function abreAgora(c, atraso) {
   if (c.turbo >= 0) { const a = c.turbo - atraso * .045; return a < TURBO.prepara ? mix(.55, 1.35, passo(0, TURBO.prepara, a)) : 1.35 * (1 - passo(TURBO.prepara, TURBO.prepara + TURBO.fecha, a)); }
-  return mix(.40 + .12 * Math.sin(c.tempo * .8 - atraso * 1.6), abertura(c.fase - atraso * .30), c.nado);
+  return mix(mix(.40 + .12 * Math.sin(c.tempo * .8 - atraso * 1.6), abertura(c.fase - atraso * .30), c.nado), .16, c.calmo || 0);
 }
 
 export class Bracos {
@@ -105,15 +105,16 @@ export class Bracos {
     }
   }
   // começa a captura; alvo() devolve a posição do peixe no mundo enquanto ele não foi laçado
-  capturar(c, alvo, { raioPeixe = .13, dura = .95 } = {}) {
+  capturar(c, alvo, { raioPeixe = .13, dura = 1.4 } = {}) {
     const a = _d.copy(alvo).sub(c.p).applyQuaternion(_q.copy(c.q).invert()), an = Math.atan2(a.x, a.z); let I = 0, b = 9;
     for (let i = 0; i < 8; i++) { if (this.corte[i] < LR * .9) continue; const d = Math.abs(((i + .5) * Math.PI / 4 - an + Math.PI * 5) % (Math.PI * 2) - Math.PI); if (d < b) { b = d; I = i; } }
     if (b === 9) return null; this.quem = I; return this.cap = { i: I, t: 0, dura, alvo: new Vector3().copy(alvo), rp: raioPeixe / c.s, centro: new Vector3().copy(alvo), preso: 0, vol: 0, peso: 0, fim: false };
   }
   #laco(c, L) { // curva elegante até o alvo, laço em volta do peixe e volta dobrada até a boca
-    const q = this.cap, u = q.t / q.dura, f = (a, b) => passo(a, b, u), ext = f(0, .29) ** .7, enl = f(.27, .45), vol = f(.54, .90); q.preso = f(.38, .46); q.vol = vol; q.peso = f(0, .10) * (1 - f(.93, 1));
+    const q = this.cap, u = q.t / q.dura, f = (a, b) => passo(a, b, u), ext = f(0, .20) ** .7, enl = f(.18, .31), vol = f(.36, .86); q.preso = f(.26, .32); q.vol = vol; q.peso = f(0, .07) * (1 - f(.90, 1));
     const h = _h.set(DIR[q.i][0], 0, DIR[q.i][1]), alvo = _a.copy(q.alvo).sub(c.p).applyQuaternion(_q.copy(c.q).invert()).divideScalar(c.s), P0 = _p0.copy(h).multiplyScalar(R0), arco = .42;
-    if (vol > 0) { _b.copy(h).multiplyScalar(.44); _b.y = -.15; alvo.lerp(_b, vol); alvo.y += Math.sin(vol * Math.PI) * .22; }
+    if (vol > 0) { // traz o peixe por fora, ao lado da cabeça, bem à vista, e só então desce para a boca
+      const lx = Math.sign(h.x) || 1, m = 1 - vol; _b.set(lx * 1.45, 1.05, .1 + h.z * .2).multiplyScalar(2 * m * vol); alvo.multiplyScalar(m * m).add(_b); _b.set(h.x * .30, -.22, h.z * .30); alvo.addScaledVector(_b, vol * vol); }
     const mede = () => { const d = P0.distanceTo(alvo); _p1.copy(P0).addScaledVector(h, .30 + d * .28 + vol * .45); _p1.y += -.05 + vol * .5; _p2.copy(alvo).addScaledVector(h, -d * .18 + vol * .45); _p2.x += h.z * .12 * d; _p2.z -= h.x * .12 * d; _p2.y += arco * (1 - vol * .8) * d * .75 + vol * .55; };
     const bz = (t, o) => { const m = 1 - t, a = m * m * m, b = 3 * m * m * t, e = 3 * m * t * t, g = t * t * t; return o.set(a * P0.x + b * _p1.x + e * _p2.x + g * alvo.x, a * P0.y + b * _p1.y + e * _p2.y + g * alvo.y, a * P0.z + b * _p1.z + e * _p2.z + g * alvo.z); };
     const X = 40, ac = q.ac ||= new Float32Array(X + 1); let Lc = 0, T, up, ex, re;
@@ -140,7 +141,7 @@ export class Bracos {
   }
   #inv(ac, s) { const X = ac.length - 1; let i = 1; while (i < X && ac[i] < s) i++; const a = ac[i - 1], b = ac[i]; return Math.min(1, (i - 1 + (s - a) / Math.max(1e-6, b - a)) / X); }
   atualizar(c, dt, mundo) {
-    dt = Math.min(dt, .05); this.passeio += Math.hypot(c.v.x, c.v.z) * dt / Math.max(.4, c.s) * 1.6 + dt * .12; let q = this.cap; if (q) { q.t += dt; if (q.t >= q.dura) { q.fim = true; this.cap = q = null; this.mastiga = .9; } }
+    dt = Math.min(dt, .05); this.passeio += Math.hypot(c.v.x, c.v.z) * dt / Math.max(.4, c.s) * 1.6 + dt * .12; let q = this.cap; if (q) { q.t += dt; if (q.t >= q.dura) { q.fim = true; this.cap = q = null; this.mastiga = .3; } }
     this.mastiga = Math.max(0, this.mastiga - dt); const fa = c.casa > .1 || c.turbo >= 0 ? 0 : q ? passo(.35, .8, q.vol) : this.mastiga > 0 ? 1 : 0; c.fecha += (fa - c.fecha) * (1 - Math.exp(-dt * (fa > c.fecha ? 8 : 3)));
     _mov.copy(c.p).sub(this.pAnt); if (_mov.length() > 4) { this.novo = true; } this.pAnt.copy(c.p); const seg = LR / (N - 1) * c.s, L = this.loc;
     for (let i = 0; i < 8; i++) {
