@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from './utils.js';
 import { molhar, U, COMUM, FIM } from './material.js';
 import { rng, passo, mix } from './ruido.js';
-import { NAVIO as N, largura, perfil, MASTROS, COISAS, distNavio, PIRATA } from './pirata.js';
+import { NAVIO as N, largura, perfil, MASTROS, COISAS, distNavio, distParede, PIRATA } from './pirata.js';
 const V3 = THREE.Vector3, Y = new V3(0, 1, 0), PI = Math.PI;
-const MAD = [.17, .075, .032], ESC = [.075, .032, .017], CLARA = [.33, .19, .095], OURO = [.75, .43, .08], FERRO = [.05, .055, .065], CORDA = [.36, .26, .14], PRETO = [.018, .018, .024], LUZ = [3.2, 1.7, .45];
+const MAD = [.34, .15, .062], ESC = [.20, .088, .042], CLARA = [.33, .19, .095], OURO = [.75, .43, .08], FERRO = [.05, .055, .065], CORDA = [.36, .26, .14], PRETO = [.018, .018, .024], LUZ = [3.2, 1.7, .45];
 
 // ---------- peças ----------
 const pinta = (g, c) => { if (g.index) g = g.toNonIndexed(); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
@@ -21,7 +21,7 @@ function casco() {
   const l = [], topoDe = (x) => x < N.tomba ? N.alto + N.amurada * .7 : N.conves + N.amurada, g2 = N.grossa * 2;
   for (const s of [1, -1]) {
     const trecho = (x0, x1, y0, y1, n, m, cor, dentro = 0) => l.push(pele((u, v) => { const x = x1 > 14 ? FX(u) * 1 : mix(x0, x1, u), X = Math.max(x0, x), y = mix(y0, y1, v); return [X, y, s * Math.max(0, largura(X) * perfil(y) - dentro)]; }, n, m, cor));
-    trecho(N.popa, N.proa, -N.calado, .1, 44, 9, [.055, .050, .035]); trecho(N.popa, N.proa, .1, 1.25, 44, 3, ESC); trecho(N.popa, N.proa, 1.25, 1.95, 44, 1, [.24, .028, .020]); trecho(N.popa, N.proa, 1.95, N.conves + N.amurada, 44, 2, ESC);
+    trecho(N.popa, N.proa, -N.calado, .1, 44, 9, [.24, .20, .12]); trecho(N.popa, N.proa, .1, 1.25, 44, 3, ESC); trecho(N.popa, N.proa, 1.25, 1.95, 44, 1, [.50, .045, .03]); trecho(N.popa, N.proa, 1.95, N.conves + N.amurada, 44, 2, ESC);
     trecho(N.popa, N.tomba, N.conves + N.amurada, topoDe(N.popa), 8, 4, MAD); trecho(N.tomba, N.proa, N.conves, N.conves + N.amurada, 40, 1, MAD, g2); trecho(N.popa, N.tomba, N.conves, N.alto - N.laje, 8, 2, MAD, g2); trecho(N.popa, N.tomba, N.alto, topoDe(N.popa), 8, 1, MAD, g2);
     // frisos dourados e o corrimão por cima da amurada
     const friso = (x0, x1, y, h, fora, cor, dentro = 0) => { const P = (u, a, b) => { const x = Math.max(x0, x1 > 14 ? FX(u) : mix(x0, x1, u)); return [x, y + a * h, s * Math.max(0, largura(x) + (b > 0 ? fora : -dentro))]; }; l.push(pele((u, v) => P(u, v < .3 ? -1 : v < .7 ? 1 : 1, v < .3 ? 1 : v < .7 ? 1 : -1), 44, 3, cor), pele((u, v) => P(u, -1, v < .5 ? -1 : 1), 44, 1, cor)); };
@@ -41,11 +41,11 @@ function casco() {
   return mergeGeometries(l);
 }
 function mastros() {
-  const l = [], c = (a, b, r = .035) => l.push(cano(CORDA, a, b, r, r, 4));
+  const l = [], c = (a, b, r = .026) => l.push(cano(CORDA, a, b, r, r, 4));
   MASTROS.forEach(([x, z, h], i) => { const pe = i === 2 ? N.alto : N.conves, L = 9.4 - i * 1.1; l.push(cano(MAD, [x, pe - .2, z], [x, h, z], .30, .14, 12)); for (const y of [pe + .7, pe + 1.6, h * .66]) l.push(cano(FERRO, [x, y, z], [x, y + .12, z], .33, .33, 12));
     for (const [y, w] of velas(i)) l.push(cano(ESC, [x + .2, y, -w - .4], [x + .2, y, 0], .06, .13), cano(ESC, [x + .2, y, 0], [x + .2, y, w + .4], .13, .06));
     if (i < 2) { const y = h * .70; l.push(cano(MAD, [x, y, 0], [x, y + .1, 0], .85, .95, 14)); const g = new THREE.CylinderGeometry(1.0, .9, .7, 14, 1, true); g.translate(x, y + .45, 0); l.push(pinta(g, ESC)); }
-    for (const s of [1, -1]) { const X = Math.max(-14, x - 1.2), alto = h * .69, base = i === 2 ? N.alto + .6 : N.conves + .85, P = (k, t) => { const w = largura(X + k * .8); return [mix(X + k * .8, x, t), mix(base, alto, t), s * mix(w, .15, t)]; }; for (let k = 0; k < 4; k++) c(P(k, 0), P(k, 1)); for (let t = .06; t < .92; t += .075) c(P(0, t), P(3, t), .022); } }); // enxárcias: escadas de corda
+    for (const s of [1, -1]) { const X = Math.max(-14, x - 1.2), alto = h * .69, base = i === 2 ? N.alto + .6 : N.conves + .85, P = (k, t) => { const w = largura(X + k * .8); return [mix(X + k * .8, x, t), mix(base, alto, t), s * mix(w, .15, t)]; }; for (let k = 0; k < 4; k++) c(P(k, 0), P(k, 1)); for (let t = .06; t < .92; t += .075) c(P(0, t), P(3, t), .016); } }); // enxárcias: escadas de corda
   c([N.proa + 5.3, 5.25, 0], [8.6, 14.2, 0]); c([8.6, 14.2, 0], [1, 16.6, 0]); c([1, 16.6, 0], [-11.4, 13.6, 0]); c([-11.4, 13.6, 0], [N.popa, 6.2, 0]); return mergeGeometries(l);
 }
 const velas = (i) => i === 0 ? [[12.2, 4.9], [16, 3.5]] : i === 1 ? [[10.6, 4.1], [13.8, 3]] : [[12.8, 3.1]]; // [altura da verga, meia largura]
@@ -59,10 +59,10 @@ function tela(caveira) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const VN = 'varying vec3 vNo;';
-const matMadeira = () => molhar(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), { nome: 'pirMad', causticas: .8, vertComum: VN, vert: 'vNo=normal;', comum: VN, cor: `vec3 on=abs(normalize(vNo));float lu=step(1.5,diffuseColor.r),e=on.y>.6?vObj.z:vObj.y,li=floor(e/.30),f=fract(e/.30),dv=length(vMundo-cameraPosition),lg=.05+.003*dv;float lo=on.x>.7?vObj.z:vObj.x,g=texture2D(tRuido,vec2(lo*.07+li*.37,e*.9)).g,h=texture2D(tRuido,vec2(lo*.5,e*2.6)).b,tt=texture2D(tRuido,vec2(li*.173,.3)).a;
+const matMadeira = (corda) => molhar(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), { nome: 'pirMad' + (corda ? 'C' : ''), causticas: .8, janela: !corda, vertComum: VN, vert: 'vNo=normal;', comum: VN, cor: `${corda ? 'if(ar>.5&&length(vMundo-cameraPosition)<3.2)discard;' : ''}vec3 on=abs(normalize(vNo));float lu=step(1.5,diffuseColor.r),e=on.y>.6?vObj.z:vObj.y,li=floor(e/.30),f=fract(e/.30),dv=length(vMundo-cameraPosition),lg=.05+.003*dv;float lo=on.x>.7?vObj.z:vObj.x,g=texture2D(tRuido,vec2(lo*.07+li*.37,e*.9)).g,h=texture2D(tRuido,vec2(lo*.5,e*2.6)).b,tt=texture2D(tRuido,vec2(li*.173,.3)).a;
  float ju=min(smoothstep(0.,lg,min(f,1.-f)),smoothstep(0.,lg*.35,abs(fract(lo/3.4+li*.41)-.5)));vec3 c=diffuseColor.rgb*(.55+.75*g)*(.75+.5*h)*(.75+.5*tt);c*=mix(1.,mix(.35,1.,ju),smoothstep(60.,14.,dv));
  float al=smoothstep(.55,-.2,vObj.y+(g-.5)*1.2)*step(1.,on.x+on.z);c=mix(c,vec3(.05,.10,.035)*(.5+h),al*.75);diffuseColor.rgb=mix(c,diffuseColor.rgb*(.85+.15*sin(tempo*7.+vObj.z*3.)),lu);`, final: 'if(diffuseColor.r>1.2)gl_FragColor.rgb=max(gl_FragColor.rgb,diffuseColor.rgb*.75);' });
-let gente; const matGente = () => gente ||= molhar(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72 }), { nome: 'pirGente', causticas: .6, cor: 'diffuseColor.rgb*=.82+.36*texture2D(tRuido,vObj.xy*.9+vObj.z*.7).b;' });
+let gente; const matGente = () => gente ||= molhar(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72 }), { nome: 'pirGente', causticas: .6, cor: 'if(ar>.5&&length(vMundo-cameraPosition)<1.7)discard;diffuseColor.rgb*=.82+.36*texture2D(tRuido,vObj.xy*.9+vObj.z*.7).b;' });
 
 // ---------- comida ----------
 const feitas = {};
@@ -75,7 +75,7 @@ function geoComida(k) {
 export function malhaComida(k) { const m = new THREE.Mesh(geoComida(k), matGente()); m.castShadow = true; return m; }
 
 // ---------- piratas ----------
-const PELE = [[.50, .27, .17], [.23, .11, .06], [.42, .21, .12], [.55, .30, .20]], ROUPA = [[.42, .035, .03], [.05, .15, .30], [.10, .24, .11], [.20, .03, .06]];
+const PELE = [[.78, .45, .30], [.42, .21, .12], [.62, .34, .20], [.80, .48, .33]], ROUPA = [[.42, .035, .03], [.05, .15, .30], [.10, .24, .11], [.20, .03, .06]];
 function pirata(i) {
   const g = new THREE.Group(), pe = PELE[i], ro = ROUPA[i], cap = i === 3, po = (l) => { const m = new THREE.Mesh(mergeGeometries(l), matGente()); m.castShadow = true; m.receiveShadow = true; return m; }, bar = [[.05, .025, .015], [.02, .02, .022], [.40, .14, .03], [.03, .025, .022]][i];
   const c = [bola(cap ? ro : [.75, .72, .64], 0, 1.18, 0, .36, 1, 1.12, .82)]; if (!cap) for (const y of [.98, 1.14, 1.30]) c.push(cano(ro, [0, y - .035, 0], [0, y + .035, 0], .368, .366, 18)); for (const q of c.slice(1)) q.scale(1, 1, .84); if (cap || i === 1) for (const s of [1, -1]) c.push(bola(ro, s * .19, 1.12, .035, .27, .8, 1.5, 1.12)); if (cap) { c.push(cano(ro, [0, .62, 0], [0, .98, 0], .46, .34, 16)); for (const s of [1, -1]) c.push(bola(OURO, s * .36, 1.47, 0, .13, 1.2, .5, 1)); for (const y of [1.05, 1.2, 1.35]) for (const s of [1, -1]) c.push(bola(OURO, s * .10, y, .31, .03, 1, 1, 1, 6)); }
@@ -105,14 +105,15 @@ export class Gotas { // espirro de água acima da superfície
 const X = new V3(), Z = new V3(), UP = new V3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), _p = new V3(), _n = new V3();
 export class PirataTela { // mesma interface da baleia: superfície que anda e leva o polvo de carona
   constructor(cena, piratas, comidas) {
-    this.i = 2; this.fase = 0; this.g = new THREE.Group(); this.inv = new THREE.Matrix4(); const mad = matMadeira(), junta = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; this.g.add(o); return o; }; junta(casco(), mad); junta(mastros(), mad);
+    this.i = 2; this.fase = 0; this.g = new THREE.Group(); this.inv = new THREE.Matrix4(); const mad = matMadeira(), junta = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; this.g.add(o); return o; }; junta(casco(), mad); junta(mastros(), matMadeira(true));
     const mp = [false, true].map((c) => molhar(new THREE.MeshStandardMaterial({ map: tela(c), alphaTest: .5, roughness: .95, side: THREE.DoubleSide }), { nome: 'pirVela', causticas: 0, trans: .25, vert: 'transformed.x+=sin(tempo*1.3+position.y*.5+position.z*.4)*.10;' })); for (let i = 0; i < 3; i++) for (const [g, c] of pano(i)) junta(g, mp[+c]);
     { const g = new THREE.PlaneGeometry(3.4, 2.1, 16, 6); g.translate(1.7, 0, 0); const o = junta(g, molhar(new THREE.MeshStandardMaterial({ map: mp[1].map, roughness: .95, side: THREE.DoubleSide }), { nome: 'pirBand', causticas: 0, vert: 'float bk=uv.x;transformed.z+=bk*.45*sin(tempo*4.2-bk*7.);transformed.y+=bk*(.12*sin(tempo*3.1-bk*4.)-.25*bk);' })); o.position.set(1, 17.6, 0); junta(cano(MAD, [1, 16.8, 0], [1, 18.9, 0], .06, .05), mad); }
-    { const g = new THREE.PlaneGeometry(64, 22); g.rotateX(-PI / 2); g.translate(-15, 0, 0); this.esteira = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, vel: { value: 1 } }, vertexShader: 'varying vec3 o,w;void main(){o=position;vec4 q=modelMatrix*vec4(position,1.);q.y=.04;w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}', fragmentShader: `varying vec3 o,w;uniform float vel;${COMUM}void main(){float tr=clamp((15.-o.x)/62.,0.,1.),l=mix(.4,9.5,pow(tr,.8)),z=abs(o.z);float b=o.x>-15.?4.9*(o.x>0.?pow(max(0.,1.-pow(o.x/15.,2.4)),.75):1.-.2*pow(o.x/15.,2.)):0.;float n=texture2D(tRuido,w.xz*.16).g*.6+texture2D(tRuido,w.xz*.47+tempo*.02).b*.4;float beira=smoothstep(1.1,.0,z-b)*step(-15.,o.x),v=smoothstep(1.3,.0,abs(z-l))*(1.-tr),m=smoothstep(4.2,.5,z)*step(o.x,-14.5)*(1.-tr);float a=(beira*.9+v*.8+m*.9)*smoothstep(.34,.62,n)*vel;gl_FragColor=vec4(vec3(.93,.97,1.),clamp(a,0.,.85));${FIM}}` })); this.esteira.renderOrder = 3; this.g.add(this.esteira); }
+    { const g = new THREE.PlaneGeometry(64, 22); g.rotateX(-PI / 2); g.translate(-15, 0, 0); this.esteira = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, vel: { value: 1 } }, vertexShader: 'varying vec3 o,w;void main(){o=position;vec4 q=modelMatrix*vec4(position,1.);q.y=.04;w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}', fragmentShader: `varying vec3 o,w;uniform float vel;${COMUM}void main(){float tr=clamp((15.-o.x)/62.,0.,1.),l=mix(.4,9.5,pow(tr,.8)),z=abs(o.z);float b=o.x>-15.?4.9*(o.x>0.?pow(max(0.,1.-pow(o.x/15.,2.4)),.75):1.-.2*pow(o.x/15.,2.)):0.;float n=texture2D(tRuido,w.xz*.16).g*.6+texture2D(tRuido,w.xz*.47+tempo*.02).b*.4;float beira=smoothstep(1.1,.0,z-b)*step(-15.,o.x),v=smoothstep(1.3,.0,abs(z-l))*(1.-tr),m=smoothstep(4.2,.5,z)*step(o.x,-14.5)*(1.-tr);float a=(beira*.9+v*.8+m*.9)*smoothstep(.34,.62,n)*vel;gl_FragColor=vec4(vec3(.93,.97,1.),clamp(a*1.35,0.,.9));${FIM}}` })); this.esteira.renderOrder = 3; this.g.add(this.esteira); }
     this.piratas = piratas.map((p) => { const t = pirata(p.id); this.g.add(t.g); return t; }); this.comidas = comidas.map((c) => { const m = malhaComida(c.k); m.position.set(c.x, c.y, c.z); m.rotation.y = c.id * 1.3; this.g.add(m); return m; }); this.g.traverse((o) => { if (o.isMesh) o.frustumCulled = true; }); cena.add(this.g);
   }
   por(o, vel = 1) { X.set(o.dx, 0, o.dz).normalize(); Z.crossVectors(X, Y).normalize(); this.g.quaternion.setFromRotationMatrix(M.makeBasis(X, UP.crossVectors(Z, X), Z)).multiply(Q.setFromEuler(E.set(o.rola, 0, o.arfa))); this.g.position.set(o.x, o.y, o.z); this.g.updateMatrixWorld(); this.inv.copy(this.g.matrixWorld).invert(); this.esteira.material.uniforms.vel.value = Math.min(1, .35 + vel * .12); }
   animar(piratas, comidas, t, dt, tem) { piratas.forEach((q, i) => posar(this.piratas[i], q, t, dt)); comidas.forEach((c, i) => { const m = this.comidas[i]; m.visible = tem(c); m.position.y = c.y + .04 * Math.sin(t * 2 + i); if (c.k !== 'chucrute') m.rotation.y += dt * .5; }); }
+  parede(x, y, z) { _p.set(x, y, z); if (_p.distanceToSquared(this.g.position) > 900) return 99; _p.applyMatrix4(this.inv); return distParede(_p.x, _p.y, _p.z); }
   dist(x, y, z) { _p.set(x, y, z); if (_p.distanceToSquared(this.g.position) > 900) return 99; _p.applyMatrix4(this.inv); return distNavio(_p.x, _p.y, _p.z); }
   noCorpo(p) { return p.applyMatrix4(this.inv); }
   noMundo(p) { return p.applyMatrix4(this.g.matrixWorld); }

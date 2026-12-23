@@ -46,6 +46,11 @@ test('piratas: avisam antes de bater, dá para desviar, não veem camuflado e a 
   ps = P.criarPiratas(); for (let i = 0; i < 300; i++) { P.passoPirata(ps, [polvo({ x: 1 + 5 * Math.sin(i / 40), z: 2 * Math.cos(i / 30) }), polvo({ id: 'b', x: -7, z: 0 })], DT); for (const p of ps) assert.ok(P.noConves(p.x, p.z, .5) && Number.isFinite(p.a)); }
 });
 test('comida: em lugares onde o polvo alcança, volta depois', () => {
-  const l = P.criarComidas(); assert.deepEqual(['chucrute', 'carne', 'pernil'].map((k) => l.filter((c) => c.k === k).length), [3, 3, 1]); for (const c of l) { assert.ok(P.distNavio(c.x, c.y, c.z) > .2, c.k + c.id + ' ' + P.distNavio(c.x, c.y, c.z)); assert.ok(P.noConves(c.x, c.z, .3)); }
+  const l = P.criarComidas(); assert.deepEqual(['chucrute', 'carne', 'pernil'].map((k) => l.filter((c) => c.k === k).length), [3, 3, 1]); for (const c of l) { assert.ok(P.distNavio(c.x, c.y, c.z) > .15, c.k + c.id + ' ' + P.distNavio(c.x, c.y, c.z)); assert.ok(P.noConves(c.x, c.z, .3)); for (const s of L.TAMS) assert.ok(Math.abs(c.z) + P.pegada(s) < P.largura(c.x) + (c.x < P.NAVIO.tomba ? 9 : 0), 'não dá para pegar de fora do navio'); }
   l[0].volta = 50; assert.ok(!P.temComida(l[0], 49) && P.temComida(l[0], 51)); l[0].dono = 'a'; assert.ok(!P.temComida(l[0], 99)); assert.ok(P.COMIDAS.pernil.val > P.COMIDAS.carne.val && P.COMIDAS.carne.val > 3 * L.PEIXES.amarelo.val);
+});
+test('em dupla é mais fácil: com um amigo distraindo, quem rouba leva bem menos paulada', () => {
+  const tenta = (dupla) => { let ok = 0, n = 0; for (const c of P.criarComidas()) for (let r = 0; r < 12; r++) { n++; const ps = P.criarPiratas(); for (const p of ps) p.t = r * .37; const l = r % 2 ? 1 : -1, q = polvo({ x: Math.max(-6, c.x) + (r % 5 - 2) * .6, y: -1, z: l * 5.4, r: .17 }), am = polvo({ id: 'b', x: c.x < 0 ? 9 : -7, z: 0, y: 2.7, r: .17 }); let pau = false, pegou = false;
+      for (let t = 0; t < 25 && !pau && !pegou; t += DT) { if (dupla) am.z = 1.5 * Math.sin(t * 1.5); if (t > 3) { if (q.y < 2.7) q.y += 1.6 * DT; else { const dx = c.x - q.x, dz = c.z - q.z, d = Math.hypot(dx, dz); if (d < P.pegada(.55)) pegou = true; q.x += dx / d * 2.3 * DT; q.z += dz / d * 2.3 * DT; } } const b = P.passoPirata(ps, dupla ? [q, am] : [q], DT); if (b.some((v) => v.id === 'a')) pau = true; } if (pegou) ok++; } return ok / n; };
+  const so = tenta(false), dois = tenta(true); console.log('# sozinho', so.toFixed(2), 'dupla', dois.toFixed(2)); assert.ok(so > .2 && so < .8 && dois > so + .15, `sozinho ${so} dupla ${dois}`);
 });

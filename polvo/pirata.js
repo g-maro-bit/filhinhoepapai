@@ -25,6 +25,9 @@ function lado(x, y, z) { // distância até o costado (negativa por dentro)
   return fora > 0 ? Math.hypot(fora, Math.max(0, d)) : Math.max(d, N.popa - x);
 }
 const junta = (a, b) => { const d = Math.hypot(Math.max(a, 0), Math.max(b, 0)); return d + Math.min(0, Math.max(a, b)); };
+export function distParede(x, y, z) { // para a câmera: só o casco e as paredes grandes
+  const s = lado(x, y, z); let d = junta(s, Math.max(y - N.conves, -N.calado - y)); if (x < N.tomba + 3) d = Math.min(d, junta(junta(s, Math.max(y - N.alto, N.alto - N.laje - y)), x - N.tomba), junta(junta(Math.abs(s + N.grossa) - N.grossa, Math.max(N.conves - y, y - N.alto)), x - N.tomba), caixa(x, y, z, N.popa, N.popa + N.parede, N.conves - .2, N.alto, largura(N.popa))); return d;
+}
 export function distNavio(x, y, z) {
   const s = lado(x, y, z), topo = x < N.tomba ? N.alto : N.conves; let d = junta(s, Math.max(y - N.conves, -N.calado - y)); // casco até o convés
   // amurada: parede fina em volta, no convés e em cima do tombadilho
@@ -36,37 +39,38 @@ export function distNavio(x, y, z) {
   return d;
 }
 // mastros, barris, caixotes e a mesa da cozinha: [x, z, meio x, meio z, altura]
-export const MASTROS = [[1, 0, 17], [8.6, 0, 14.5], [-11.4, 0, 14]], COISAS = [[7.2, 2.2, .36, .36, .55], [1.4, -3.6, .36, .36, .55], [-6.6, 3.5, .36, .36, .55], [4.2, -2.6, .42, .42, .6], [-2.4, 3.3, .42, .42, .6], [-11.2, -2.7, .42, .42, .6], [-12.6, .6, .75, 1.1, .75]];
+export const MASTROS = [[1, 0, 17], [8.6, 0, 14.5], [-11.4, 0, 14]], COISAS = [[6.6, .5, .36, .36, .55], [-.6, -1.0, .36, .36, .55], [-6.4, 1.2, .36, .36, .55], [4.0, -.6, .42, .42, .6], [-3.2, .6, .42, .42, .6], [-10.6, -2.2, .42, .42, .6], [-12.6, .6, .75, 1.1, .75]];
 // chão onde se pisa: o convés
 export const noConves = (x, z, folga = .9) => x > N.popa + 1 && x < N.proa - 3 && Math.abs(z) < largura(x) - folga;
 
 // ---------- comida ----------
 export const COMIDAS = { chucrute: { nome: 'chucrute', o: 'o chucrute', val: 45, fase: 3 }, carne: { nome: 'carne', o: 'a carne', val: 60, fase: 3 }, pernil: { nome: 'pernil gigante', o: 'o PERNIL GIGANTE', val: 130, fase: 3 } }, COMIDA_VOLTA = 180;
-export const criarComidas = () => [['chucrute', 7.2, .75, 2.2], ['chucrute', 1.4, .75, -3.6], ['chucrute', -6.6, .75, 3.5], ['carne', 4.2, .95, -2.6], ['carne', -2.4, .95, 3.3], ['carne', -11.2, .95, -2.7], ['pernil', -12.6, 1.05, .6]].map(([k, x, y, z], id) => ({ id, k, x, y: N.conves + y, z, volta: 0, dono: null }));
+export const criarComidas = () => [['chucrute', 6.6, .75, .5], ['chucrute', -.6, .75, -1.0], ['chucrute', -6.4, .75, 1.2], ['carne', 4.0, .95, -.6], ['carne', -3.2, .95, .6], ['carne', -10.6, .95, -2.2], ['pernil', -12.6, 1.05, .6]].map(([k, x, y, z], id) => ({ id, k, x, y: N.conves + y, z, volta: 0, dono: null }));
+export const pegada = (s) => 1.15 + .75 * s; // de quão perto o polvo alcança a comida
 export const temComida = (c, t) => !c.dono && c.volta <= t;
 
 // ---------- piratas ----------
-export const PIRATA = { anda: 1.0, corre: 1.85, ve: 9, guarda: 3.4, alcance: 2.1, avisa: .8, bate: .28, descansa: 1.3, cego: 5, max: 2 };
+export const PIRATA = { anda: 1.0, corre: 2.1, ve: 10, guarda: 3.4, alcance: 2.1, avisa: .8, bate: .28, descansa: 1.3, cego: 5, max: 2 };
 export const criarPiratas = () => [[8, -1.2], [2.4, 1.6], [-4.2, -1.8], [-9.6, 1.2]].map(([x, z], id) => ({ id, x, z, px: x, pz: z, a: id * 1.7, est: 'ronda', t: id * .9, alvo: null, v: 0, rx: x, rz: z }));
 const gira = (p, a, k) => { let d = a - p.a; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; p.a += lim(d, -k, k); return Math.abs(d); };
 function anda(p, x, z, vel, dt) { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); p.v = 0; if (l < .15) return true; gira(p, Math.atan2(dx, dz), 7 * dt); const m = Math.min(l, vel * dt), nx = p.x + dx / l * m, nz = p.z + dz / l * m; if (noConves(nx, nz, .7)) { p.x = nx; p.z = nz; p.v = vel; } else if (noConves(nx, p.z, .7)) { p.x = nx; p.v = vel; } else if (noConves(p.x, nz, .7)) { p.z = nz; p.v = vel; } return false; }
 // alvos: polvos no espaço do navio {id, x, y, z, r, some (camuflado e parado), livre (não leva paulada agora)}. Devolve quem levou paulada e para que lado cai.
 export function passoPirata(ps, alvos, dt) {
-  const batidas = [], aBordo = alvos.filter((o) => !o.livre && o.y > N.conves - .3 && o.y < N.conves + 2.6 && x0(o)), d2 = (p, o) => Math.hypot(o.x - p.x, o.z - p.z), ve = (p, o, R) => d2(p, o) < (o.some ? 1.1 : R);
+  const batidas = [], vistos = alvos.filter((o) => !o.livre && o.y > .3 && o.y < N.conves + 2.6 && x0(o)), aBordo = vistos.filter((o) => o.y > N.conves - .1), d2 = (p, o) => Math.hypot(o.x - p.x, o.z - p.z), ve = (p, o, R) => d2(p, o) < (o.some ? 1.1 : R);
   for (const p of ps) {
-    p.t += dt; let o = aBordo.find((q) => q.id === p.alvo);
+    p.t += dt; let o = vistos.find((q) => q.id === p.alvo);
     if (p.est === 'cego') { p.v = 0; p.a += Math.sin(p.t * 5) * dt * 3; if (p.t > PIRATA.cego) { p.est = 'ronda'; p.t = 0; } continue; }
     if (p.est === 'arma') { p.v = 0; if (o && p.t < PIRATA.avisa * .7) gira(p, Math.atan2(o.x - p.x, o.z - p.z), 3.2 * dt); if (p.t >= PIRATA.avisa) { p.est = 'bate'; p.t = 0; p.bateu = false; } continue; }
     if (p.est === 'bate') { p.v = 0; if (!p.bateu && p.t > .1) { p.bateu = true; for (const q of aBordo) { let a = Math.atan2(q.x - p.x, q.z - p.z) - p.a; a -= Math.round(a / (Math.PI * 2)) * Math.PI * 2; if (d2(p, q) < PIRATA.alcance + q.r && Math.abs(a) < .75 && !batidas.some((b) => b.id === q.id)) batidas.push({ id: q.id, lado: Math.abs(q.z) > .4 ? Math.sign(q.z) : Math.sign(Math.cos(p.a)) || 1, pirata: p.id }); } } if (p.t > PIRATA.bate) { p.est = 'descansa'; p.t = 0; } continue; }
     if (p.est === 'descansa') { p.v = 0; if (p.t > PIRATA.descansa) { p.est = 'ronda'; p.t = 0; p.alvo = null; } continue; }
     if (o && !ve(p, o, PIRATA.ve * 1.4)) { o = null; p.alvo = null; p.est = 'ronda'; }
-    if (!o) { const caca = ps.filter((q) => q !== p && q.alvo !== null).length, R = caca >= PIRATA.max ? PIRATA.guarda : PIRATA.ve; let m = 1e9; for (const q of aBordo) if (ve(p, q, R) && d2(p, q) < m) { m = d2(p, q); o = q; } p.alvo = o ? o.id : null; }
-    if (o) { p.est = 'corre'; if (d2(p, o) < PIRATA.alcance * .8 + o.r) { p.est = 'arma'; p.t = 0; } else anda(p, o.x, o.z, PIRATA.corre, dt); continue; }
+    if (!o) { const caca = ps.filter((q) => q !== p && q.alvo !== null).length, R = caca >= PIRATA.max ? PIRATA.guarda : PIRATA.ve; let m = 1e9; for (const q of vistos) if (ve(p, q, R) && d2(p, q) < m) { m = d2(p, q); o = q; } p.alvo = o ? o.id : null; }
+    if (o) { p.est = 'corre'; if (d2(p, o) < PIRATA.alcance * .85 + o.r && o.y > N.conves - 1.2) { p.est = 'arma'; p.t = 0; } else anda(p, o.x, o.z, PIRATA.corre, dt); continue; }
     p.est = 'ronda'; if (anda(p, p.rx, p.rz, PIRATA.anda, dt) || p.t > 6) { if (p.t > 2.5) { p.t = 0; const a = (p.n = (p.n || 0) + 1) * 2.4 + p.id; p.rx = p.px + Math.cos(a) * 1.8; p.rz = p.pz + Math.sin(a) * 1.6; } }
   }
   for (const p of ps) for (const q of ps) if (q.id > p.id) { const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; if (l < .9) { const k = (.9 - l) / 2 / l; if (noConves(p.x - dx * k, p.z - dz * k, .7)) { p.x -= dx * k; p.z -= dz * k; } if (noConves(q.x + dx * k, q.z + dz * k, .7)) { q.x += dx * k; q.z += dz * k; } } }
   for (const p of ps) for (const [a, b, r] of [...MASTROS.slice(0, 2).map((m) => [m[0], m[1], .75]), ...COISAS.map((c) => [c[0], c[1], Math.max(c[2], c[3]) + .35])]) { const dx = p.x - a, dz = p.z - b, l = Math.hypot(dx, dz) || .01; if (l < r) { const nx = a + dx / l * r + dz / l * .04, nz = b + dz / l * r - dx / l * .04; if (noConves(nx, nz, .5)) { p.x = nx; p.z = nz; } } } // dá a volta no mastro e nos caixotes
   return batidas;
 }
-const x0 = (o) => o.x > N.popa && o.x < N.proa && Math.abs(o.z) < largura(o.x) + .2;
+const x0 = (o) => o.x > N.popa && o.x < N.proa && Math.abs(o.z) < largura(o.x) + 1.4; // quem escala o casco já é visto
 export function cegar(ps, x, z, r) { let n = 0; for (const p of ps) if (Math.hypot(p.x - x, p.z - z) < r) { p.est = 'cego'; p.t = 0; p.alvo = null; n++; } return n; }
