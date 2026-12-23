@@ -196,3 +196,7 @@ test('a base dos braços se espreme ao contrair, fica juntinha boiando e aberta 
   let abre = 0, fecha = 9; for (let i = 0; i < 180; i++) { roda(c, d, 1, br); if (i > 40) { abre = Math.max(abre, raiz()); fecha = Math.min(fecha, raiz()); } } assert.ok(abre > R0 * .9 && fecha < R0 * .68, `${abre} ${fecha}`);
   c.chao = 1; assert.equal(gola(c), 0);
 });
+test('ao nadar, as pontas dos braços não se cruzam', () => {
+  const c = altoMar(), br = new Bracos(9), d = new Vector3(.6, .2, .7); roda(c, d, 60, br);
+  for (let i = 0; i < 60; i++) { roda(c, d, 2, br); for (let a = 0; a < 8; a++) for (let e = a + 1; e < 8; e++) for (let j = 12; j < 26; j += 2) for (let k = 12; k < 26; k += 2) assert.ok(br.n[a][j].distanceTo(br.n[e][k]) > .03 * c.s, `${a} e ${e}`); }
+});

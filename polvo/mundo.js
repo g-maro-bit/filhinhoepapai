@@ -13,7 +13,7 @@ export class Mundo {
   constructor(bin, sem = 11) {
     this.h = new Int16Array(bin.slice(0)); this.n = Math.sqrt(this.h.length) | 0; this.tab = [];
     for (let v = 0; v <= NVAR; v++) { const t = new Float32Array(LA * LO); for (let j = 0; j < LA; j++) for (let i = 0; i < LO; i++) { const p = (j + .5) / LA * Math.PI - Math.PI / 2, a = i / LO * Math.PI * 2, x = Math.cos(p) * Math.sin(a), y = Math.sin(p), z = Math.cos(p) * Math.cos(a); t[j * LO + i] = v < NVAR ? formaPedra(v + 1, x, y, z) : formaToca(x, y, z); } this.tab.push(t); }
-    this.pedras = []; this.tocas = []; this.cel = new Map(); this.deco = []; this.nav = null; this.#povoar(sem); this.#naufragio();
+    this.pedras = []; this.tocas = []; this.cel = new Map(); this.deco = []; this.nav = null; this.moveis = []; this.#povoar(sem); this.#naufragio();
   }
   alt(x, z) { const n = this.n, u = Math.min(n - 1.001, Math.max(0, x + n / 2 - .5)), v = Math.min(n - 1.001, Math.max(0, z + n / 2 - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, h = this.h, k = j * n + i; return ((h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b) / 256; }
   #raio(v, x, y, z) { let p = (Math.asin(Math.max(-1, Math.min(1, y))) + Math.PI / 2) / Math.PI * LA - .5, a = Math.atan2(x, z) / (Math.PI * 2) * LO; if (a < 0) a += LO; p = Math.min(LA - 1.001, Math.max(0, p)); const j = p | 0, i = a | 0, u = a - i, w = p - j, t = this.tab[v], i2 = (i + 1) % LO, i1 = i % LO; return mix(mix(t[j * LO + i1], t[j * LO + i2], u), mix(t[(j + 1) * LO + i1], t[(j + 1) * LO + i2], u), w); }
@@ -37,14 +37,17 @@ export class Mundo {
       if (p === this.ignora) return; const dx = (o.x - p.x) / p.e, dy = (o.y - p.y) / p.e / ACHATA, dz = (o.z - p.z) / p.e; const q = Math.hypot(dx, dy, dz); if (q > 1.6 || q < 1e-3) return; const c = Math.cos(p.g), s = Math.sin(p.g), lx = dx * c - dz * s, lz = dx * s + dz * c; const k = this.#raio(p.v, lx / q, dy / q, lz / q) + r / p.e; if (q >= k) return;
       const f = k / q; o.x = p.x + dx * f * p.e; o.y = p.y + dy * f * p.e * ACHATA; o.z = p.z + dz * f * p.e; if (v) { const nx = dx / q, ny = dy / q, nz = dz / q, vn = v.x * nx + v.y * ny + v.z * nz; if (vn < 0) { v.x -= nx * vn; v.y -= ny * vn; v.z -= nz * vn; } }
     });
-    this.nav.colide(o, r, v); if (chao) { const h = this.alt(o.x, o.z) + r; if (o.y < h) o.y = h; }
+    this.nav.colide(o, r, v); for (const m of this.moveis) { const d = r - m.dist(o.x, o.y, o.z); if (d <= 0) continue; const n = this.normalMovel(m, o); o.x += n.x * d; o.y += n.y * d; o.z += n.z * d; if (v) { const vn = v.x * n.x + v.y * n.y + v.z * n.z; if (vn < 0) { v.x -= n.x * vn; v.y -= n.y * vn; v.z -= n.z * vn; } } }
+    if (chao) { const h = this.alt(o.x, o.z) + r; if (o.y < h) o.y = h; }
   }
+  normalMovel(m, o) { const e = .2, d = m.dist(o.x, o.y, o.z), x = m.dist(o.x + e, o.y, o.z) - d, y = m.dist(o.x, o.y + e, o.z) - d, z = m.dist(o.x, o.y, o.z + e) - d, l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; }
   #por(p) { this.pedras.push(p); const k = Math.floor(p.x / 10) * 1000 + Math.floor(p.z / 10); (this.cel.get(k) || this.cel.set(k, []).get(k)).push(p); }
   #toca(x, z, e, g) { const p = { x, z, e, g, v: NVAR, y: this.alt(x, z) + e * .52 }; this.#por(p); const nx = Math.sin(g), nz = Math.cos(g); this.tocas.push({ id: this.tocas.length, pedra: p, x: x + nx * e * .70, y: p.y - .02 * e, z: z + nz * e * .70, nx, nz, e }); return p; }
   // distância até a superfície mais próxima (areia ou pedra), com emenda macia entre as duas
   vizinhos(x, z, R = 4.5) { const l = []; this.perto(x, z, (p) => { if (Math.hypot(p.x - x, p.z - z) < R + p.e * 1.5) l.push(p); }); return l; }
+  movel(x, y, z) { let d = 99; for (const m of this.moveis) d = Math.min(d, m.dist(x, y, z)); return d; } // baleias por perto: superfícies que andam
   campo(l, x, y, z) {
-    let d = (y - this.alt(x, z)) * .93; for (const p of l) { const dx = (x - p.x) / p.e, dy = (y - p.y) / p.e / ACHATA, dz = (z - p.z) / p.e, q = Math.hypot(dx, dy, dz); if (q > 3 || q < .05) continue; const c = Math.cos(p.g), s = Math.sin(p.g), a = (q - this.#raio(p.v, (dx * c - dz * s) / q, dy / q, (dx * s + dz * c) / q)) * p.e * .88, h = Math.max(0, .22 - Math.abs(a - d)) / .22; d = Math.min(a, d) - h * h * .055; } const a = this.nav.dist(x, y, z); if (a > 2.4) return d; const h = Math.max(0, .22 - Math.abs(a - d)) / .22; return Math.min(a, d) - h * h * .055;
+    let d = (y - this.alt(x, z)) * .93; if (this.moveis.length) d = Math.min(d, this.movel(x, y, z)); for (const p of l) { const dx = (x - p.x) / p.e, dy = (y - p.y) / p.e / ACHATA, dz = (z - p.z) / p.e, q = Math.hypot(dx, dy, dz); if (q > 3 || q < .05) continue; const c = Math.cos(p.g), s = Math.sin(p.g), a = (q - this.#raio(p.v, (dx * c - dz * s) / q, dy / q, (dx * s + dz * c) / q)) * p.e * .88, h = Math.max(0, .22 - Math.abs(a - d)) / .22; d = Math.min(a, d) - h * h * .055; } const a = this.nav.dist(x, y, z); if (a > 2.4) return d; const h = Math.max(0, .22 - Math.abs(a - d)) / .22; return Math.min(a, d) - h * h * .055;
   }
   normal(l, x, y, z, e, o) { const a = this.campo(l, x + e, y - e, z - e), b = this.campo(l, x - e, y - e, z + e), c = this.campo(l, x - e, y + e, z - e), d = this.campo(l, x + e, y + e, z + e); o.set(a - b - c + d, -a - b + c + d, -a + b - c + d); return o.lengthSq() < 1e-9 ? o.set(0, 1, 0) : o.normalize(); }
   #frenteDeToca(x, z) { return this.tocas.some((t) => Math.hypot(x - t.x - t.nx * 2.5, z - t.z - t.nz * 2.5) < 5.5); }

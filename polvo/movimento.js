@@ -14,7 +14,7 @@ export function empurrao(f) { f -= Math.floor(f); return f > .5 && f < .78 ? 3.0
 export const TURBO = { prepara: .20, fecha: .16, dura: 1.15 };
 
 export function novoCorpo(x = 0, y = -3, z = 0) {
-  return { p: new Vector3(x, y, z), v: new Vector3(), q: new Quaternion(), rumo: 0, giro: 0, fase: .4, nado: 0, chao: 0, turbo: -1, dirTurbo: new Vector3(0, 0, 1), s: .6, camo: 0, esp: 0, casa: 0, n: new Vector3(0, 1, 0), d: 9, assenta: 0, fecha: 0, aperto: 0, anel: 0, mole: new Vector3(), ponta: null, vPonta: new Vector3(), viz: null, sopro: 0, gola: 0, abre: .6, ar: false, tempo: 0, agua: new Vector3() };
+  return { p: new Vector3(x, y, z), v: new Vector3(), q: new Quaternion(), rumo: 0, giro: 0, fase: .4, nado: 0, chao: 0, turbo: -1, dirTurbo: new Vector3(0, 0, 1), s: .6, camo: 0, esp: 0, casa: 0, n: new Vector3(0, 1, 0), d: 9, assenta: 0, fecha: 0, aperto: 0, anel: 0, mole: new Vector3(), movel: 99, ponta: null, vPonta: new Vector3(), viz: null, sopro: 0, gola: 0, abre: .6, ar: false, tempo: 0, agua: new Vector3() };
 }
 const _d = new Vector3(), _e = new Euler(), _q = new Quaternion(), _q2 = new Quaternion(), EY = new Vector3(0, 1, 0), _z = new Vector3(0, 0, 1);
 // quer: Vector3 com a direção desejada (tamanho 0..1) já no mundo
@@ -41,14 +41,15 @@ export function passoCorpo(c, quer, dt, mundo) {
   _qs.setFromUnitVectors(EY, c.n); _dir.copy(quer); if (c.chao > .3 && mag > .02) { _dir.y = 0; _dir.setLength(mag).applyQuaternion(_qs); } // no chão e na pedra, "para a frente" acompanha a superfície
   if (mag > .02 && c.turbo < 0) c.v.addScaledVector(_dir, vmax * freio * mix(Math.max(empurrao(c.fase), 1.25 * (1 - passo(-.1, .75, _dir.dot(c.v) / Math.max(.3, c.v.length()) / mag))), c.ar ? .33 : .60, c.chao) * f * dt);
   if (c.nado > .3 && mag > .1 && c.turbo < 0 && !ar && Math.abs(quer.y) > .15 && c.v.y * quer.y < .4) c.v.y += (quer.y * vmax * .7 - c.v.y) * (1 - Math.exp(-dt * 3.5)); // mudou entre subir e descer: obedece logo
-  if (mag < .05 && c.turbo < 0) c.v.y -= (alto < 2.4 * c.s && alto > .36 * c.s ? .55 : 0) * dt; // desce e pousa de leve
+  c.movel = mundo.moveis.length ? mundo.movel(c.p.x, c.p.y, c.p.z) : 99; const nela = c.movel < 2.6 * c.s; // pertinho da baleia
+  if (mag < .05 && c.turbo < 0 && nela) c.v.addScaledVector(_n, c.movel > .36 * c.s ? -2.6 * dt : 0); else if (mag < .05 && c.turbo < 0) c.v.y -= (alto < 2.4 * c.s && alto > .36 * c.s ? .55 : 0) * dt; // desce e pousa de leve
   if (ar) c.v.y -= 9 * dt;
   { const l = c.v.length() * dt, n = l > .14 && mundo.nav.dist(c.p.x, c.p.y, c.p.z) < 2.4 ? Math.ceil(l / .14) : 1; for (let i = 0; i < n; i++) { c.p.addScaledVector(c.v, dt / n); if (n > 1) mundo.nav.colide(c.p, .30 * c.s, c.v); } }
   // limites: chão, pedras, superfície e borda do mapa
   if (c.chao > .2 && c.turbo < 0) { const alvo = (mix(.42, .27, c.assenta) - .10 * c.camo * c.assenta + .12 * c.fecha) * c.s, k = c.chao * Math.min(1, dt * 8); c.p.addScaledVector(c.n, lim(alvo - mundo.campo(viz, c.p.x, c.p.y, c.p.z), -.5, .5) * k); const vn = c.v.dot(c.n); c.v.addScaledVector(c.n, -vn * k); }
   mundo.colide(c.p, mix(.42, .20, c.chao) * c.s, c.v);
   const h = mundo.alt(c.p.x, c.p.z), min = h + mix(.34, .20, c.chao) * c.s; if (c.p.y < min) { c.p.y += (min - c.p.y) * Math.min(1, dt * 14); if (c.v.y < 0) c.v.y = 0; }
-  const teto = Math.max(-.14 * c.s, h + .34 * c.s); if (c.p.y > teto) { c.p.y = teto; if (c.v.y > 0) c.v.y = 0; }
+  const teto = Math.max(-.14 * c.s, h + .34 * c.s); if (c.p.y > teto && c.movel > .9 * c.s) { c.p.y = Math.max(teto, c.p.y - (c.p.y > teto + .5 ? 7 * dt : 1)); /* saiu do dorso da baleia fora da água: cai no mar */ if (c.v.y > 0) c.v.y = 0; }
   const R = Math.hypot(c.p.x, c.p.z), B = 285; if (R > B) { const k = (R - B) * 1.2 * dt; c.v.x -= c.p.x / R * k * 4; c.v.z -= c.p.z / R * k * 4; }
   // orientação: a cabeça vai na frente quando nada; em pé quando para ou anda
   const vh = Math.hypot(c.v.x, c.v.z), ref = c.turbo >= 0 ? c.dirTurbo : mag > .1 ? quer : null; let al = c.rumo;
@@ -83,6 +84,8 @@ export class Bracos {
     this.n = Array.from({ length: 8 }, () => Array.from({ length: N }, () => new Vector3())); this.novo = true; this.corte = new Float32Array(8).fill(9);
     this.dados = new Float32Array(M * 24 * 4); this.cap = null; this.mastiga = 0; this.quem = -1; this.gruda = new Float32Array(8); this.nLivre = new Vector3(); this.nn = Array.from({ length: 8 }, () => Array.from({ length: N }, () => new Vector3(0, 1, 0))); this.sp = new Vector3(); this.sn = new Vector3(); this.st = new Vector3(); this.pAnt = new Vector3(); this.passeio = 0; this.loc = Array.from({ length: N }, () => new Vector3());
   }
+  // a baleia andou: os braços vão junto
+  leva(f, k) { if (this.novo) return; for (const n of this.n) for (const p of n) p.lerp(f(_v.copy(p)), k); }
   // pose desejada do braço i, em espaço do corpo
   #pose(i, c, L) {
     const k = this.k[i], t = c.tempo, h0 = Math.atan2(DIR[i][0], DIR[i][1]), dS = LR / (N - 1), n = c.nado, tb = c.turbo >= TURBO.prepara ? 1 : 0, calma = 1 - .8 * tb, fe = 1 - c.esp; const ap = c.gola, ro = R0 * mix(.55, 1, fe) * (1 - .40 * ap); let x = DIR[i][0] * ro, y = 0, z = DIR[i][1] * ro;
@@ -91,7 +94,7 @@ export class Bracos {
       const S = j * dS; L[j].set(x, y, z);
       const ab = c.esp > .3 ? .02 : abreAgora(c, S), solta = passo(.25, 1.3, S);
       // nadando ou parado na água: onda que corre da raiz para a ponta
-      let sub = -(Math.PI / 2 - mix(-.02 - .12 * n * ap, .64, ab)) * mix(passo(-.08, .62, S), passo(-.42, .34, S), Math.min(1, ap)) + am * Math.sin(S * 2.2 - t * 1.9 * k.w + k.f) * solta + enrola(S, k.cu * (ab * .9 + .22) * calma * fe, k.ini);
+      let sub = -(Math.PI / 2 - mix(mix(-.02, .08, n * Math.min(1, ap)), .64, ab)) * mix(passo(-.08, .62, S), passo(-.42, .34, S), Math.min(1, ap)) + am * Math.sin(S * 2.2 - t * 1.9 * k.w + k.f) * solta + enrola(S, k.cu * (ab * .9 + .22) * calma * fe, k.ini);
       let ru = k.d * passo(.3, 1.3, S) * mix(1, .3, n) * fe + am * .9 * Math.sin(S * 1.7 - t * 1.25 * k.w + k.g) * solta;
       if (c.chao > .01) { // no fundo: braços espalhados, passadas alternadas, pontas explorando
         const cs = -.62 * Math.exp(-(((S - .28) / .24) ** 2)) + .16 * Math.max(0, pas) * Math.sin(Math.min(1, S / 1.6) * Math.PI) + .05 * Math.sin(S * 4 - t * .9 + k.f) + enrola(S, .35 + .25 * Math.sin(t * .5 + k.g), LR * .7);

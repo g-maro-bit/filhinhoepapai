@@ -76,7 +76,7 @@ float an=-boca*.66*aB.x,ca=cos(an),sa=sin(an);vec2 h=vec2(${((.5 - JU) * LB).toF
 float s=abs(aP);transformed.y+=s*(aP>0.?ergue.x:ergue.y);transformed.y+=s*s*.75*sin(fase*.5+.8)+s*.18*sin(fase*.5);transformed.x+=s*s*.35*cos(fase*.5+.8);
 transformed.y+=onda(u);}`;
 export const ondaBaleia = (u, fase) => { const k = Math.max(0, u - .12); return .92 * k * k * Math.sin(fase - u * 3); };
-const raio = (u) => [Math.max(topo(Math.min(1, Math.max(0, u))), baixo(Math.min(1, Math.max(0, u)))) * LB, larg(Math.min(1, Math.max(0, u))) * LB];
+const raio = (u, y) => [(y > 0 ? topo : baixo)(Math.min(1, Math.max(0, u))) * LB, larg(Math.min(1, Math.max(0, u))) * LB];
 const X = new V3(), Y = new V3(), Z = new V3(), UP = new V3(0, 1, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EX = new V3(1, 0, 0), _p = new V3(), _n = new V3(), _a = new V3(), _b = new V3();
 export const PEIXINHOS = [['amarelo', 36], ['cirurgiao', 22]];
 export class Baleia {
@@ -98,7 +98,15 @@ export class Baleia {
     rumo.set(1, 0, .15 * Math.sin(t * .7 + k)); if (vai > 0 && vai < 1) rumo.addScaledVector(_a.subVectors(B.p, A.p).normalize(), 1.2 * curva); rumo.lerp(_a.copy(_n).negate().addScaledVector(EX, .55), .85 * bel); p.applyMatrix4(this.g.matrixWorld); rumo.transformDirection(this.g.matrixWorld);
     p.x += .55 * Math.sin(t * .9 + k * 1.9); p.y += .30 * Math.sin(t * 1.1 + k * 2.7); p.z += .55 * Math.cos(t * .8 + k * 3.3); if (p.y > -.3) p.y = -.3;
   }
+  // distância de um ponto até a pele (negativa por dentro): é com ela que o polvo gruda e anda na baleia
+  dist(x, y, z) {
+    _p.set(x, y, z); if (_p.distanceToSquared(this.g.position) > 1100) return 99; _p.applyMatrix4(this.inv); const u = .5 - _p.x / LB, uu = Math.min(1, Math.max(0, u)), yy = _p.y - ondaBaleia(uu, this.fase), [h, l] = raio(uu, yy), q = Math.hypot(yy / h, _p.z / l), g = Math.hypot(yy / h / h, _p.z / l / l) / Math.max(.05, q), d = (q - 1) / Math.max(1 / Math.max(h, l), g), f = Math.abs(u - uu) * LB;
+    return (f > 0 ? Math.hypot(Math.max(0, d), f) : d) * ESC4;
+  }
+  // lugar preso no corpo dela, que anda e ondula junto
+  noCorpo(p) { p.applyMatrix4(this.inv); p.y -= ondaBaleia(.5 - p.x / LB, this.fase); return p; }
+  noMundo(p) { p.y += ondaBaleia(.5 - p.x / LB, this.fase); return p.applyMatrix4(this.g.matrixWorld); }
   empurra(p, r) { // ninguém atravessa a baleia: encosta e escorrega
-    if (_p.copy(p).sub(this.g.position).lengthSq() > 100 * ESC4 * ESC4) return false; _p.copy(p).applyMatrix4(this.inv); r /= ESC4; const u = .5 - _p.x / LB; if (u < -.05 || u > 1.02) return false; const [h, l] = raio(u), y = _p.y - ondaBaleia(u, this.fase), q = Math.hypot(y / (h + r), _p.z / (l + r)); if (q >= 1) return false; const f = 1 / Math.max(.05, q); _p.y += y * (f - 1); _p.z *= f; p.copy(this.g.localToWorld(_p)); return true;
+    if (_p.copy(p).sub(this.g.position).lengthSq() > 100 * ESC4 * ESC4) return false; _p.copy(p).applyMatrix4(this.inv); r /= ESC4; const u = .5 - _p.x / LB; if (u < -.05 || u > 1.02) return false; const y = _p.y - ondaBaleia(u, this.fase), [h, l] = raio(u, y), q = Math.hypot(y / (h + r), _p.z / (l + r)); if (q >= 1) return false; const f = 1 / Math.max(.05, q); _p.y += y * (f - 1); _p.z *= f; p.copy(this.g.localToWorld(_p)); return true;
   }
 }
