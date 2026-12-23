@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from './utils.js';
 import { molhar } from './material.js';
 import { rng, fbm, passo, mix } from './ruido.js';
-const curva = (pts) => (x) => { let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++; const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(pts.length - 1, i + 2)], t = Math.min(1, Math.max(0, (x - b[0]) / (c[0] - b[0]))), h = c[0] - b[0], m0 = (c[1] - a[1]) / (c[0] - a[0] || 1) * h, m1 = (d[1] - b[1]) / (d[0] - b[0] || 1) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * b[1] + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * c[1] + (t3 - t2) * m1; };
+export const curva = (pts) => (x) => { let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++; const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(pts.length - 1, i + 2)], t = Math.min(1, Math.max(0, (x - b[0]) / (c[0] - b[0]))), h = c[0] - b[0], m0 = (c[1] - a[1]) / (c[0] - a[0] || 1) * h, m1 = (d[1] - b[1]) / (d[0] - b[0] || 1) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * b[1] + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * c[1] + (t3 - t2) * m1; };
 // x: 0 focinho -> 1 raiz da cauda. topo/baixo/larg em relação ao comprimento.
 const oval = (h, l, foc = .10, ped = .07, meio = .38) => ({ topo: [[0, .008], [.05, h * foc * 3.2], [.16, h * .72], [meio, h], [.68, h * .78], [.90, ped * 1.05], [1, ped]], baixo: [[0, .008], [.05, h * foc * 2.6], [.16, h * .62], [meio, h * .92], [.68, h * .72], [.90, ped * 1.05], [1, ped]], larg: [[0, .006], [.06, l * .55], [.20, l * .95], [.38, l], [.7, l * .55], [.92, .016], [1, .010]] });
 export const ESPECIES = {

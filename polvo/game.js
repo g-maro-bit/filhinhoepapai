@@ -11,6 +11,7 @@ import { GrupoPeixes, GrupoCaranguejos, ESPECIES, corteDe } from './peixes.js';
 import { criarIlha, mapinha } from './ilha.js';
 import * as B from './luta.js';
 import { Carcaca, naco, trajeto, lugaresOssos, CARCACA_DURA } from './carcaca.js';
+import { Baleia } from './baleia.js';
 import { Poeira, RaiosSol, Bolhas, Tinta, Mira, caranguejo } from './efeitos.js';
 import { criarControles } from './controles.js';
 import { som, ligarSom, usarSom, ambiente } from './som.js';
@@ -116,6 +117,9 @@ function passoToca(j, dt) {
 const viv = new Map(), _o = { x: 0, y: 0, z: 0 }; let quadro = 0;
 const chave = (c, i) => cardumes[c].id0 + i, ateQuando = (c) => cardumes[c].visita ? cardumes[c].fim : T + 45; // caranguejo dos ossos comido não volta para aqueles ossos
 function peixeVivo(ci, i) { const id = chave(ci, i); if ((comidos.get(id) || 0) > T) return null; let f = viv.get(id); const vis = cardumes[ci].dono !== undefined; if (vis && !f?.preso && !L.visitaNaTela(cardumes[ci], i, T)) return null; if (!f) { (vis ? L.lugarVisita : L.lugarPeixe)(cardumes[ci], i, T, mundo, _o); f = { p: new V3(_o.x, _o.y, _o.z), b: new V3(_o.x, _o.y, _o.z), d: new V3(1, 0, 0), g: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, fase: Math.random() * 6, y: _o.y, e: 1, nasce: 0 }; viv.set(id, f); } return f; }
+// duas baleias no mar inteiro, com os peixinhos que comem as cracas da pele delas
+const rota = L.criarRota(mundo), baleias = Array.from({ length: L.BALEIAS }, (_, i) => new Baleia(agua, i)), _ob = {}, _bb = {};
+function passoBaleias() { for (const b of baleias) { L.lugarBaleia(rota, b.i, T, _ob); const d = Math.hypot(_ob.x - camP.x, _ob.y - camP.y, _ob.z - camP.z); if (!(b.g.visible = d < 95)) continue; b.por(_ob, L.bocaBaleia(b.i, T, _bb), T, innerHeight); if (estado === 'jogo' && !eu.toca && !eu.luta) b.empurra(eu.c.p, .45 * eu.c.s); } }
 function passoVisita(c, i, f, lista, dt) { // caranguejo dos ossos: chega, belisca de frente para o esqueleto; se um polvo chega perto demais, ele se afasta e depois volta
   f.nasce = Math.min(1, f.nasce + dt * 1.5);
   if (!f.preso) {
@@ -144,6 +148,7 @@ function passoPeixes(dt) {
   const junto = perto2(); if (estado === 'jogo' && !eu.luta && !eu.caido) for (const p of predadores) { if (p.morto > T || p.cacado || !L.podeCacar(eu.o, p.k, junto || !!p.luta) || p.luta && (p.luta.e === 'vencido' || p.luta.q.length >= B.LUTADORES)) continue; p.pv ||= new V3(); p.pv.set(p.x, p.y, p.z); const d = p.pv.distanceTo(ec.p) - L.PREDADORES[p.k].r * .7; if (d < alc && d - 1.2 < md) { md = d - 1.2; melhor = { pred: p, f: { p: p.pv }, k: p.k }; } }
   if (estado === 'jogo' && !eu.luta && !eu.caido) for (const c of carcacas.values()) { if (T > c.fim - 5 || c.pv.distanceTo(ec.p) > alc + c.tela.tam) continue; const [i, d] = nacoPerto(c, ec.p); if (i >= 0 && d < alc && d - .8 < md) { md = d - .8; c.tela.ponto(i, (c.pn ||= new V3())); melhor = { carne: c, i, f: { p: c.pn }, k: c.k }; } }
   if (eu.alvo && melhor && !eu.alvo.carne && !melhor.carne && !eu.alvo.pred && !melhor.pred && eu.alvo.f !== melhor.f && !eu.alvo.f.preso && eu.alvo.f.p.distanceTo(ec.p) < alc && viv.has(chave(eu.alvo.c, eu.alvo.i))) { const a = eu.alvo.f.p.distanceTo(ec.p); if (a < md + .9) melhor = eu.alvo; } eu.alvo = eu.cap || eu.toca || eu.luta || eu.caido ? null : melhor;
+  for (const b of baleias) if (b.g.visible && b.g.position.distanceTo(camP) < 50) b.peixes(peixes, T);
   for (const p of predadores) if (!(p.morto > T) && Math.hypot(p.x - camP.x, p.z - camP.z) < 60) peixes[p.k].por(p.x, p.y, p.z, p.dx, p.dy, p.dz, p.fase = (p.fase || 0) + dt * (p.cacado ? 14 : p.luta ? { debate: 13, mira: 7, zonzo: 2, vencido: .6 }[p.luta.e] : 1.6 + p.v * 1.1), p.e ?? 1, p.rola || 0); for (const k in peixes) peixes[k].fechar();
 }
 function passoCaptura(j, dt) {
@@ -345,7 +350,7 @@ function passoMar(dt) {
 }
 function simular(dt) {
   if (sala && !dono && difRelogio !== null) { const a = relogio() + difRelogio; T = Math.abs(a - T) > 1 ? a : T + dt + (a - T - dt) * .1; } else T += dt; U.tempo.value = (U.tempo.value + dt) % 3600; passoMar(dt); ctl.ler(); if (estado === 'jogo') { passoLutas(dt); passoCaido(dt); } passoCarcacas(dt); for (const j of [...jogadores.values()]) passoJogador(j, dt);
-  if (estado === 'jogo') { L.passar(eu.o, dt, { ar: eu.c.ar, toca: !!eu.toca }); if (eu.caido) eu.o.vida = 0; else if (eu.o.vida <= 0) cair(); passoPredadores(dt); } acharToca(); passoPeixes(dt); passoSoltos(dt); for (let i = tintas.length - 1; i >= 0; i--) if (!tintas[i].passo(dt, corrente(mundo, tintas[i].x, tintas[i].y, tintas[i].z, _m2))) tintas.splice(i, 1); bolhas.passo(dt, T, aguaPerto); passoRede(dt); passoCamera(dt);
+  if (estado === 'jogo') { L.passar(eu.o, dt, { ar: eu.c.ar, toca: !!eu.toca }); if (eu.caido) eu.o.vida = 0; else if (eu.o.vida <= 0) cair(); passoPredadores(dt); } acharToca(); passoBaleias(); passoPeixes(dt); passoSoltos(dt); for (let i = tintas.length - 1; i >= 0; i--) if (!tintas[i].passo(dt, corrente(mundo, tintas[i].x, tintas[i].y, tintas[i].z, _m2))) tintas.splice(i, 1); bolhas.passo(dt, T, aguaPerto); passoRede(dt); passoCamera(dt);
   ambiente(cam.position.y > 0, passo(-6, -.6, mundo.alt(cam.position.x, cam.position.z)), estado !== 'jogo' ? .6 : eu.toca ? .55 : 1); mira.em(estado === 'jogo' && eu.alvo ? eu.alvo.f.p : null, eu.alvo ? eu.alvo.carne ? .6 : Math.max(.34, Math.min(2.4, tamDe(eu.alvo.k))) : .4, dt, T); recife.atualizar(eu.c.p, false, cam.position, olhando(), meiaTela()); chao.atualizar(cam.position); hud(dt);
 }
 // se o tablet não dá conta, desce um nível e lembra dele na próxima vez (não fica subindo e descendo)
@@ -356,4 +361,4 @@ const desenhar = () => { sombra(); r.render(cena, cam); };
 function laco(t) { requestAnimationFrame(laco); if (manual) return; const real = (t - ant) / 1000 || .016, dt = Math.min(.05, real); ant = t; ajustarQualidade(real); simular(dt); desenhar(); }
 { const x = new Tinta(agua, new V3(0, -99, 0), UP, 1); x.o.visible = false; const c = new Carcaca(agua, 'tubarao'); c.g.visible = false; const n = naco(); n.visible = false; cena.add(n); r.compile(cena, cam); } // deixa a tinta e a carcaça prontas: sem engasgo na primeira vez
 recife.atualizar(eu.c.p, true); simular(.016); desenhar(); requestAnimationFrame(laco); window.__polvoOk = true; $('carregando')?.remove();
-window.__polvo = { corrente, moverMar, mar, get sorteMar() { return sorteMar; }, set sorteMar(v) { sorteMar = v; }, aparelho, get eu() { return eu; }, get T() { return T; }, get estado() { return estado; }, get codigo() { return codigo; }, get cam() { return { y: camYaw, p: camPit }; }, get lupa() { return lupa; }, set cam(v) { camYaw = v.y; camPit = v.p; ctl.olhou = 0; }, r, cena, camera: cam, jogadores, predadores, cardumes, mundo, soltos, tintas, carcacas, novaCarcaca, acoes, ctl, viv, L, avancar: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) simular(dt); }, get nivel() { return nivel; }, set nivel(v) { nivel = v; aplicaNivel(); tamanhoTela(); recife.atualizar(eu.c.p, true, camP, camYaw, 1.2); }, pintar: () => { qs = 0; desenhar(); }, olhar: (a, b) => { cam.position.set(...a); cam.lookAt(...b); qs = 0; desenhar(); } };
+window.__polvo = { corrente, moverMar, mar, get sorteMar() { return sorteMar; }, set sorteMar(v) { sorteMar = v; }, aparelho, get eu() { return eu; }, get T() { return T; }, get estado() { return estado; }, get codigo() { return codigo; }, get cam() { return { y: camYaw, p: camPit }; }, get lupa() { return lupa; }, set cam(v) { camYaw = v.y; camPit = v.p; ctl.olhou = 0; }, r, cena, camera: cam, jogadores, predadores, cardumes, mundo, soltos, tintas, carcacas, novaCarcaca, baleias, rota, acoes, ctl, viv, L, avancar: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) simular(dt); }, get nivel() { return nivel; }, set nivel(v) { nivel = v; aplicaNivel(); tamanhoTela(); recife.atualizar(eu.c.p, true, camP, camYaw, 1.2); }, pintar: () => { qs = 0; desenhar(); }, olhar: (a, b) => { cam.position.set(...a); cam.lookAt(...b); qs = 0; desenhar(); } };
