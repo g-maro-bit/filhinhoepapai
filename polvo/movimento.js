@@ -42,7 +42,7 @@ export function passoCorpo(c, quer, dt, mundo) {
   if (ar) c.v.y -= 9 * dt;
   c.p.addScaledVector(c.v, dt);
   // limites: chão, pedras, superfície e borda do mapa
-  if (c.chao > .2 && c.turbo < 0) { const alvo = (mix(.42, .27, c.assenta) - .10 * c.camo * c.assenta + .30 * c.fecha) * c.s, k = c.chao * Math.min(1, dt * 8); c.p.addScaledVector(c.n, lim(alvo - mundo.campo(viz, c.p.x, c.p.y, c.p.z), -.5, .5) * k); const vn = c.v.dot(c.n); c.v.addScaledVector(c.n, -vn * k); }
+  if (c.chao > .2 && c.turbo < 0) { const alvo = (mix(.42, .27, c.assenta) - .10 * c.camo * c.assenta + .12 * c.fecha) * c.s, k = c.chao * Math.min(1, dt * 8); c.p.addScaledVector(c.n, lim(alvo - mundo.campo(viz, c.p.x, c.p.y, c.p.z), -.5, .5) * k); const vn = c.v.dot(c.n); c.v.addScaledVector(c.n, -vn * k); }
   mundo.colide(c.p, mix(.42, .20, c.chao) * c.s, c.v);
   const h = mundo.alt(c.p.x, c.p.z), min = h + mix(.34, .20, c.chao) * c.s; if (c.p.y < min) { c.p.y += (min - c.p.y) * Math.min(1, dt * 14); if (c.v.y < 0) c.v.y = 0; }
   const teto = Math.max(-.14 * c.s, h + .34 * c.s); if (c.p.y > teto) { c.p.y = teto; if (c.v.y > 0) c.v.y = 0; }
@@ -72,7 +72,7 @@ export class Bracos {
   constructor(sem = 1) {
     const r = rng(sem); this.k = Array.from({ length: 8 }, () => ({ f: r() * 6.28, g: r() * 6.28, d: (r() - .5) * .45, fr: 1.6 + r() * .8, am: .35 + r() * .35, l: r() < .5 ? -1 : 1, cu: 1.3 + r() * 1.6, ini: LR * (.40 + r() * .18), w: .8 + r() * .5, at: r() * .45 }));
     this.n = Array.from({ length: 8 }, () => Array.from({ length: N }, () => new Vector3())); this.novo = true; this.corte = new Float32Array(8).fill(9);
-    this.dados = new Float32Array(M * 24 * 4); this.cap = null; this.mastiga = 0; this.gruda = new Float32Array(8); this.nLivre = new Vector3(); this.nn = Array.from({ length: 8 }, () => Array.from({ length: N }, () => new Vector3(0, 1, 0))); this.sp = new Vector3(); this.sn = new Vector3(); this.st = new Vector3(); this.pAnt = new Vector3(); this.passeio = 0; this.loc = Array.from({ length: N }, () => new Vector3());
+    this.dados = new Float32Array(M * 24 * 4); this.cap = null; this.mastiga = 0; this.quem = -1; this.gruda = new Float32Array(8); this.nLivre = new Vector3(); this.nn = Array.from({ length: 8 }, () => Array.from({ length: N }, () => new Vector3(0, 1, 0))); this.sp = new Vector3(); this.sn = new Vector3(); this.st = new Vector3(); this.pAnt = new Vector3(); this.passeio = 0; this.loc = Array.from({ length: N }, () => new Vector3());
   }
   // pose desejada do braço i, em espaço do corpo
   #pose(i, c, L) {
@@ -89,14 +89,14 @@ export class Bracos {
         const cr = k.d * passo(0, .8, S) + k.am * Math.sin(S * k.fr + k.f - this.passeio * .9 + Math.sin(t * .35 + k.g) * .5) * passo(.1, 1.1, S) + k.l * enrola(S, k.cu * (.75 + .25 * Math.sin(t * .45 + k.f)), k.ini);
         sub = mix(sub, cs, c.chao); ru = mix(ru, cr, c.chao);
       }
-      if (c.fecha > .01) { const g = c.fecha; sub = mix(sub, -.35 - 2.35 * passo(0, 1.35, S) - .7 * passo(1.2, 2.9, S) + .16 * Math.sin(t * 9 - S * 3 + k.f) * passo(.4, 1.5, S), g); ru = mix(ru, k.d * .4 + .25 * k.l * passo(1, 3, S), g); } // fecha tudo em volta da boca
+      if (c.fecha > .01 && i === this.quem) { const g = c.fecha; sub = mix(sub, -.35 - 2.35 * passo(0, 1.35, S) - .7 * passo(1.2, 2.9, S) + .16 * Math.sin(t * 9 - S * 3 + k.f) * passo(.4, 1.5, S), g); ru = mix(ru, k.d * .4 + .25 * k.l * passo(1, 3, S), g); } // só o braço que pegou o peixe fica dobrado na boca; os outros seguem soltos
       if (c.casa > .01) { const g = passo(k.at, k.at + .55, c.casa); sub = mix(sub, (i === 0 || i === 7 ? -.9 - 2.7 * S : -1.45 + 3.0 * S) + .30 * Math.sin(t * .7 + k.f + S), g); ru = mix(ru, k.d * .6 + k.l * .30 * S + .15 * Math.sin(t * .5 + k.g), g); } // na toca: braços enrolados em volta
       const hh = h0 + ru, cp = Math.cos(sub); x += Math.sin(hh) * cp * dS; y += Math.sin(sub) * dS; z += Math.cos(hh) * cp * dS;
     }
   }
   // no chão: cada braço caminha pela superfície a partir do corpo; se encontra uma pedra, sobe por ela
   #solo(i, c, L, mundo) {
-    const k = this.k[i], t = c.tempo, dS = LR / (N - 1), ds = dS * c.s, p = this.sp.copy(L[0]), n = mundo.normal(c.viz, p.x, p.y, p.z, .15, this.sn), d = this.st.set(DIR[i][0], 0, DIR[i][1]).applyQuaternion(c.q), W = c.chao * (1 - .85 * c.fecha) * (1 - passo(k.at, k.at + .55, c.casa)), d0 = Math.max(0, mundo.campo(c.viz, p.x, p.y, p.z)), pas = Math.max(0, Math.sin(this.passeio * 2.1 + i * 2.4)), anda = passo(.1, .8, c.v.length());
+    const k = this.k[i], t = c.tempo, dS = LR / (N - 1), ds = dS * c.s, p = this.sp.copy(L[0]), n = mundo.normal(c.viz, p.x, p.y, p.z, .15, this.sn), d = this.st.set(DIR[i][0], 0, DIR[i][1]).applyQuaternion(c.q), W = c.chao * (i === this.quem ? 1 - .85 * c.fecha : 1) * (1 - passo(k.at, k.at + .55, c.casa)), d0 = Math.max(0, mundo.campo(c.viz, p.x, p.y, p.z)), pas = Math.max(0, Math.sin(this.passeio * 2.1 + i * 2.4)), anda = passo(.1, .8, c.v.length());
     const cr = (S) => k.d * passo(0, .8, S) + k.am * Math.sin(S * k.fr + k.f - this.passeio * .9 + Math.sin(t * .35 + k.g) * .5) * passo(.1, 1.1, S) + k.l * enrola(S, k.cu * (.85 + .35 * c.assenta + .25 * Math.sin(t * .45 + k.f)), k.ini); let a = cr(0); this.gruda[i] = W; const x = d.dot(n); d.addScaledVector(n, -x); if (d.lengthSq() < .05) d.set(DIR[i][1], 0, -DIR[i][0]).applyQuaternion(c.q).addScaledVector(n, -d.dot(n)); d.normalize();
     for (let j = 1; j < N; j++) {
       const S = j * dS, b = cr(S); d.applyAxisAngle(n, b - a); a = b; p.addScaledVector(d, ds);
@@ -108,7 +108,7 @@ export class Bracos {
   capturar(c, alvo, { raioPeixe = .13, dura = .95 } = {}) {
     const a = _d.copy(alvo).sub(c.p).applyQuaternion(_q.copy(c.q).invert()), an = Math.atan2(a.x, a.z); let I = 0, b = 9;
     for (let i = 0; i < 8; i++) { if (this.corte[i] < LR * .9) continue; const d = Math.abs(((i + .5) * Math.PI / 4 - an + Math.PI * 5) % (Math.PI * 2) - Math.PI); if (d < b) { b = d; I = i; } }
-    if (b === 9) return null; return this.cap = { i: I, t: 0, dura, alvo: new Vector3().copy(alvo), rp: raioPeixe / c.s, centro: new Vector3().copy(alvo), preso: 0, vol: 0, peso: 0, fim: false };
+    if (b === 9) return null; this.quem = I; return this.cap = { i: I, t: 0, dura, alvo: new Vector3().copy(alvo), rp: raioPeixe / c.s, centro: new Vector3().copy(alvo), preso: 0, vol: 0, peso: 0, fim: false };
   }
   #laco(c, L) { // curva elegante até o alvo, laço em volta do peixe e volta dobrada até a boca
     const q = this.cap, u = q.t / q.dura, f = (a, b) => passo(a, b, u), ext = f(0, .29) ** .7, enl = f(.27, .45), vol = f(.54, .90); q.preso = f(.38, .46); q.vol = vol; q.peso = f(0, .10) * (1 - f(.93, 1));
@@ -145,7 +145,7 @@ export class Bracos {
     _mov.copy(c.p).sub(this.pAnt); if (_mov.length() > 4) { this.novo = true; } this.pAnt.copy(c.p); const seg = LR / (N - 1) * c.s, L = this.loc;
     for (let i = 0; i < 8; i++) {
       const n = this.n[i]; this.#pose(i, c, L); for (let j = 0; j < N; j++) L[j].multiplyScalar(c.s).applyQuaternion(c.q).add(c.p); this.gruda[i] = 0; if (c.abraco) this.#abraca(i, c, L); if (c.chao > .02 && mundo && c.viz) this.#solo(i, c, L, mundo);
-      const preso = c.chao * (1 - c.fecha) * passo(.3, .9, c.v.length()) * (1 - passo(-.1, .4, Math.sin(this.passeio * 2.1 + i * 2.4))); // ventosas grudadas: o braço fica enquanto o corpo passa
+      const preso = c.chao * (i === this.quem ? 1 - c.fecha : 1) * passo(.3, .9, c.v.length()) * (1 - passo(-.1, .4, Math.sin(this.passeio * 2.1 + i * 2.4))); // ventosas grudadas: o braço fica enquanto o corpo passa
       if (this.novo) { for (let j = 0; j < N; j++) n[j].copy(L[j]); }
       else {
         const rijo = c.abraco ? 6 : c.turbo >= 0 ? 3.4 : c.esp > .1 ? 2.5 : 1;
