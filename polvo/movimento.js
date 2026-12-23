@@ -20,9 +20,18 @@ const _d = new Vector3(), _e = new Euler(), _q = new Quaternion(), _q2 = new Qua
 // quer: Vector3 com a direção desejada (tamanho 0..1) já no mundo
 // porta, escotilha ou rombo do navio bem à frente: nada por ali em vez de subir na parede
 function passagem(c, quer, mundo) { const n = mundo.nav, p = c.p, s = c.s, l = quer.length() || 1; if (n.dist(p.x, p.y, p.z) > 1.6 * s) return false; for (const k of [.5, 1, 1.5, 2]) { const t = k * s / l; if (n.dist(p.x + quer.x * t, p.y + quer.y * t, p.z + quer.z * t) < .40 * s) return false; } return true; }
+// arremesso: saiu do convés pelo ar (pulo ou paulada). Só a gravidade manda, até cair na água (ou de volta no navio, se foi pulo)
+export const G_VOO = 12;
+export function voar(c, v, longo = false) { c.voo = .001; c.vooLongo = longo; c.v.copy(v); c.turbo = -1; c.bordo = c.ar = false; }
+function passoVoo(c, dt, mundo) {
+  c.voo += dt; c.tempo += dt; c.v.y -= G_VOO * dt; c.p.addScaledVector(c.v, dt); c.viz = mundo.vizinhos(c.p.x, c.p.z); c.chao *= Math.exp(-dt * 9); c.nado *= Math.exp(-dt * 9); c.assenta = 0; c.d = 9; c.movel = mundo.moveis.length ? mundo.movel(c.p.x, c.p.y, c.p.z) : 99; c.n.lerp(EY, Math.min(1, dt * 6)).normalize();
+  _q.setFromEuler(_e.set(.9 * Math.sin(Math.min(3, c.voo * 2.2)), c.rumo, 0, 'YXZ')); c.q.slerp(_q, 1 - Math.exp(-dt * 7)); c.sopro += (.08 - c.sopro) * Math.min(1, dt * 8); c.abre = 1.1; passoMole(c, dt);
+  const h = mundo.alt(c.p.x, c.p.z); if (c.p.y < h + .3 * c.s) { c.p.y = h + .3 * c.s; c.voo = 0; } else if (c.p.y < -.35) { c.voo = 0; c.mergulhou = true; c.v.multiplyScalar(.5); } else if (!c.vooLongo && c.v.y < 0 && c.movel < .4 * c.s) { c.voo = 0; c.v.set(0, 0, 0); }
+}
 export function passoCorpo(c, quer, dt, mundo) {
-  c.tempo += dt; const mag = Math.min(1, quer.length()), vmax = 4.0 + 1.6 * c.s, viz = c.viz = mundo.vizinhos(c.p.x, c.p.z), alto = c.d = mundo.campo(viz, c.p.x, c.p.y, c.p.z), ar = c.p.y > -.18 && mundo.alt(c.p.x, c.p.z) > -.5;
-  c.ar = ar;
+  if (c.voo) return passoVoo(c, dt, mundo);
+  c.tempo += dt; const mag = Math.min(1, quer.length()), vmax = 4.0 + 1.6 * c.s, viz = c.viz = mundo.vizinhos(c.p.x, c.p.z), alto = c.d = mundo.campo(viz, c.p.x, c.p.y, c.p.z), pir = mundo.pirata ? mundo.pirata.dist(c.p.x, c.p.y, c.p.z) : 99, bordo = c.p.y > -.18 && pir < (c.bordo ? 1.3 : .9) * c.s, ar = bordo || c.p.y > -.18 && mundo.alt(c.p.x, c.p.z) > -.5;
+  if (c.bordo && !bordo && c.p.y > .3) { voar(c, _d.copy(c.v)); return passoVoo(c, dt, mundo); } c.ar = ar; c.bordo = bordo; // a bordo do navio pirata: fora d'água, mas as ventosas seguram até na parede
   if (c.turbo >= 0) { // turbo: abre, contrai tudo de uma vez e dispara
     const a = c.turbo; c.turbo += dt; if (a < TURBO.prepara) c.v.addScaledVector(c.dirTurbo, -3 * dt); else if (a < TURBO.prepara + TURBO.fecha) c.v.addScaledVector(c.dirTurbo, (10.5 + 5 * c.s) / TURBO.fecha * dt);
     if (mag > .1 && a > .4) { const l = c.v.length(); _d.copy(quer).normalize(); c.v.addScaledVector(_d, 5 * dt).setLength(l); }
@@ -30,7 +39,7 @@ export function passoCorpo(c, quer, dt, mundo) {
   }
   const tb = c.turbo >= TURBO.prepara;
   // no chão: anda com os braços; longe dele: nada em pulsos
-  const perto = alto < (c.chao > .4 ? .95 * c.s + .3 : .55 * c.s + .12), querNadar = quer.y > .25 || (mag > .1 && !perto) || c.turbo >= 0 || (mag > .1 && passagem(c, quer, mundo));
+  const perto = alto < (c.chao > .4 ? .95 * c.s + .3 : .55 * c.s + .12), querNadar = !bordo && (quer.y > .25 || (mag > .1 && !perto) || c.turbo >= 0 || (mag > .1 && passagem(c, quer, mundo)));
   c.chao += ((perto && !querNadar ? 1 : 0) - c.chao) * (1 - Math.exp(-dt * 5)); if (alto < 3 * c.s) mundo.normal(viz, c.p.x, c.p.y, c.p.z, .16 + .2 * c.s, _n); else _n.set(0, 1, 0); if (_n.y < -.2) _n.setY(-.2).normalize(); c.n.lerp(_n, 1 - Math.exp(-dt * 6.5)).normalize();
   c.assenta += ((c.chao > .5 && (mag < .1 || c.camo > .5) ? (mag < .1 ? 1 : .5) : 0) - c.assenta) * (1 - Math.exp(-dt * 1.6)); if (ar) c.chao += (1 - c.chao) * Math.min(1, dt * 8);
   const nd = querNadar && !ar ? (c.turbo >= 0 ? 1 : passo(.05, .5, mag)) : 0; if (nd > .4 && c.nado < .15 && c.turbo < 0) c.fase = .44; c.nado += (nd - c.nado) * (1 - Math.exp(-dt * (nd > c.nado ? 7 : 1.8)));
@@ -39,17 +48,17 @@ export function passoCorpo(c, quer, dt, mundo) {
   // o arrasto é em relação à água: quem nada solto vai junto com a corrente; no chão as ventosas seguram. Leva só uma parte, para não roubar o controle: menos ainda quando o jogador está mandando
   const leva = (ar ? 0 : mag > .05 ? .20 : .32) * (1 - c.chao) * (1 - Math.exp(-freio * dt)); c.v.multiplyScalar(Math.exp(-freio * dt)).addScaledVector(c.agua, leva);
   _qs.setFromUnitVectors(EY, c.n); _dir.copy(quer); if (c.chao > .3 && mag > .02) { _dir.y = 0; _dir.setLength(mag).applyQuaternion(_qs); } // no chão e na pedra, "para a frente" acompanha a superfície
-  if (mag > .02 && c.turbo < 0) c.v.addScaledVector(_dir, vmax * freio * mix(Math.max(empurrao(c.fase), 1.25 * (1 - passo(-.1, .75, _dir.dot(c.v) / Math.max(.3, c.v.length()) / mag))), c.ar ? .33 : .60, c.chao) * f * dt);
+  if (mag > .02 && c.turbo < 0) c.v.addScaledVector(_dir, vmax * freio * mix(Math.max(empurrao(c.fase), 1.25 * (1 - passo(-.1, .75, _dir.dot(c.v) / Math.max(.3, c.v.length()) / mag))), bordo ? .52 : c.ar ? .33 : .60, c.chao) * f * dt);
   if (c.nado > .3 && mag > .1 && c.turbo < 0 && !ar && Math.abs(quer.y) > .15 && c.v.y * quer.y < .4) c.v.y += (quer.y * vmax * .7 - c.v.y) * (1 - Math.exp(-dt * 3.5)); // mudou entre subir e descer: obedece logo
   c.movel = mundo.moveis.length ? mundo.movel(c.p.x, c.p.y, c.p.z) : 99; const nela = c.movel < 2.6 * c.s; // pertinho da baleia
   if (mag < .05 && c.turbo < 0 && nela) c.v.addScaledVector(_n, c.movel > .36 * c.s ? -2.6 * dt : 0); else if (mag < .05 && c.turbo < 0) c.v.y -= (alto < 2.4 * c.s && alto > .36 * c.s ? .55 : 0) * dt; // desce e pousa de leve
-  if (ar) c.v.y -= 9 * dt;
+  if (ar && !bordo) c.v.y -= 9 * dt;
   { const l = c.v.length() * dt, n = l > .14 && mundo.nav.dist(c.p.x, c.p.y, c.p.z) < 2.4 ? Math.ceil(l / .14) : 1; for (let i = 0; i < n; i++) { c.p.addScaledVector(c.v, dt / n); if (n > 1) mundo.nav.colide(c.p, .30 * c.s, c.v); } }
   // limites: chão, pedras, superfície e borda do mapa
   if (c.chao > .2 && c.turbo < 0) { const alvo = (mix(.42, .27, c.assenta) - .10 * c.camo * c.assenta + .12 * c.fecha) * c.s, k = c.chao * Math.min(1, dt * 8); c.p.addScaledVector(c.n, lim(alvo - mundo.campo(viz, c.p.x, c.p.y, c.p.z), -.5, .5) * k); const vn = c.v.dot(c.n); c.v.addScaledVector(c.n, -vn * k); }
   mundo.colide(c.p, mix(.42, .20, c.chao) * c.s, c.v);
   const h = mundo.alt(c.p.x, c.p.z), min = h + mix(.34, .20, c.chao) * c.s; if (c.p.y < min) { c.p.y += (min - c.p.y) * Math.min(1, dt * 14); if (c.v.y < 0) c.v.y = 0; }
-  const teto = Math.max(-.14 * c.s, h + .34 * c.s); if (c.p.y > teto && c.movel > .9 * c.s) { c.p.y = Math.max(teto, c.p.y - (c.p.y > teto + .5 ? 7 * dt : 1)); /* saiu do dorso da baleia fora da água: cai no mar */ if (c.v.y > 0) c.v.y = 0; }
+  const teto = Math.max(-.14 * c.s, h + .34 * c.s); if (c.p.y > teto && !bordo && c.movel > .9 * c.s) { c.p.y = Math.max(teto, c.p.y - (c.p.y > teto + .5 ? 7 * dt : 1)); /* saiu do dorso da baleia fora da água: cai no mar */ if (c.v.y > 0) c.v.y = 0; }
   const R = Math.hypot(c.p.x, c.p.z), B = 285; if (R > B) { const k = (R - B) * 1.2 * dt; c.v.x -= c.p.x / R * k * 4; c.v.z -= c.p.z / R * k * 4; }
   // orientação: a cabeça vai na frente quando nada; em pé quando para ou anda
   const vh = Math.hypot(c.v.x, c.v.z), ref = c.turbo >= 0 ? c.dirTurbo : mag > .1 ? quer : null; let al = c.rumo;
