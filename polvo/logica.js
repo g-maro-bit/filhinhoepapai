@@ -95,10 +95,12 @@ export function lugarBaleia(rota, i, t, o) { // a primeira passa perto da casa d
 export function bocaBaleia(i, t, o) { // de vez em quando abre a boca, a garganta incha de água com plâncton, e ela fecha e filtra devagar
   const P = 48; let u = (((t + i * 19 + 10) % P) + P) % P; o.abre = passo(0, 2.4, u) * (1 - passo(5.4, 8, u)); o.papo = passo(1, 5, u) * (1 - passo(8.5, 18, u)); o.tg = u > P - 14 ? u - P : u; return o;
 }
-// desvio de fuga: soma a um peixe conforme os polvos por perto ({x,y,z,vel,camo,toca})
+// desvio de fuga: soma a um peixe conforme os polvos por perto ({x,y,z,vel,camo,toca,alc})
+// sem camuflagem ele percebe o polvo antes de o braço alcançar (nadando rápido, de mais longe ainda); camuflado, o polvo passa despercebido
 // agua: a corrente empurra o cardume para o lado e ele volta quando ela afrouxa
+export const FUGA = 12;
 export function fugir(f, x, y, z, polvos, foge, dt, agua = null) {
-  let ax = 0, ay = 0, az = 0; for (const o of polvos) { if (o.toca) continue; const dx = x + f.x - o.x, dy = y + f.y - o.y, dz = z + f.z - o.z, d = Math.hypot(dx, dy, dz) || 1, r = o.camo ? .5 : foge * (.75 + Math.min(1.1, o.vel * .16)); if (d < r) { const k = (1 - d / r) * 22 / d; ax += dx * k; ay += dy * k * .5; az += dz * k; } }
+  let ax = 0, ay = 0, az = 0; for (const o of polvos) { if (o.toca) continue; const dx = x + f.x - o.x, dy = y + f.y - o.y, dz = z + f.z - o.z, d = Math.hypot(dx, dy, dz) || 1, r = o.camo ? .5 : (o.alc || 2) + foge * (.5 + Math.min(1.7, o.vel * .19)); if (d < r) { const k = (o.camo ? 1 - d / r : Math.min(1, 1.6 * (1 - d / r))) * FUGA * foge / d; ax += dx * k; ay += dy * k * .5; az += dz * k; } }
   const wx = agua ? agua.x * 1.7 : 0, wy = agua ? agua.y * 1.7 : 0, wz = agua ? agua.z * 1.7 : 0; f.vx = (f.vx + (ax + wx) * dt - f.x * 1.1 * dt) * Math.exp(-1.6 * dt); f.vy = (f.vy + (ay + wy) * dt - f.y * 1.1 * dt) * Math.exp(-1.6 * dt); f.vz = (f.vz + (az + wz) * dt - f.z * 1.1 * dt) * Math.exp(-1.6 * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; return Math.hypot(ax, ay, az);
 }
 

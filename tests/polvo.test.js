@@ -123,6 +123,10 @@ test('baleias: duas, dão a volta no mapa por água funda sem encostar no chão,
   for (let t = 0; t < volta; t += .5) { L.lugarBaleia(r, 0, t, o); L.lugarBaleia(r, 0, t + .5, q); const v = Math.hypot(q.x - o.x, q.z - o.z) / .5; assert.ok(v > 1.3 && v < 2.1, `velocidade ${v} em ${t}`); assert.ok(o.y < -2.5 && o.y - mundo.topo(o.x, o.z) > 3, `${t}: ${o.y}`); assert.ok(o.dx * q.dx + o.dz * q.dz > .99); for (const k of [-6.5, 0, 6.5]) assert.ok(mundo.nav.dist(o.x + o.dx * k, o.y + o.dy * k, o.z + o.dz * k) > 6, `perto demais do navio em ${t}`); quad.add((o.x > 0) * 2 + (o.z > 0)); L.lugarBaleia(r, 1, t, q); menor = Math.min(menor, Math.hypot(q.x - o.x, q.z - o.z)); }
   assert.equal(quad.size, 4); assert.ok(menor > 150, `as duas quase juntas: ${menor}`); let abriu = 0, n = 0; for (let t = 0; t < 960; t += .2) { L.bocaBaleia(0, t, o); n++; if (o.abre > .5) abriu++; } assert.ok(abriu > n * .05 && abriu < n * .25);
 });
+test('camuflado passa despercebido; sem camuflagem o peixe foge antes de o braço alcançar', () => {
+  const chega = (camo, k = 'amarelo', s = .8) => { const alc = L.alcance(s), f = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; let x = 9, susto = 0; for (let t = 0; t < 6; t += DT) { const d = x - f.x; if (d < alc * .97) return { t, susto }; x -= 4 * DT; susto = Math.max(susto, L.fugir(f, 0, 0, 0, [{ x, y: 0, z: 0, vel: 4, camo, toca: false, alc }], L.PEIXES[k].foge, DT)); } return { t: 99, susto }; };
+  for (const k in L.PEIXES) { const a = chega(true, k), b = chega(false, k); assert.equal(a.susto, 0); assert.ok(b.susto > 3 && b.t > a.t + .3, `${k}: ${a.t} ${b.t}`); } assert.ok(chega(false, 'papagaio').t > 5);
+});
 test('comer a carcaça inteira vale um pouco mais que o tubarão de antes', () => { const t = B.PREMIO + B.MORDIDAS * B.NACO; assert.ok(t > 1 && t < 1.3, t); });
 
 test('voltar do aplicativo: o convidado nunca entra duas vezes, e a sala não recomeça', async () => {
