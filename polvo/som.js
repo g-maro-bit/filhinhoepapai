@@ -23,7 +23,16 @@ function criarAmbiente(arquivo) {
 }
 let ult = -1; // fora: cabeça fora d'água · costa: 1 = na areia, 0 = mar aberto
 export function ambiente(fora, costa, vol = 1) { if (!A || !amb || A.state !== 'running') return; const n = A.currentTime; if (n - ult > .1) { ult = n; amb.vai(fora ? 1 : 0, costa, vol); } }
+// Turbo: um empurrão de água abafado e poucas bolhas graves e macias. Três jeitos sorteados, nunca o mesmo duas vezes seguidas; nada sai idêntico
+const varia = (v, k = .15) => v * (1 - k + Math.random() * 2 * k);
+const borbulha = (f, vol, em, t = .11) => { if (!A) return; const n = A.currentTime + varia(em, .12), o = A.createOscillator(), g = A.createGain(); t = varia(t); f = varia(f, .12); o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(f * 1.45, n + t); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(varia(vol, .25), n + t * .25); g.gain.linearRampToValueAtTime(0, n + t); o.connect(g).connect(SAI); o.start(n); o.stop(n + t + .02); };
+let ultTurbo = -1;
+export const TURBOS = [
+  () => { sopro(varia(.9), 520, 170, .78, .6); [[300, .115, .12], [390, .103, .24], [340, .081, .40], [460, .057, .58]].forEach(([f, v, em]) => borbulha(f, v, em)); }, // jato que se desfaz em bolhas
+  () => { sopro(varia(1.1), 260, 420, .69, .7); [[230, .138, .20, .16], [280, .103, .46, .14]].forEach((b) => borbulha(...b)); }, // empurrão comprido, duas bolhas grandes
+  () => { sopro(varia(.7), 680, 210, .64, .6); [[420, .069, .10, .07], [520, .064, .17, .07], [460, .057, .25, .07], [590, .046, .34, .06], [500, .037, .45, .06]].forEach((b) => borbulha(...b)); }, // arrancada curta, rastro de bolhinhas
+];
 export const som = {
   bolha: (n = 4) => { for (let i = 0; i < n; i++) tom(300 + Math.random() * 500, 900 + Math.random() * 900, .07, .05, 'sine', i * .05 + Math.random() * .05); },
-  turbo: () => { sopro(.7, 1100, 160, .5); som.bolha(6); }, tinta: () => sopro(.9, 420, 90, .55, .6), aperta: () => { tom(140 + Math.random() * 60, 70, .10, .26, 'triangle'); }, rugido: () => { tom(95, 42, .7, .4, 'sawtooth'); sopro(.6, 200, 70, .4, .7); }, mordida: () => { tom(260, 60, .16, .4, 'square'); sopro(.22, 1800, 200, .5); }, bote: () => sopro(.28, 300, 1500, .22, 1.2), pegou: () => { tom(180, 90, .12, .3); som.bolha(3); }, comeu: () => { tom(330, 520, .10, .14); tom(500, 760, .12, .12, 'sine', .09); }, toca: () => { sopro(.8, 220, 520, .25, 2.5); som.bolha(3); }, dor: () => { tom(150, 60, .35, .4, 'triangle'); sopro(.3, 700, 200, .3); }, cresceu: () => [392, 494, 587, 784].forEach((f, i) => tom(f, f, .35, .10, 'triangle', i * .11)), perigo: () => { tom(70, 62, .5, .35); tom(74, 64, .5, .3, 'sine', .55); },
+  turbo: () => { let i; do i = Math.random() * TURBOS.length | 0; while (i === ultTurbo); ultTurbo = i; TURBOS[i](); }, tinta: () => sopro(.9, 420, 90, .55, .6), aperta: () => { tom(140 + Math.random() * 60, 70, .10, .26, 'triangle'); }, rugido: () => { tom(95, 42, .7, .4, 'sawtooth'); sopro(.6, 200, 70, .4, .7); }, mordida: () => { tom(260, 60, .16, .4, 'square'); sopro(.22, 1800, 200, .5); }, bote: () => sopro(.28, 300, 1500, .22, 1.2), pegou: () => { tom(180, 90, .12, .3); som.bolha(3); }, comeu: () => { tom(330, 520, .10, .14); tom(500, 760, .12, .12, 'sine', .09); }, toca: () => { sopro(.8, 220, 520, .25, 2.5); som.bolha(3); }, dor: () => { tom(150, 60, .35, .4, 'triangle'); sopro(.3, 700, 200, .3); }, cresceu: () => [392, 494, 587, 784].forEach((f, i) => tom(f, f, .35, .10, 'triangle', i * .11)), perigo: () => { tom(70, 62, .5, .35); tom(74, 64, .5, .3, 'sine', .55); },
 };
