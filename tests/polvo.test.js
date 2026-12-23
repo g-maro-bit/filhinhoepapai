@@ -37,9 +37,16 @@ test('captura: o laço chega no peixe, prende e termina na boca', () => {
   const c = altoMar(), br = new Bracos(4); roda(c, new Vector3(), 30, br); const alvo = c.p.clone().add(new Vector3(1.2, .4, .9)), q = br.capturar(c, alvo); let perto = 9; for (let i = 0; i < 60 && !q.fim; i++) { br.atualizar(c, DT, mundo); if (q.t / q.dura > .46 && q.t / q.dura < .54) perto = Math.min(perto, q.centro.distanceTo(alvo)); }
   assert.ok(q.fim && br.cap === null); assert.ok(perto < .25, `errou o peixe por ${perto}`); assert.ok(q.centro.distanceTo(c.p) < .6 * c.s + .2, 'não levou à boca'); roda(c, new Vector3(), 5, br);
 });
-test('come, cresce e libera peixes maiores', () => {
-  const o = L.novoPolvo(); assert.ok(!L.podePegar(o, 'papagaio') || L.PEIXES.papagaio.fase === 0); let n = 0; while (L.faseDe(o.comeu) < 3 && n++ < 500) L.comer(o, 8); assert.ok(n > 15 && n < 200); for (const k in L.PEIXES) assert.ok(L.podePegar(o, k)); assert.ok(L.tamanho(o.comeu) > L.tamanho(0) * 2);
+test('cada fase é bem mais difícil que a anterior, e pede presas maiores', () => {
+  const conta = (alvo, val, fase) => { const o = L.novoPolvo(); o.comeu = L.PASSOS[alvo - 1]; let n = 0; while (L.faseDe(o.comeu) < alvo && n++ < 5000) L.comer(o, val, fase); return n; }; const a = conta(1, 10, 0), b = conta(2, 28, 1), c = conta(3, 45, 2), t = conta(3, 130, 2);
+  assert.ok(a >= 7 && a <= 12 && b >= a * 1.3 && c > b * 2, `${a} ${b} ${c}`); assert.ok(t >= 9 && t <= 14); assert.ok(conta(2, 10, 0) > 80, 'peixinho não pode levar a adulto fácil'); assert.ok(conta(3, 28, 1) > 120);
+  const o = L.novoPolvo(); assert.ok(L.podePegar(o, 'caranguejo') && !L.podePegar(o, 'papagaio') && !L.podeCacar(o, 'moreia')); o.comeu = L.PASSOS[2]; assert.ok(L.podeCacar(o, 'tubarao') && !L.podeCacar(o, 'branco')); o.comeu = L.PASSOS[3]; for (const k in L.PREDADORES) assert.ok(L.podeCacar(o, k)); for (let f = 0; f < 4; f++) assert.equal(L.faseTam(L.tamanho(L.PASSOS[f])), f);
+  for (let v = 0, m = 0; v < 1900; v += 5) { assert.ok(L.tamanho(v) >= m); m = L.tamanho(v); }
 });
+test('há muitos predadores, de vários tipos, e nenhum em cima da toca', () => {
+  const l = L.criarPredadores(mundo); for (const k in L.PREDADORES) assert.ok(l.filter((p) => p.k === k).length >= Math.min(3, L.PREDADORES[k].q), k); assert.ok(l.length > 50); for (const p of l) assert.ok(Math.hypot(p.x - mundo.inicio.x, p.z - mundo.inicio.z) > 40);
+});
+test('caranguejos andam no chão', () => { const c = L.criarCardumes(mundo).find((q) => q.k === 'caranguejo'), o = {}; for (let t = 0; t < 60; t += 3) { L.lugarPeixe(c, 0, t, mundo, o); assert.ok(Math.abs(o.y - mundo.topo(o.x, o.z)) < .2); } });
 test('poderes recarregam, e a camuflagem liga e desliga', () => {
   const o = L.novoPolvo(); for (const k of ['turbo', 'tinta', 'braco']) { assert.ok(L.usar(o, k)); assert.ok(!L.usar(o, k)); } for (let i = 0; i < 700; i++) L.passar(o, .05); for (const k of ['turbo', 'tinta', 'braco']) assert.ok(L.usar(o, k)); L.usar(o, 'camo'); assert.ok(o.camo > 0); L.usar(o, 'camo'); assert.equal(o.camo, 0);
 });
@@ -73,5 +80,5 @@ test('rasteja rápido na água e devagar na areia seca', () => {
   const anda = (x, z, y) => { const c = novoCorpo(x, y, z), d = new Vector3(-x, 0, -z).normalize(); let m = 0; for (let i = 0; i < 45; i++) { passoCorpo(c, d, DT, mundo); if (i > 25) m = Math.max(m, Math.hypot(c.v.x, c.v.z)); } return m; }; let x = mundo.inicio.x, z = mundo.inicio.z; while (mundo.alt(x, z) < .3) { x *= .995; z *= .995; } const seco = anda(x, z, mundo.alt(x, z) + .2), i = mundo.inicio, molhado = anda(i.x, i.z, mundo.alt(i.x, i.z) + .25); assert.ok(seco < 1.8 && molhado > 2.2, `seco ${seco} molhado ${molhado}`);
 });
 test('obedece rápido quando muda de subir para descer', () => {
-  for (let f = 0; f < 5; f++) { const c = altoMar(), a = new Vector3(0, .57, .8), b = new Vector3(0, -.75, .65); roda(c, a, 30 + f * 9); const y = c.p.y; roda(c, b, 27); assert.ok(c.p.y < y - .3, `fase ${f}: ${c.p.y - y}`); }
+  for (let f = 0; f < 5; f++) { const c = novoCorpo(0, -9, 262), a = new Vector3(0, .57, .8), b = new Vector3(0, -.75, .65); roda(c, a, 30 + f * 9); const y = c.p.y; roda(c, b, 27); assert.ok(c.p.y < y - .3, `fase ${f}: ${c.p.y - y}`); }
 });
