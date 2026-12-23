@@ -153,3 +153,24 @@ test('há florestas de algas altas em volta de toda a ilha, sem tapar a casa nem
   assert.ok(k.some((d) => Math.hypot(d.x - i.x, d.z - i.z) < 25)); for (const d of k) { assert.ok(Math.hypot(d.x - i.x, d.z - i.z) > 5); const alto = 9 * d.e * (d.a || 1); assert.ok(d.y + alto < .3, 'alga fora da água'); }
   for (const t of mundo.tocas) assert.ok(!k.some((d) => Math.hypot(d.x - t.x - t.nx * 2.5, d.z - t.z - t.nz * 2.5) < 5));
 });
+const nav = mundo.nav, noNavio = (x, y, z) => nav.mundoDe(x, y, z);
+const caminho = (pontos, s) => { const c = novoCorpo(0, 0, 0); c.s = s; c.p.copy(noNavio(...pontos[0])); const d = new Vector3(); for (const q of pontos.slice(1)) { const alvo = noNavio(...q); let k = 0; for (; k < 420 && c.p.distanceTo(alvo) > .9; k++) { d.subVectors(alvo, c.p).normalize(); passoCorpo(c, d, DT, mundo); assert.ok(finito(c.p)); } assert.ok(k < 420, `tamanho ${s}: não chegou em ${q}, parou a ${c.p.distanceTo(alvo).toFixed(2)} m`); } return c; };
+test('dá para nadar pelo navio todo: cabine do capitão, passadiço, porões e máquinas, pequeno ou gigante', () => {
+  for (const s of [L.tamanho(0), 1, L.tamanho(1e6)]) {
+    caminho([[-6, 9.6, -4.6], [-4.2, 9.6, -2.3], [-1.6, 9.6, -2.3], [-1.6, 9.6, 2.2], [2.6, 10.3, 2]], s); // convés, porta, corredor, cabine
+    caminho([[-1.4, 9.7, -2.4], [-1.3, 13, -2.4], [1.2, 12.9, 0]], s); // escada até a roda do leme
+    caminho([[11.7, 14, 0], [11.7, 6.4, 0], [16, 2.8, -2.6], [20, 2.8, -2.6], [23, 6.4, 0], [23, 12, 0]], s); // porão 2, porta, porão 1 e para fora
+    caminho([[-11, 13.5, 0], [-11, 9.6, 0], [-8, 8, 0]], s); // clarabóia da casa de máquinas
+    caminho([[11, 3.6, 12], [11, 3.6, 4.6]], s); // pelo rombo do casco
+  }
+});
+test('as paredes do navio seguram o polvo, mesmo no turbo', () => {
+  for (const [a, b, lado] of [[[-1, 7, 10], [-1, 7, 0], 2], [[4, 7, -10], [4, 7, 0], 2], [[27.8, 12.4, 0], [27.8, 6, 0], 1]]) for (const s of [L.tamanho(0), 1.55]) { const c = novoCorpo(0, 0, 0); c.s = s; c.p.copy(noNavio(...a)); const d = noNavio(...b).sub(c.p).normalize(); for (let k = 0; k < 40; k++) { c.v.copy(d).multiplyScalar(16); passoCorpo(c, d, DT, mundo); } const q = c.p.clone().applyMatrix4(nav.mat.clone().invert()); assert.ok(lado === 1 ? q.y > 8.3 : Math.abs(q.z) > 5.9, `atravessou: ${q.toArray().map((v) => v.toFixed(1))}`); }
+});
+test('o navio fica no fundo, perto da casa, sem cobrir tocas, e dentro dele o chão é o da sala', () => {
+  const o = nav.o, i = mundo.inicio; assert.ok(mundo.alt(o.x, o.z) < -17); assert.ok(Math.hypot(o.x - i.x, o.z - i.z) < 90); for (const t of mundo.tocas) assert.ok(!nav.dentro(t.x, t.z)); const p = noNavio(2.6, 9.6, 2.2), h = mundo.piso(p.x, p.y, p.z); assert.ok(h < p.y && h > p.y - 2 && mundo.topo(p.x, p.z) > p.y + 2);
+});
+test('cofre secreto: fechado de todos os lados, só com um buraco menor que a cabeça e maior que o bico', () => {
+  const f = nav.fresta, [x0, x1, y0, y1, z0, z1] = f.sala; assert.ok(f.r > .05 * L.tamanho(1e6), 'o bico do gigante passa'); assert.ok(f.r < .4 * L.tamanho(0) + .05, 'a cabeça do filhote não passa sem se espremer');
+  for (let k = 0; k < 60; k++) { const a = k * 2.4, e = Math.asin(1 - 2 * (k + .5) / 60), c = novoCorpo(0, 0, 0); c.s = L.tamanho(0); c.p.copy(noNavio((x0 + x1) / 2, (y0 + y1) / 2 + .2, (z0 + z1) / 2)); const d = new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)); for (let i = 0; i < 40; i++) { c.v.copy(d).multiplyScalar(9); passoCorpo(c, d, DT, mundo); } const q = c.p.clone().applyMatrix4(nav.mat.clone().invert()); assert.ok(q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1 && q.z > z0 && q.z < z1, `fugiu: ${q.toArray().map((v) => v.toFixed(1))}`); }
+});

@@ -42,12 +42,14 @@ export function criarCardumes(mundo, sem = 77) {
   por('fuzileiro', [16, 26], 4, 30, 46, 7, [2, 5]); por('amarelo', [4, 8], 2.4, 16, 60, 3.5, [.6, 1.8]); por('cirurgiao', [4, 7], 3, 18, 56, 4, [.7, 2]); por('borboleta', [2, 3], 2.4, 16, 60, 2.6, [.5, 1.5]); por('palhaco', [2, 4], 2.4, 14, 50, .9, [.4, .8]); por('anjo', [1, 2], 4, 22, 44, 4, [.8, 2]); por('papagaio', [1, 3], 4, 22, 44, 5, [.8, 2]);
   por('caranguejo', [1, 3], 1.6, 20, 110, 2.2, [0, 0]);
   for (const [ang, d, k, n] of [[1.6, 5, 'caranguejo', 2], [3.3, 7, 'caranguejo', 2], [.9, 4, 'amarelo', 6], [2.4, 5, 'borboleta', 3], [4, 6, 'palhaco', 3], [5.4, 7, 'cirurgiao', 5]]) l.push({ k, n, x: mundo.inicio.x + Math.cos(ang) * d, z: mundo.inicio.z + Math.sin(ang) * d, alt: 1, rr: 2.4, w: .12, f: ang, s: 100 + n }); // sempre tem comida perto da toca
+  // moradores do naufrágio: três cardumes em volta e dois lá dentro (y fixo)
+  for (const [k, n, x, y, z, rr, f] of [['fuzileiro', 26, 12, 0, 2, 9, 1], ['cirurgiao', 7, -20, 0, 5, 6, 2], ['anjo', 2, 24, 0, -9, 4, 3], ['amarelo', 7, 11.7, 3.6, 0, 1.1, 4], ['borboleta', 3, -11, 8.9, 0, .5, 5]]) { const p = mundo.nav.mundoDe(x, y, z); l.push({ k, n, x: p.x, z: p.z, y: y ? p.y : undefined, alt: 2, rr, w: .12, f, s: 900 + f }); }
   let id = 0; for (const c of l) { const q = rng(c.s); c.id0 = id; id += c.n; c.p = Array.from({ length: c.n }, () => { const a = q() * 6.28, b = Math.sqrt(q()), e = c.n > 10 ? 1.7 : c.n > 3 ? .9 : .6; return { x: Math.cos(a) * b * e * 1.5, y: (q() - .5) * e, z: Math.sin(a) * b * e, f: q() * 6.28, w: .5 + q() * .6, t: .8 + q() * .4 }; }); } l.total = id; return l;
 }
 export function lugarPeixe(c, i, t, mundo, o) { // escreve o.x,y,z
-  if (c.k === 'caranguejo') { const p = c.p[i], a = c.f + p.f + c.w * .7 * (t + 2.6 * Math.sin(t * .38 + p.f)), R = c.rr * (.5 + p.w * .5); o.x = c.x + Math.cos(a) * R; o.z = c.z + Math.sin(a) * R; o.y = mundo.topo(o.x, o.z) + .08; return o; } // anda, para, anda
+  if (c.k === 'caranguejo') { const p = c.p[i], a = c.f + p.f + c.w * .7 * (t + 2.6 * Math.sin(t * .38 + p.f)), R = c.rr * (.5 + p.w * .5); o.x = c.x + Math.cos(a) * R; o.z = c.z + Math.sin(a) * R; o.y = mundo.topoPedra(o.x, o.z) + .08; return o; } // anda, para, anda
   const p = c.p[i], a = c.f + t * c.w * 2 / Math.max(1, c.rr * .45) + .5 * Math.sin(t * .13 + c.f * 3), R = c.rr * (1 + .35 * Math.sin(t * .09 + c.f)), ca = Math.cos(a), sa = Math.sin(a), d = p.x + .25 * Math.sin(t * p.w + p.f), e = p.z + .2 * Math.cos(t * p.w * .8 + p.f);
-  o.x = c.x + ca * (R + e) - sa * d * Math.sign(c.w); o.z = c.z + sa * (R + e) * .85 + ca * d * Math.sign(c.w); o.y = Math.min(-.35, mundo.topo(o.x, o.z) + c.alt + p.y + .15 * Math.sin(t * .7 * p.w + p.f)); return o;
+  o.x = c.x + ca * (R + e) - sa * d * Math.sign(c.w); o.z = c.z + sa * (R + e) * .85 + ca * d * Math.sign(c.w); o.y = Math.min(-.35, (c.y ?? mundo.topoLargo(o.x, o.z) + c.alt) + p.y + .15 * Math.sin(t * .7 * p.w + p.f)); return o;
 }
 // desvio de fuga: soma a um peixe conforme os polvos por perto ({x,y,z,vel,camo,toca})
 // agua: a corrente empurra o cardume para o lado e ele volta quando ela afrouxa
@@ -75,7 +77,7 @@ export function passoPredador(p, alvos, iscas, nuvens, dt, mundo, agua = null) {
   if (p.est === 'tonto') { p.a += dt * 3.2; tx = p.x + Math.cos(p.a) * 3; ty = p.y; tz = p.z + Math.sin(p.a) * 3; vel = 1.3; if (p.t > 8) { p.est = p.raiva ? 'caca' : 'volta'; p.alvo = p.raiva; p.raiva = null; p.t = 0; } }
   if (p.est === 'volta') { tx = p.cx; tz = p.cz; ty = null; vel = E.cruza * 1.5; if (p.t > 7) { p.est = 'ronda'; p.t = 0; } }
   if (p.est === 'ronda') { const R = E.R; if (p.t > 25) { p.vida = E.vida; p.forca = E.forca; } p.a += dt * E.cruza / R; tx = p.cx + Math.cos(p.a + .25) * R; tz = p.cz + Math.sin(p.a + .25) * R * .8; ty = null; }
-  const chao = mundo.topo(p.x + p.dx * 2, p.z + p.dz * 2), folga = p.k === 'moreia' ? .35 : E.grande ? 1.3 : .8; if (ty === null || ty === undefined) ty = Math.min(-1.2, chao + (p.k === 'moreia' ? .5 : 3 + Math.sin(p.a * 2)));
+  const chao = mundo.topoLargo(p.x + p.dx * 2, p.z + p.dz * 2), folga = p.k === 'moreia' ? .35 : E.grande ? 1.3 : .8; if (ty === null || ty === undefined) ty = Math.min(-1.2, chao + (p.k === 'moreia' ? .5 : 3 + Math.sin(p.a * 2)));
   ty = Math.max(ty, chao + folga); if (p.k !== 'moreia') ty = Math.min(ty, -1);
   let ax = tx - p.x, ay = ty - p.y, az = tz - p.z; const d = Math.hypot(ax, ay, az) || 1; const g = 1 - Math.exp(-dt * (p.est === 'caca' || p.est === 'isca' ? 2.6 : 1.3)); p.dx += (ax / d - p.dx) * g; p.dy += (ay / d * .9 - p.dy) * g; p.dz += (az / d - p.dz) * g; const l = Math.hypot(p.dx, p.dy, p.dz) || 1; p.dx /= l; p.dy /= l; p.dz /= l;
   p.v += (vel - p.v) * (1 - Math.exp(-dt * 2)); p.x += p.dx * p.v * dt; p.y += p.dy * p.v * dt; p.z += p.dz * p.v * dt; if (agua) { p.x += agua.x * .5 * dt; p.y += agua.y * .5 * dt; p.z += agua.z * .5 * dt; } const min = mundo.topo(p.x, p.z) + folga * .6; if (p.y < min) p.y += (min - p.y) * Math.min(1, dt * 6); if (p.y > -.8) p.y = -.8;

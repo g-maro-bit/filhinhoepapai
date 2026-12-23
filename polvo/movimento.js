@@ -18,6 +18,8 @@ export function novoCorpo(x = 0, y = -3, z = 0) {
 }
 const _d = new Vector3(), _e = new Euler(), _q = new Quaternion(), _q2 = new Quaternion(), EY = new Vector3(0, 1, 0), _z = new Vector3(0, 0, 1);
 // quer: Vector3 com a direção desejada (tamanho 0..1) já no mundo
+// porta, escotilha ou rombo do navio bem à frente: nada por ali em vez de subir na parede
+function passagem(c, quer, mundo) { const n = mundo.nav, p = c.p, s = c.s, l = quer.length() || 1; if (n.dist(p.x, p.y, p.z) > 1.6 * s) return false; for (const k of [.5, 1, 1.5, 2]) { const t = k * s / l; if (n.dist(p.x + quer.x * t, p.y + quer.y * t, p.z + quer.z * t) < .40 * s) return false; } return true; }
 export function passoCorpo(c, quer, dt, mundo) {
   c.tempo += dt; const mag = Math.min(1, quer.length()), vmax = 4.0 + 1.6 * c.s, viz = c.viz = mundo.vizinhos(c.p.x, c.p.z), alto = c.d = mundo.campo(viz, c.p.x, c.p.y, c.p.z), ar = c.p.y > -.18 && mundo.alt(c.p.x, c.p.z) > -.5;
   c.ar = ar;
@@ -28,7 +30,7 @@ export function passoCorpo(c, quer, dt, mundo) {
   }
   const tb = c.turbo >= TURBO.prepara;
   // no chão: anda com os braços; longe dele: nada em pulsos
-  const perto = alto < (c.chao > .4 ? .95 * c.s + .3 : .55 * c.s + .12), querNadar = quer.y > .25 || (mag > .1 && !perto) || c.turbo >= 0;
+  const perto = alto < (c.chao > .4 ? .95 * c.s + .3 : .55 * c.s + .12), querNadar = quer.y > .25 || (mag > .1 && !perto) || c.turbo >= 0 || (mag > .1 && passagem(c, quer, mundo));
   c.chao += ((perto && !querNadar ? 1 : 0) - c.chao) * (1 - Math.exp(-dt * 5)); if (alto < 3 * c.s) mundo.normal(viz, c.p.x, c.p.y, c.p.z, .16 + .2 * c.s, _n); else _n.set(0, 1, 0); if (_n.y < -.2) _n.setY(-.2).normalize(); c.n.lerp(_n, 1 - Math.exp(-dt * 6.5)).normalize();
   c.assenta += ((c.chao > .5 && (mag < .1 || c.camo > .5) ? (mag < .1 ? 1 : .5) : 0) - c.assenta) * (1 - Math.exp(-dt * 1.6)); if (ar) c.chao += (1 - c.chao) * Math.min(1, dt * 8);
   const nd = querNadar && !ar ? (c.turbo >= 0 ? 1 : passo(.05, .5, mag)) : 0; if (nd > .4 && c.nado < .15 && c.turbo < 0) c.fase = .44; c.nado += (nd - c.nado) * (1 - Math.exp(-dt * (nd > c.nado ? 7 : 1.8)));
@@ -41,7 +43,7 @@ export function passoCorpo(c, quer, dt, mundo) {
   if (c.nado > .3 && mag > .1 && c.turbo < 0 && !ar && Math.abs(quer.y) > .15 && c.v.y * quer.y < .4) c.v.y += (quer.y * vmax * .7 - c.v.y) * (1 - Math.exp(-dt * 3.5)); // mudou entre subir e descer: obedece logo
   if (mag < .05 && c.turbo < 0) c.v.y -= (alto < 2.4 * c.s && alto > .36 * c.s ? .55 : 0) * dt; // desce e pousa de leve
   if (ar) c.v.y -= 9 * dt;
-  c.p.addScaledVector(c.v, dt);
+  { const l = c.v.length() * dt, n = l > .14 && mundo.nav.dist(c.p.x, c.p.y, c.p.z) < 2.4 ? Math.ceil(l / .14) : 1; for (let i = 0; i < n; i++) { c.p.addScaledVector(c.v, dt / n); if (n > 1) mundo.nav.colide(c.p, .30 * c.s, c.v); } }
   // limites: chão, pedras, superfície e borda do mapa
   if (c.chao > .2 && c.turbo < 0) { const alvo = (mix(.42, .27, c.assenta) - .10 * c.camo * c.assenta + .12 * c.fecha) * c.s, k = c.chao * Math.min(1, dt * 8); c.p.addScaledVector(c.n, lim(alvo - mundo.campo(viz, c.p.x, c.p.y, c.p.z), -.5, .5) * k); const vn = c.v.dot(c.n); c.v.addScaledVector(c.n, -vn * k); }
   mundo.colide(c.p, mix(.42, .20, c.chao) * c.s, c.v);
