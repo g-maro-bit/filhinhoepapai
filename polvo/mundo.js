@@ -1,6 +1,7 @@
 // O mundo: relevo (dados/mapa.bin), pedras, tocas e o que cresce em cima delas. Igual nos dois tablets.
 import { Vector3 } from '../vendor/three.module.js';
 import { rng, fbm, vnoise, crista, passo, mix } from './ruido.js';
+import { Navio, ONDE } from './navio.js';
 export const ACHATA = .8, NVAR = 5; const LA = 48, LO = 96;
 export function formaPedra(s, x, y, z) { return .62 + .50 * crista(x * .9 + s * 7, y * .9, z * .9, 5) + .30 * fbm(x * 1.7 + s, y * 1.7, z * 1.7, 5); }
 export function fenda(x, y, z) { if (z <= 0) return 0; const a = Math.atan2(x, z) / .27, b = Math.asin(Math.max(-1, Math.min(1, y + .02))) / .40; return 1 - passo(.55, 1.15, Math.hypot(a, b) + .12 * vnoise(x * 9, y * 9, 3)); } // boca da toca: racha em pé
@@ -10,29 +11,40 @@ export const DEITA = (t, o) => o.set(-t.nx * .717, .697, -t.nz * .717);
 export const lugarToca = (t, s, o) => { const d = .45 * s - .26 * t.e; return o.set(t.x + t.nx * d, t.y - .12 * s, t.z + t.nz * d); };
 export class Mundo {
   constructor(bin, sem = 11) {
-    this.h = new Int16Array(bin); this.n = Math.sqrt(this.h.length) | 0; this.tab = [];
+    this.h = new Int16Array(bin.slice(0)); this.n = Math.sqrt(this.h.length) | 0; this.tab = [];
     for (let v = 0; v <= NVAR; v++) { const t = new Float32Array(LA * LO); for (let j = 0; j < LA; j++) for (let i = 0; i < LO; i++) { const p = (j + .5) / LA * Math.PI - Math.PI / 2, a = i / LO * Math.PI * 2, x = Math.cos(p) * Math.sin(a), y = Math.sin(p), z = Math.cos(p) * Math.cos(a); t[j * LO + i] = v < NVAR ? formaPedra(v + 1, x, y, z) : formaToca(x, y, z); } this.tab.push(t); }
-    this.pedras = []; this.tocas = []; this.cel = new Map(); this.deco = []; this.#povoar(sem);
+    this.pedras = []; this.tocas = []; this.cel = new Map(); this.deco = []; this.nav = null; this.#povoar(sem); this.#naufragio();
   }
   alt(x, z) { const n = this.n, u = Math.min(n - 1.001, Math.max(0, x + n / 2 - .5)), v = Math.min(n - 1.001, Math.max(0, z + n / 2 - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, h = this.h, k = j * n + i; return ((h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b) / 256; }
   #raio(v, x, y, z) { let p = (Math.asin(Math.max(-1, Math.min(1, y))) + Math.PI / 2) / Math.PI * LA - .5, a = Math.atan2(x, z) / (Math.PI * 2) * LO; if (a < 0) a += LO; p = Math.min(LA - 1.001, Math.max(0, p)); const j = p | 0, i = a | 0, u = a - i, w = p - j, t = this.tab[v], i2 = (i + 1) % LO, i1 = i % LO; return mix(mix(t[j * LO + i1], t[j * LO + i2], u), mix(t[(j + 1) * LO + i1], t[(j + 1) * LO + i2], u), w); }
   perto(x, z, f) { const i = Math.floor(x / 10), j = Math.floor(z / 10); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.cel.get((i + a) * 1000 + j + b); if (l) for (const p of l) f(p); } }
   #topoPedra(p, x, z) { const c = Math.cos(p.g), s = Math.sin(p.g), dx = (x - p.x) / p.e, dz = (z - p.z) / p.e, lx = dx * c - dz * s, lz = dx * s + dz * c, q = lx * lx + lz * lz; if (q > 1.7) return -1e9; let y = 1; for (let i = 0; i < 4; i++) { const l = Math.hypot(lx, y, lz), k = this.#raio(p.v, lx / l, y / l, lz / l); const y2 = k * k - q; if (y2 <= 0) { if (i === 3) return -1e9; y *= .5; continue; } y = (y + Math.sqrt(y2)) / 2; } return p.y + y * p.e * ACHATA; }
-  topo(x, z) { let h = this.alt(x, z); this.perto(x, z, (p) => { const t = this.#topoPedra(p, x, z); if (t > h) h = t; }); return h; } // chão ou pedra mais alta naquele ponto
+  // o navio pousa num pedaço mais plano do fundo; o que nascia ali sai do lugar
+  #naufragio() {
+    const c = Math.cos(ONDE.a), s = Math.sin(ONDE.a), n = this.n, h = this.h, velho = this.alt.bind({ n, h: h.slice() }), peso = (x, z) => { const dx = x - ONDE.x, dz = z - ONDE.z, u = Math.abs(dx * c - dz * s + 3) - 45, v = Math.abs(dx * s + dz * c) - 11; return 1 - passo(0, 15, Math.hypot(Math.max(0, u), Math.max(0, v))); };
+    let m = 0, q = 0; for (let u = -42; u <= 36; u += 3) for (let v = -8; v <= 8; v += 4) { m += velho(ONDE.x + c * u + s * v, ONDE.z - s * u + c * v); q++; } m /= q; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i - n / 2 + .5, z = j - n / 2 + .5; if (Math.hypot(x - ONDE.x, z - ONDE.z) > 75) continue; const w = peso(x, z); if (w > 0) h[j * n + i] = Math.round(mix(h[j * n + i], (m + .10 * vnoise(x * .3, z * .3, 2)) * 256 + (h[j * n + i] - m * 256) * .06, w)); }
+    const nav = this.nav = new Navio(m); const fora = (d, r) => !nav.dentro(d.x, d.z, r, r); this.pedras = this.pedras.filter((p) => fora(p, p.e)); this.deco = this.deco.filter((d) => fora(d, d.f === 'kelp' ? 3 : .5)); for (const l of [this.pedras, this.deco]) for (const p of l) if (Math.hypot(p.x - ONDE.x, p.z - ONDE.z) < 78) p.y += this.alt(p.x, p.z) - velho(p.x, p.z); this.cel.clear(); const ps = this.pedras; this.pedras = []; for (const p of ps) this.#por(p); for (const d of nav.vida()) this.deco.push(d);
+    { const f = nav.fresta, a = nav.mundoDe(f.x, f.y, f.z), b = nav.mundoDe(f.x, f.y, f.z + 1); this.fresta = { id: 'f0', fresta: true, x: a.x, y: a.y, z: a.z, n: b.sub(a).normalize(), r: f.r }; } // n: para dentro do cofre
+  }
+  // o chão logo abaixo de um ponto: dentro do navio é o piso da sala, e não o convés lá em cima
+  piso(x, y, z) { let h = this.alt(x, z); if (this.nav.dist(x, y, z) < 8) { for (let t = y; t > h; t -= .15) if (this.nav.dist(x, t, z) < .05) return t; return h; } return this.topo(x, z); }
+  topo(x, z) { return Math.max(this.topoPedra(x, z), this.nav.topo(x, z)); }
+  topoLargo(x, z) { return Math.max(this.topoPedra(x, z), this.nav.largo(x, z)); }
+  topoPedra(x, z) { let h = this.alt(x, z); this.perto(x, z, (p) => { const t = this.#topoPedra(p, x, z); if (t > h) h = t; }); return h; } // chão ou pedra mais alta naquele ponto
   // empurra um ponto para fora do chão e das pedras; v (opcional) perde a velocidade para dentro
   colide(o, r, v = null, chao = false) {
     this.perto(o.x, o.z, (p) => {
       if (p === this.ignora) return; const dx = (o.x - p.x) / p.e, dy = (o.y - p.y) / p.e / ACHATA, dz = (o.z - p.z) / p.e; const q = Math.hypot(dx, dy, dz); if (q > 1.6 || q < 1e-3) return; const c = Math.cos(p.g), s = Math.sin(p.g), lx = dx * c - dz * s, lz = dx * s + dz * c; const k = this.#raio(p.v, lx / q, dy / q, lz / q) + r / p.e; if (q >= k) return;
       const f = k / q; o.x = p.x + dx * f * p.e; o.y = p.y + dy * f * p.e * ACHATA; o.z = p.z + dz * f * p.e; if (v) { const nx = dx / q, ny = dy / q, nz = dz / q, vn = v.x * nx + v.y * ny + v.z * nz; if (vn < 0) { v.x -= nx * vn; v.y -= ny * vn; v.z -= nz * vn; } }
     });
-    if (chao) { const h = this.alt(o.x, o.z) + r; if (o.y < h) o.y = h; }
+    this.nav.colide(o, r, v); if (chao) { const h = this.alt(o.x, o.z) + r; if (o.y < h) o.y = h; }
   }
   #por(p) { this.pedras.push(p); const k = Math.floor(p.x / 10) * 1000 + Math.floor(p.z / 10); (this.cel.get(k) || this.cel.set(k, []).get(k)).push(p); }
   #toca(x, z, e, g) { const p = { x, z, e, g, v: NVAR, y: this.alt(x, z) + e * .52 }; this.#por(p); const nx = Math.sin(g), nz = Math.cos(g); this.tocas.push({ id: this.tocas.length, pedra: p, x: x + nx * e * .70, y: p.y - .02 * e, z: z + nz * e * .70, nx, nz, e }); return p; }
   // distância até a superfície mais próxima (areia ou pedra), com emenda macia entre as duas
   vizinhos(x, z, R = 4.5) { const l = []; this.perto(x, z, (p) => { if (Math.hypot(p.x - x, p.z - z) < R + p.e * 1.5) l.push(p); }); return l; }
   campo(l, x, y, z) {
-    let d = (y - this.alt(x, z)) * .93; for (const p of l) { const dx = (x - p.x) / p.e, dy = (y - p.y) / p.e / ACHATA, dz = (z - p.z) / p.e, q = Math.hypot(dx, dy, dz); if (q > 3 || q < .05) continue; const c = Math.cos(p.g), s = Math.sin(p.g), a = (q - this.#raio(p.v, (dx * c - dz * s) / q, dy / q, (dx * s + dz * c) / q)) * p.e * .88, h = Math.max(0, .22 - Math.abs(a - d)) / .22; d = Math.min(a, d) - h * h * .055; } return d;
+    let d = (y - this.alt(x, z)) * .93; for (const p of l) { const dx = (x - p.x) / p.e, dy = (y - p.y) / p.e / ACHATA, dz = (z - p.z) / p.e, q = Math.hypot(dx, dy, dz); if (q > 3 || q < .05) continue; const c = Math.cos(p.g), s = Math.sin(p.g), a = (q - this.#raio(p.v, (dx * c - dz * s) / q, dy / q, (dx * s + dz * c) / q)) * p.e * .88, h = Math.max(0, .22 - Math.abs(a - d)) / .22; d = Math.min(a, d) - h * h * .055; } const a = this.nav.dist(x, y, z); if (a > 2.4) return d; const h = Math.max(0, .22 - Math.abs(a - d)) / .22; return Math.min(a, d) - h * h * .055;
   }
   normal(l, x, y, z, e, o) { const a = this.campo(l, x + e, y - e, z - e), b = this.campo(l, x - e, y - e, z + e), c = this.campo(l, x - e, y + e, z - e), d = this.campo(l, x + e, y + e, z + e); o.set(a - b - c + d, -a - b + c + d, -a + b - c + d); return o.lengthSq() < 1e-9 ? o.set(0, 1, 0) : o.normalize(); }
   #frenteDeToca(x, z) { return this.tocas.some((t) => Math.hypot(x - t.x - t.nx * 2.5, z - t.z - t.nz * 2.5) < 5.5); }

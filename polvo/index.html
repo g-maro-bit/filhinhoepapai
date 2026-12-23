@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="18">
+<html lang="pt-BR" data-v="20">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -70,7 +70,7 @@ function polvoErro(msg) {
 // de arquivo novo com antigo trava o jogo (sem prévia, sem criar sala). Se mudou, busca tudo de novo.
 (async function () {
   var mine = document.documentElement.dataset.v, latest = mine;
-  var FILES = ['index.html', 'style.css', 'game.js', 'logica.js', 'luta.js', 'carcaca.js', 'movimento.js', 'corrente.js', 'mundo.js', 'material.js', 'polvo.js', 'boca.js', 'recife.js', 'peixes.js', 'baleia.js', 'ilha.js', 'efeitos.js', 'controles.js', 'som.js', 'ruido.js', 'utils.js', 'rede.js', '../js/protocol.js'];
+  var FILES = ['index.html', 'style.css', 'game.js', 'logica.js', 'luta.js', 'carcaca.js', 'movimento.js', 'corrente.js', 'mundo.js', 'material.js', 'polvo.js', 'boca.js', 'navio.js', 'navioTela.js', 'recife.js', 'peixes.js', 'baleia.js', 'ilha.js', 'efeitos.js', 'controles.js', 'som.js', 'ruido.js', 'utils.js', 'rede.js', '../js/protocol.js'];
   try {
     var res = await fetch('version.json', { cache: 'no-store' });
     latest = String((await res.json()).v);
