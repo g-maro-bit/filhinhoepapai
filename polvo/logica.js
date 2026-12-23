@@ -27,11 +27,11 @@ export const ganho = (o, val, fase = 0) => val * [1, .35, .10, .04][Math.max(0, 
 export const alcance = (s) => 3.0 * s + .7;
 export const podePegar = (o, k) => faseDe(o.comeu) >= PEIXES[k].fase;
 export function comer(o, val, fase = 0) { const a = faseDe(o.comeu); o.comeu = Math.min(META, o.comeu + ganho(o, val, fase)); o.fome = Math.min(100, o.fome + val * 1.6 / (1 + a * .5)); o.vida = Math.min(100, o.vida + val * .6); return faseDe(o.comeu) > a; }
-export function passar(o, dt, { ar = false, toca = false } = {}) { // fome, fôlego fora d'água, recargas
+export function passar(o, dt, { ar = false, toca = false, pega = false } = {}) { // fome, fôlego fora d'água, recargas
   o.fome = Math.max(0, o.fome - dt * .32); o.seco = ar ? o.seco + dt : Math.max(0, o.seco - dt * 6);
   if (o.fome <= 0) o.vida = Math.max(12, o.vida - dt * 1.2); else if (o.fome > 35) o.vida = Math.min(100, o.vida + dt * (toca ? 5 : 1)); // a fome enfraquece, mas não derruba
   if (o.seco > 40) o.vida -= dt * 6;
-  for (const k in o.rec) o.rec[k] = Math.max(0, o.rec[k] - dt); if (o.camo > 0) { o.camo -= dt; if (o.camo <= 0) { o.camo = 0; o.rec.camo = RECARGA.camo; } }
+  for (const k in o.rec) o.rec[k] = Math.max(0, o.rec[k] - dt); if (o.camo > 0) { o.camo = pega ? Math.max(.1, o.camo - dt) : o.camo - dt; /* não acaba no meio de uma captura */ if (o.camo <= 0) { o.camo = 0; o.rec.camo = RECARGA.camo; } }
 }
 export function usar(o, k) { if (o.rec[k] > 0) return false; if (k === 'camo') { if (o.camo > 0) { o.camo = 0; o.rec.camo = .8; return true; } o.camo = CAMO_DURA; return true; } o.rec[k] = RECARGA[k]; return true; }
 export const machucar = (o, d) => { o.vida -= d; o.camo = 0; if (o.vida > 0) return false; o.vida = 100; o.fome = Math.max(50, o.fome); return true; };
