@@ -7,17 +7,22 @@ import * as P from '../polvo/pirata.js';
 import { Mundo } from '../polvo/mundo.js';
 import { novoCorpo, passoCorpo, voar } from '../polvo/movimento.js';
 
-const b = readFileSync(new URL('../polvo/dados/mapa.bin', import.meta.url)), mundo = new Mundo(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), rota = L.criarRota(mundo), DT = 1 / 30, volta = rota.L / L.VEL_BALEIA;
+const b = readFileSync(new URL('../polvo/dados/mapa.bin', import.meta.url)), mundo = new Mundo(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), rota = L.criarRota(mundo), DT = 1 / 30;
+const polvo = (o = {}) => ({ id: 'a', x: 5, y: 3, z: 0, r: .4, some: false, livre: false, ...o });
 
-test('navio pirata: navega por água funda, longe das baleias, devagar perto de casa', () => {
-  const o = {}, q = {}, w = {}; let perto = 1e9, max = 0;
+test('navio pirata: sempre devagar, para qualquer filhote alcançar; água funda e sem encostar nas baleias', () => {
+  const o = {}, q = {}, w = {}, volta = rota.L / P.VEL_NAVIO; let perto = 1e9;
   for (let t = 0; t < volta; t += 1) {
-    P.lugarPirata(rota, t, o); P.lugarPirata(rota, t + .5, q); const v = Math.hypot(q.x - o.x, q.z - o.z) / .5; max = Math.max(max, v); assert.ok(v > .9 && v < 7.5, `velocidade ${v} em ${t}`);
-    for (let x = -15; x <= 15; x += 5) for (const z of [-5, 0, 5]) { const f = mundo.topoLargo(o.x + o.dx * x - o.dz * z, o.z + o.dz * x + o.dx * z); assert.ok(f < -P.NAVIO.calado - .4, `raso ${f} em ${t}`); }
-    for (let i = 0; i < L.BALEIAS; i++) { L.lugarBaleia(rota, i, t, w); assert.ok(Math.hypot(w.x - o.x, w.z - o.z) > 60, `baleia perto em ${t}`); }
-    const d = Math.hypot(o.x - mundo.inicio.x, o.z - mundo.inicio.z); if (d < 60) assert.ok(v < 2.2, `rápido perto de casa: ${v}`); perto = Math.min(perto, d);
+    P.lugarPirata(rota, t, o); P.lugarPirata(rota, t + .5, q); const v = Math.hypot(q.x - o.x, q.z - o.z) / .5; assert.ok(v > 1 && v < 2.2, `velocidade ${v} em ${t}`); assert.ok(o.dx * q.dx + o.dz * q.dz > .995, 'vira aos poucos'); assert.ok(Math.hypot(o.x, o.z) < 275);
+    for (let x = -15; x <= 15; x += 5) for (const z of [-5, 0, 5]) { const X = o.x + o.dx * x - o.dz * z, Z = o.z + o.dz * x + o.dx * z, f = mundo.topoLargo(X, Z); assert.ok(f < -P.NAVIO.calado - .4, `raso ${f} em ${t}`); for (let i = 0; i < L.BALEIAS; i++) { L.lugarBaleia(rota, i, t, w); const u = Math.abs((X - w.x) * w.dx + (Z - w.z) * w.dz), l = Math.abs(-(X - w.x) * w.dz + (Z - w.z) * w.dx); assert.ok(u > 34 || l > (u < 16 ? 20 : 7) + 5, `baleia em ${t}`); } }
+    perto = Math.min(perto, Math.hypot(o.x - mundo.inicio.x, o.z - mundo.inicio.z));
   }
-  assert.ok(perto < 30 && max > 4, `${perto} ${max}`);
+  assert.ok(perto < 30); P.lugarPirata(rota, 100, o); assert.ok(Math.hypot(o.x - mundo.inicio.x, o.z - mundo.inicio.z) < 40, 'passa em casa logo no começo');
+});
+test('braço solto no convés: os piratas ficam doidos atrás dele, ninguém leva paulada, e no fim ele pula no mar', () => {
+  for (let i = 0; i < 8; i++) { const ps = P.criarPiratas(), b = { x: i - 4, y: 2.7, z: i % 2 ? 2 : -2 }, o = {}, a = {}; P.saltoBraco(b, i, 0, o); assert.ok(Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z) < .01); let doidos = 0, bateu = 0, andou = 0, ant = { ...o };
+    for (let t = 0; t < P.ISCA.dura; t += DT) { P.saltoBraco(b, i, t, o); P.saltoBraco(b, i, t + DT, a); assert.ok(Math.hypot(a.x - o.x, a.y - o.y, a.z - o.z) < .6 && o.y > 2.4 && P.noConves(o.x, o.z, .3), `${i} ${t} ${o.x} ${o.z}`); andou += Math.hypot(o.x - ant.x, o.z - ant.z); ant = { ...o }; assert.equal(P.passoPirata(ps, [polvo({ x: 1 })], DT, [o]).length, 0); doidos = Math.max(doidos, ps.filter((p) => p.isca).length); if (ps.some((p) => p.est === 'bate')) bateu++; }
+    assert.ok(doidos === 4 && bateu > 10 && andou > 12, `${doidos} ${bateu} ${andou}`); assert.equal(P.saltoBraco(b, i, P.ISCA.dura + 9, o), false); assert.ok(o.y < 0 && P.distNavio(o.x, o.y, o.z) > 1); let bat = []; for (let k = 0; k < 600 && !bat.length; k++) bat = P.passoPirata(ps, [polvo()], DT); assert.equal(bat.length, 1); }
 });
 // navio parado na água funda, com a mesma interface que o jogo usa
 const mar = () => { const m = Object.create(mundo), M = new Matrix4().compose(new Vector3(rota.x[0], 0, rota.z[0]), new Quaternion(), new Vector3(1, 1, 1)), I = M.clone().invert(), v = new Vector3(), n = { dist: (x, y, z) => { v.set(x, y, z).applyMatrix4(I); return v.length() > 40 ? 99 : P.distNavio(v.x, v.y, v.z); } }; m.moveis = [n]; m.pirata = n; return { m, o: new Vector3(rota.x[0], 0, rota.z[0]) }; };
@@ -36,7 +41,6 @@ test('o gigante entra na cozinha e sai dela', () => {
 test('quem leva paulada cai no mar, fora do casco, de qualquer lugar', () => {
   for (let x = -13; x < 12; x += 1.5) for (let z = -4; z <= 4; z += 1) { if (!P.noConves(x, z, .3)) continue; const { m, o } = mar(), c = novoCorpo(o.x + x, 3, o.z + z), l = z < 0 ? -1 : 1; voar(c, new Vector3(0, 6.5, l * 8), true); let n = 0; for (; c.voo && n < 200; n++) passoCorpo(c, new Vector3(), DT, m); assert.ok(n < 90 && P.distNavio(c.p.x - o.x, c.p.y, c.p.z - o.z) > .5, `${x} ${z}`); for (let i = 0; i < 30; i++) passoCorpo(c, new Vector3(), DT, m); assert.ok(c.p.y < 0 && !c.bordo); }
 });
-const polvo = (o = {}) => ({ id: 'a', x: 5, y: 3, z: 0, r: .4, some: false, livre: false, ...o });
 test('piratas: avisam antes de bater, dá para desviar, não veem camuflado e a tinta cega', () => {
   let ps = P.criarPiratas(), bat = [], aviso = 0, n = 0; for (; n < 600 && !bat.length; n++) { bat = P.passoPirata(ps, [polvo()], DT); if (ps.some((p) => p.est === 'arma')) aviso += DT; } assert.ok(bat.length === 1 && bat[0].id === 'a' && aviso >= P.PIRATA.avisa - .05, `${n} ${aviso}`);
   ps = P.criarPiratas(); bat = []; for (let i = 0; i < 900; i++) bat.push(...P.passoPirata(ps, [polvo({ some: true, x: 5, z: 2.6 })], DT)); assert.equal(bat.length, 0);

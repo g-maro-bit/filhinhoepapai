@@ -1,17 +1,19 @@
 // Navio pirata: rota, formato, piratas e comida. Só contas, sem tela.
 // Espaço do navio: x para a proa, y para cima (0 = linha d'água), z para o lado.
 import { VEL_BALEIA } from './logica.js';
+import { mix } from './ruido.js';
 
 // ---------- rota ----------
-// Usa o caminho das baleias, sempre no vão entre as duas. Perto da casa do polvo vai devagar; no resto da volta pega vento.
-const VAI = 261, LENTO = .31, SUAVE = 9; // quanto adianta e atrasa no vão (m), metade da parte lenta da volta, segundos para mudar de marcha
-const volta1 = (u) => u - Math.round(u);
-const area = (u) => { u = volta1(u); if (Math.abs(u) <= LENTO) return -VAI * u * u / (2 * LENTO); const w = (u < 0 ? u + 1 : u) - LENTO, F = 1 - 2 * LENTO; return -VAI * LENTO / 2 - VAI * w + VAI * w * w / F; };
-export function lugarPirata(rota, t, o) {
-  const P = rota.L / VEL_BALEIA, t0 = 170 - P / 4, u = (t - t0) / P, h = SUAVE / P, s = rota.casa + (t - t0) * VEL_BALEIA + (area(u + h) - area(u - h)) / (2 * h);
+// Mesmo caminho das baleias, sempre devagar, na metade da velocidade delas: qualquer filhote alcança.
+// Assim elas o ultrapassam sempre nos mesmos dois lugares da volta, e ali ele abre para dentro (água funda e larga) e dá passagem.
+export const VEL_NAVIO = VEL_BALEIA / 2, ENCONTRO = { s: 220, abre: [38, 38] }; // s: metros depois da casa do polvo
+const suave = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+export function lugarPirata(rota, t, o, E = ENCONTRO) {
+  const te = 170 + E.s / VEL_BALEIA, s = rota.casa + E.s + (t - te) * VEL_NAVIO, vai = (d) => d - Math.round(d / rota.L) * rota.L;
   const em = (v, s) => { const q = ((s / rota.L % 1) + 1) % 1 * rota.K, k = Math.floor(q), f = q - k, g = (n) => v[(k + n + rota.K) % rota.K]; return .5 * (2 * g(0) + (g(1) - g(-1)) * f + (2 * g(-1) - 5 * g(0) + 4 * g(1) - g(2)) * f * f + (3 * g(0) - g(-1) - 3 * g(1) + g(2)) * f * f * f); };
-  const D = 12, fx = em(rota.x, s + D), fz = em(rota.z, s + D), bx = em(rota.x, s - D), bz = em(rota.z, s - D), l = Math.hypot(fx - bx, fz - bz) || 1;
-  o.x = em(rota.x, s); o.z = em(rota.z, s); o.dx = (fx - bx) / l; o.dz = (fz - bz) / l; o.y = .12 * Math.sin(t * .62); o.arfa = .018 * Math.sin(t * .5 + 1); o.rola = .030 * Math.sin(t * .43); return o;
+  const pt = (s) => { const x = em(rota.x, s), z = em(rota.z, s), r = Math.hypot(x, z); let b = 0; for (const i of [0, 1]) b += E.abre[i] * (1 - suave(62, 125, Math.abs(vai(s - rota.casa - E.s - i * rota.L / 2)))); return [x * (1 - b / r), z * (1 - b / r)]; };
+  const D = 12, [x, z] = pt(s), [fx, fz] = pt(s + D), [bx, bz] = pt(s - D), l = Math.hypot(fx - bx, fz - bz) || 1;
+  o.x = x; o.z = z; o.dx = (fx - bx) / l; o.dz = (fz - bz) / l; o.y = .12 * Math.sin(t * .62); o.arfa = .018 * Math.sin(t * .5 + 1); o.rola = .030 * Math.sin(t * .43); return o;
 }
 
 // ---------- formato ----------
@@ -54,12 +56,26 @@ export const PIRATA = { anda: 1.0, corre: 2.1, ve: 10, guarda: 3.4, alcance: 2.1
 export const criarPiratas = () => [[8, -1.2], [2.4, 1.6], [-4.2, -1.8], [-9.6, 1.2]].map(([x, z], id) => ({ id, x, z, px: x, pz: z, a: id * 1.7, est: 'ronda', t: id * .9, alvo: null, v: 0, rx: x, rz: z }));
 const gira = (p, a, k) => { let d = a - p.a; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; p.a += lim(d, -k, k); return Math.abs(d); };
 function anda(p, x, z, vel, dt) { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); p.v = 0; if (l < .15) return true; gira(p, Math.atan2(dx, dz), 7 * dt); const m = Math.min(l, vel * dt), nx = p.x + dx / l * m, nz = p.z + dz / l * m; if (noConves(nx, nz, .7)) { p.x = nx; p.z = nz; p.v = vel; } else if (noConves(nx, p.z, .7)) { p.x = nx; p.v = vel; } else if (noConves(p.x, nz, .7)) { p.z = nz; p.v = vel; } return false; }
+// braço solto no convés: fica pulando de um lado para o outro, com os piratas atrás, e no fim salta no mar. Conta pura: igual nos dois tablets
+export const ISCA = { dura: 14.4, salto: 1.7, voa: .55, cai: 1.1, corre: 2.9 };
+export function saltoBraco(b, i, t, o) { // b: onde foi solto {x, y, z}
+  let x = b.x, y = b.y, z = b.z, ax = x, ay = y, az = z; const fim = t >= ISCA.dura, n = Math.floor(Math.min(t, ISCA.dura - .01) / ISCA.salto) + 1, chao = N.conves + .16;
+  for (let k = 1; k <= n; k++) { ax = x; ay = y; az = z; const a = i * 1.7 + k * 2.2; x += Math.cos(a) * 3.8; z += Math.sin(a) * 2.6; if (x > 8 || x < -7.5) x = lim(ax - Math.cos(a) * 3.8, -7.5, 8); z = lim(z, -2.6, 2.6); y = chao; }
+  if (fim) { const u = Math.min(1, (t - ISCA.dura) / ISCA.cai), l = z < 0 ? -1 : 1; o.x = x; o.z = mix(z, l * 8.5, u); o.y = mix(y, -.6, u * u) + 3 * u * (1 - u); return u < 1; }
+  const u = Math.min(1, (t - (n - 1) * ISCA.salto) / ISCA.voa); o.x = mix(ax, x, u); o.z = mix(az, z, u); o.y = mix(ay, y, u) + 5 * u * (1 - u); return true;
+}
 // alvos: polvos no espaço do navio {id, x, y, z, r, some (camuflado e parado), livre (não leva paulada agora)}. Devolve quem levou paulada e para que lado cai.
-export function passoPirata(ps, alvos, dt) {
+export function passoPirata(ps, alvos, dt, iscas = []) { // iscas: braços soltos no convés {x, z}. Enquanto houver um, ninguém liga para os polvos
   const batidas = [], vistos = alvos.filter((o) => !o.livre && o.y > .3 && o.y < N.conves + 2.6 && x0(o)), aBordo = vistos.filter((o) => o.y > N.conves - .1), d2 = (p, o) => Math.hypot(o.x - p.x, o.z - p.z), ve = (p, o, R) => d2(p, o) < (o.some ? 1.1 : R);
   for (const p of ps) {
     p.t += dt; let o = vistos.find((q) => q.id === p.alvo);
-    if (p.est === 'cego') { p.v = 0; p.a += Math.sin(p.t * 5) * dt * 3; if (p.t > PIRATA.cego) { p.est = 'ronda'; p.t = 0; } continue; }
+    if (p.est === 'cego') { p.v = 0; p.a += Math.sin(p.t * 5) * dt * 3; if (p.t > PIRATA.cego) { p.est = 'ronda'; p.t = 0; } p.isca = false; continue; }
+    if (iscas.length || p.isca) {
+      let b = null; for (const q of iscas) if (!b || d2(p, q) < d2(p, b)) b = q; if (!b) { p.isca = false; p.est = 'ronda'; p.t = 0; continue; }
+      if (!p.isca) { p.isca = true; p.alvo = null; p.est = 'doido'; p.t = 0; } p.v = 0;
+      if (p.est === 'arma') { gira(p, Math.atan2(b.x - p.x, b.z - p.z), 6 * dt); if (p.t > .4) { p.est = 'bate'; p.t = 0; } } else if (p.est === 'bate') { if (p.t > PIRATA.bate) { p.est = 'doido'; p.t = 0; } } else if (d2(p, b) < 1.9 && p.t > .3) { p.est = 'arma'; p.t = 0; } else anda(p, b.x, b.z, ISCA.corre, dt);
+      continue;
+    }
     if (p.est === 'arma') { p.v = 0; if (o && p.t < PIRATA.avisa * .7) gira(p, Math.atan2(o.x - p.x, o.z - p.z), 3.2 * dt); if (p.t >= PIRATA.avisa) { p.est = 'bate'; p.t = 0; p.bateu = false; } continue; }
     if (p.est === 'bate') { p.v = 0; if (!p.bateu && p.t > .1) { p.bateu = true; for (const q of aBordo) { let a = Math.atan2(q.x - p.x, q.z - p.z) - p.a; a -= Math.round(a / (Math.PI * 2)) * Math.PI * 2; if (d2(p, q) < PIRATA.alcance + q.r && Math.abs(a) < .75 && !batidas.some((b) => b.id === q.id)) batidas.push({ id: q.id, lado: Math.abs(q.z) > .4 ? Math.sign(q.z) : Math.sign(Math.cos(p.a)) || 1, pirata: p.id }); } } if (p.t > PIRATA.bate) { p.est = 'descansa'; p.t = 0; } continue; }
     if (p.est === 'descansa') { p.v = 0; if (p.t > PIRATA.descansa) { p.est = 'ronda'; p.t = 0; p.alvo = null; } continue; }
