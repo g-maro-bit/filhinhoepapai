@@ -5,6 +5,7 @@ import { Vector3 } from '../vendor/three.module.js';
 import * as L from '../polvo/logica.js';
 import * as B from '../polvo/luta.js';
 import { Mundo } from '../polvo/mundo.js';
+import { corrente, moverMar } from '../polvo/corrente.js';
 import { novoCorpo, passoCorpo, Bracos, TURBO, LR } from '../polvo/movimento.js';
 
 const b = readFileSync(new URL('../polvo/dados/mapa.bin', import.meta.url)), bin = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
@@ -123,4 +124,23 @@ test('voltar do aplicativo: o convidado nunca entra duas vezes, e a sala não re
     let salas = 0, saiu = []; const h = createRoom({ onOpen: () => salas++, onJoin: nada, onLeave: (x) => saiu.push(x), onMessage: nada, onError: nada }); h.host('ABC'); const q = feitos[1]; q.diz('open'); const c = { f: {}, on: (k, f) => { c.f[k] = f; }, send() {}, close() { this.fechou = 1; }, open: true }; q.diz('connection', c); c.f.open(); assert.equal(h.count, 1);
     q.disconnected = true; h.acordar(); assert.equal(q.voltas, 1); assert.equal(salas, 1); h.tirar('p1'); assert.deepEqual([h.count, saiu.join(), c.fechou], [0, 'p1', 1]); g.close(); h.close(); await new Promise((r) => setTimeout(r, 200));
   } finally { globalThis.window = antes; }
+});
+
+// ---------- correntes ----------
+const fundoDe = (x, z) => mundo.alt(x, z), noMar = (f) => { let n = 0; for (let k = 0; k < 400; k++) { const x = Math.sin(k * 7.1) * 230, z = Math.cos(k * 3.3) * 230; if (fundoDe(x, z) < -6) { f(x, z); n++; } } assert.ok(n > 100); };
+test('a corrente é sutil, varia de força e de rumo, e é igual nos dois tablets', () => {
+  const v = [], rumos = new Set(), o = {}, p = {}; for (let t = 0; t < 900; t += 30) { moverMar(t); noMar((x, z) => { corrente(mundo, x, fundoDe(x, z) / 2, z, o); v.push(Math.hypot(o.x, o.z)); rumos.add(Math.round(Math.atan2(o.z, o.x) * 4 / Math.PI)); }); }
+  v.sort((a, b) => a - b); assert.ok(v.at(-1) < 1.7, 'forte demais'); assert.ok(v[v.length * .9 | 0] > .4 && v[v.length * .1 | 0] < .2, 'não varia'); assert.ok(rumos.size >= 8);
+  moverMar(333); corrente(mundo, 40, -5, 90, o); moverMar(1); moverMar(333); corrente(mundo, 40, -5, 90, p); assert.deepEqual(o, p);
+});
+test('a água não brota nem some, é mais lenta no fundo, para na praia e dá para desligar', () => {
+  moverMar(200); let div = 0, vel = 0; const a = {}, b = {}, e = .5; let fundo = 0, meio = 0;
+  noMar((x, z) => { const d = fundoDe(x, z); corrente(mundo, x, d + .1, z, a); corrente(mundo, x, d + 4, z, b); fundo += Math.hypot(a.x, a.z); meio += Math.hypot(b.x, b.z); }); assert.ok(fundo < meio * .4);
+  const plano = { alt: () => -40 }; for (let i = 0; i < 200; i++) { const x = i * 1.7 - 170, z = i * 2.3 % 200 - 100, u = {}, w = {}; const g = (X, Z, r) => corrente(plano, X, -20, Z, r); g(x + e, z, u); g(x - e, z, w); let q = (u.x - w.x) / (2 * e); g(x, z + e, u); g(x, z - e, w); q += (u.z - w.z) / (2 * e); div += Math.abs(q); vel += Math.hypot(u.x, u.z) / 7; } assert.ok(div < vel * .35, 'divergência ' + div / vel);
+  corrente(mundo, 0, .5, 0, a); assert.equal(a.x, 0); moverMar(200, 0); corrente(mundo, 60, -6, 90, a); assert.ok(Math.abs(a.x) + Math.abs(a.z) < 1e-9); moverMar(200);
+});
+test('a corrente leva o polvo solto de leve, não arranca do chão e não rouba o controle', () => {
+  const solto = altoMar(); solto.agua.set(1, 0, 0); roda(solto, new Vector3(), 60); assert.ok(solto.v.x > .2 && solto.v.x < .7);
+  const nada = (w) => { const c = altoMar(), x = c.p.z; c.agua.copy(w); roda(c, new Vector3(0, 0, 1), 60); return c.p.z - x; }, calmo = nada(new Vector3()), contra = nada(new Vector3(0, 0, -1)); assert.ok(contra > calmo * .85, contra / calmo + '');
+  const c = altoMar(); roda(c, new Vector3(0, -1, 0), 200); roda(c, new Vector3(), 90); assert.ok(c.chao > .9); const p = c.p.clone(); c.agua.set(1.2, 0, 0); roda(c, new Vector3(), 90); assert.ok(p.distanceTo(c.p) < .15);
 });

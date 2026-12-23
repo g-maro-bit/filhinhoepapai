@@ -50,9 +50,10 @@ export function lugarPeixe(c, i, t, mundo, o) { // escreve o.x,y,z
   o.x = c.x + ca * (R + e) - sa * d * Math.sign(c.w); o.z = c.z + sa * (R + e) * .85 + ca * d * Math.sign(c.w); o.y = Math.min(-.35, mundo.topo(o.x, o.z) + c.alt + p.y + .15 * Math.sin(t * .7 * p.w + p.f)); return o;
 }
 // desvio de fuga: soma a um peixe conforme os polvos por perto ({x,y,z,vel,camo,toca})
-export function fugir(f, x, y, z, polvos, foge, dt) {
+// agua: a corrente empurra o cardume para o lado e ele volta quando ela afrouxa
+export function fugir(f, x, y, z, polvos, foge, dt, agua = null) {
   let ax = 0, ay = 0, az = 0; for (const o of polvos) { if (o.toca) continue; const dx = x + f.x - o.x, dy = y + f.y - o.y, dz = z + f.z - o.z, d = Math.hypot(dx, dy, dz) || 1, r = o.camo ? .5 : foge * (.75 + Math.min(1.1, o.vel * .16)); if (d < r) { const k = (1 - d / r) * 22 / d; ax += dx * k; ay += dy * k * .5; az += dz * k; } }
-  f.vx = (f.vx + ax * dt - f.x * 1.1 * dt) * Math.exp(-1.6 * dt); f.vy = (f.vy + ay * dt - f.y * 1.1 * dt) * Math.exp(-1.6 * dt); f.vz = (f.vz + az * dt - f.z * 1.1 * dt) * Math.exp(-1.6 * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; return Math.hypot(ax, ay, az);
+  const wx = agua ? agua.x * 1.7 : 0, wy = agua ? agua.y * 1.7 : 0, wz = agua ? agua.z * 1.7 : 0; f.vx = (f.vx + (ax + wx) * dt - f.x * 1.1 * dt) * Math.exp(-1.6 * dt); f.vy = (f.vy + (ay + wy) * dt - f.y * 1.1 * dt) * Math.exp(-1.6 * dt); f.vz = (f.vz + (az + wz) * dt - f.z * 1.1 * dt) * Math.exp(-1.6 * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; return Math.hypot(ax, ay, az);
 }
 
 // Predadores: só quem criou a sala simula; o outro recebe as posições.
@@ -62,7 +63,7 @@ export function criarPredadores(mundo, sem = 5) {
 }
 const novoPred = (k, x, y, z, r) => ({ k, x, y, z, cx: x, cz: z, dx: 1, dy: 0, dz: 0, v: 1, a: r() * 6.28, est: 'ronda', t: 0, alvo: null, vida: PREDADORES[k].vida, morto: 0 });
 // alvos: [{id,x,y,z,camo,toca,ar,imune}], iscas: braços soltos, nuvens: tinta. Devolve quem foi mordido.
-export function passoPredador(p, alvos, iscas, nuvens, dt, mundo) {
+export function passoPredador(p, alvos, iscas, nuvens, dt, mundo, agua = null) {
   if (p.luta) return null; const E = PREDADORES[p.k]; p.t += dt; let mordida = null, tx, ty, tz, vel = E.cruza; const dist = (o) => Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z);
   if (p.est !== 'tonto' && p.est !== 'volta') for (const n of nuvens) if (dist(n) < n.r + 1.2) { p.est = 'tonto'; p.t = 0; break; }
   const isca = iscas.filter((i) => dist(i) < 24).sort((a, b) => dist(a) - dist(b))[0];
@@ -77,6 +78,6 @@ export function passoPredador(p, alvos, iscas, nuvens, dt, mundo) {
   const chao = mundo.topo(p.x + p.dx * 2, p.z + p.dz * 2), folga = p.k === 'moreia' ? .35 : E.grande ? 1.3 : .8; if (ty === null || ty === undefined) ty = Math.min(-1.2, chao + (p.k === 'moreia' ? .5 : 3 + Math.sin(p.a * 2)));
   ty = Math.max(ty, chao + folga); if (p.k !== 'moreia') ty = Math.min(ty, -1);
   let ax = tx - p.x, ay = ty - p.y, az = tz - p.z; const d = Math.hypot(ax, ay, az) || 1; const g = 1 - Math.exp(-dt * (p.est === 'caca' || p.est === 'isca' ? 2.6 : 1.3)); p.dx += (ax / d - p.dx) * g; p.dy += (ay / d * .9 - p.dy) * g; p.dz += (az / d - p.dz) * g; const l = Math.hypot(p.dx, p.dy, p.dz) || 1; p.dx /= l; p.dy /= l; p.dz /= l;
-  p.v += (vel - p.v) * (1 - Math.exp(-dt * 2)); p.x += p.dx * p.v * dt; p.y += p.dy * p.v * dt; p.z += p.dz * p.v * dt; const min = mundo.topo(p.x, p.z) + folga * .6; if (p.y < min) p.y += (min - p.y) * Math.min(1, dt * 6); if (p.y > -.8) p.y = -.8;
+  p.v += (vel - p.v) * (1 - Math.exp(-dt * 2)); p.x += p.dx * p.v * dt; p.y += p.dy * p.v * dt; p.z += p.dz * p.v * dt; if (agua) { p.x += agua.x * .5 * dt; p.y += agua.y * .5 * dt; p.z += agua.z * .5 * dt; } const min = mundo.topo(p.x, p.z) + folga * .6; if (p.y < min) p.y += (min - p.y) * Math.min(1, dt * 6); if (p.y > -.8) p.y = -.8;
   return mordida;
 }

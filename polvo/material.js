@@ -1,7 +1,8 @@
 // Água, luz e texturas. As texturas são desenhadas uma vez pela placa de vídeo ao abrir; durante o jogo só são lidas.
 import * as THREE from 'three';
+import { mar } from './corrente.js';
 export const U = {
-  tempo: { value: 0 }, sol: { value: new THREE.Vector3(.35, .88, .3).normalize() }, raso: { value: new THREE.Color(.040, .30, .55) }, fundo: { value: new THREE.Color(.003, .055, .14) },
+  tempo: { value: 0 }, uOnda: { value: mar.ondas.map(() => new THREE.Vector4()) }, uMar: { value: new THREE.Vector4() }, deriva: { value: new THREE.Vector3() }, sol: { value: new THREE.Vector3(.35, .88, .3).normalize() }, raso: { value: new THREE.Color(.040, .30, .55) }, fundo: { value: new THREE.Color(.003, .055, .14) },
   ar: { value: 0 }, tCaus: { value: null }, tRuido: { value: null }, tRocha: { value: null }, tRochaN: { value: null }, tAreia: { value: null }, tAreiaN: { value: null }, tPele: { value: null }, tPeleN: { value: null }, tMeandro: { value: null },
 };
 const PER = /* glsl */`

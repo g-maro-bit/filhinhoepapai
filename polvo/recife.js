@@ -1,6 +1,7 @@
 // Recife: pedras, corais e plantas, todos gerados por código e repetidos com variação (instâncias).
 import * as THREE from 'three';
 import { mergeGeometries } from './utils.js';
+import { GLSL_MAR } from './corrente.js';
 import { molhar } from './material.js';
 import { formaPedra, formaToca, fenda, ACHATA, NVAR } from './mundo.js';
 import { rng, fbm, vnoise, crista, passo, mix } from './ruido.js';
@@ -48,24 +49,29 @@ export const FORMAS = {
   kelp(s = 1, alt = 9) { const r = rng(s), l = []; for (let k = 0; k < 3; k++) { const pts = [], a = r() * 6.28; for (let i = 0; i <= 18; i++) { const t = i / 18; pts.push(new V3(Math.cos(a) * .2 + .5 * Math.sin(t * 4 + k) * t + t * t * 1.2, t * alt * (.8 + .1 * k), Math.sin(a) * .2 + .4 * Math.cos(t * 3 + k * 2) * t)); } l.push(tubo(pts, .045, .02, 4, 0, .5, false)); for (let i = 2; i < 18; i++) for (let q = 0; q < 2; q++) { const g = new THREE.PlaneGeometry(.24, 1.15, 1, 4), p = g.attributes.position, di = r() * 6.28, at = []; for (let v = 0; v < p.count; v++) { const t = p.getY(v) + .5, x = p.getX(v) * Math.sin(Math.PI * Math.min(1, t * .92 + .08)) ** .6; const L = t * .95; p.setXYZ(v, pts[i].x + Math.cos(di) * L * .8 - Math.sin(di) * x, pts[i].y + L * .55 - L * L * .5 + .04 * Math.sin(t * 9 + i), pts[i].z + Math.sin(di) * L * .8 + Math.cos(di) * x + .04 * Math.sin(t * 8)); at.push(.4 + .6 * t); } g.computeVertexNormals(); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 1)); l.push(g); } } return juntar(l); },
 };
 function liso(g) { g.deleteAttribute('uv'); g.deleteAttribute('normal'); const m = new Map(), p = g.attributes.position, I = [], P = []; for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 1e4)).join(); let j = m.get(k); if (j === undefined) { j = P.length / 3; P.push(p.getX(i), p.getY(i), p.getZ(i)); m.set(k, j); } I.push(j); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(I); o.computeVertexNormals(); return comT(o, () => .5); }
-const VT = { vertComum: 'attribute float aT;varying float vT;', comum: 'varying float vT;' };
-const balanco = (a) => `vec3 io=vec3(0.);
+const VT = { vertComum: 'attribute float aT;varying float vT;' + GLSL_MAR, comum: 'varying float vT;' };
+const LUGAR = `vec3 io=vec3(0.);mat3 mInst=mat3(1.);
  #ifdef USE_INSTANCING
- io=instanceMatrix[3].xyz;
+ io=instanceMatrix[3].xyz;mInst=mat3(instanceMatrix);
  #endif
- transformed.x+=${a}*aT*aT*sin(tempo*1.1+io.x*.6+io.z*.4+position.y*1.4);transformed.z+=${a}*.6*aT*aT*cos(tempo*.9+io.x*.5+position.y);`;
+ vec2 cv=corrente(io);float cs=length(cv);`;
+// haste mole: a água empurra, a ponta vai mais longe que o pé e abaixa (o comprimento não muda); a ondulação sobe do pé para a ponta. alt = altura da planta, mole = quanto cede
+const balanco = (a, alt, mole) => LUGAR + `{float am=${a}*(.45+min(cs,1.2));transformed.x+=am*aT*aT*sin(tempo*1.1+io.x*.6+io.z*.4+position.y*1.4);transformed.z+=am*.6*aT*aT*cos(tempo*.9+io.x*.5+position.y);
+ float L=${alt}*length(mInst[1]),t=clamp(position.y/${alt},0.,1.15),k=${mole}*cs,onda=sin(tempo*1.9-t*4.2+io.x*.7+io.z*.5);
+ vec2 dr=cv/max(cs,.001);float vai=L*t*t*(.80*k/(1.+k)*(1.+.13*onda));vec2 d=dr*vai+vec2(-dr.y,dr.x)*L*t*t*.05*min(cs,1.)*sin(tempo*1.3-t*3.+io.z);
+ vec3 D=vec3(d.x,-min(dot(d,d)*.5/(L*max(t,.05)),.6*L*t),d.y);transformed+=(D*mInst)/vec3(dot(mInst[0],mInst[0]),dot(mInst[1],mInst[1]),dot(mInst[2],mInst[2]));}`;
 const M = (o, x) => molhar(new THREE.MeshStandardMaterial({ roughness: .8, ...o }), { ...VT, vert: 'vT=aT;', ...x });
 const rq = (e) => `texture2D(tRuido,vObj.xy*${e}+vObj.z*${e}*.7).b`;
 export const MATS = {
   galho: () => M({}, { cor: `diffuseColor.rgb*=.45+.55*vT;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.93,.86),smoothstep(.62,.95,vT)*.8);diffuseColor.rgb*=.6+.8*${rq('3.')};` }),
   mesa: () => M({}, { cor: `diffuseColor.rgb*=.50+.6*vT;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.9,.8),smoothstep(.8,1.05,vT)*.55);diffuseColor.rgb*=.6+.8*${rq('1.6')};` }),
   cerebro: () => M({}, { comum: VT.comum + 'uniform sampler2D tMeandro;', cor: `vec4 m=tri(tMeandro,vObj*.62,pesos(normalize(vObj)));diffuseColor.rgb*=mix(.42,1.10,m.r)*(.75+.5*m.g);` }),
-  leque: () => M({ side: THREE.DoubleSide }, { cor: 'diffuseColor.rgb*=.7+.5*vT;', vert: 'vT=aT;transformed.z+=.07*position.y*sin(tempo+position.x*2.);', trans: .35 }),
+  leque: () => M({ side: THREE.DoubleSide }, { cor: 'diffuseColor.rgb*=.7+.5*vT;', vert: 'vT=aT;' + LUGAR + '{float f=(vec3(cv.x,0.,cv.y)*mInst).z/length(mInst[2]);transformed.z+=position.y*(.03*sin(tempo+position.x*2.)+position.y*.34*f/(.8+abs(f))*(1.+.12*sin(tempo*1.7+io.x)));}', trans: .35 }),
   esponja: () => M({ side: THREE.DoubleSide }, { cor: `if(vT<0.)diffuseColor.rgb*=.12;else diffuseColor.rgb*=.55+.75*vT;diffuseColor.rgb*=.45+1.1*${rq('1.2')};`, trans: .12 }),
   folhas: () => M({ side: THREE.DoubleSide }, { cor: `diffuseColor.rgb*=.4+.75*vT;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.92,.80),smoothstep(.88,1.,vT)*.6);diffuseColor.rgb*=.6+.8*${rq('1.5')};`, trans: .25 }),
-  anemona: () => M({ roughness: .45 }, { cor: 'diffuseColor.rgb*=.45+.75*vT;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.62,.80),smoothstep(.90,1.05,vT));', vert: 'vT=aT;' + balanco('.09'), trans: .5 }),
-  capim: () => M({ side: THREE.DoubleSide, roughness: .6 }, { cor: 'diffuseColor.rgb*=.45+.8*vT;', vert: 'vT=aT;' + balanco('.12'), trans: .6 }),
-  kelp: () => M({ side: THREE.DoubleSide, roughness: .5 }, { cor: 'diffuseColor.rgb*=.6+.6*vT;', vert: 'vT=aT;' + balanco('.30'), trans: .8 }),
+  anemona: () => M({ roughness: .45 }, { cor: 'diffuseColor.rgb*=.45+.75*vT;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.62,.80),smoothstep(.90,1.05,vT));', vert: 'vT=aT;' + balanco('.07', '.52', '.8'), trans: .5 }),
+  capim: () => M({ side: THREE.DoubleSide, roughness: .6 }, { cor: 'diffuseColor.rgb*=.45+.8*vT;', vert: 'vT=aT;' + balanco('.10', '.85', '1.5'), trans: .6 }),
+  kelp: () => M({ side: THREE.DoubleSide, roughness: .5 }, { cor: 'diffuseColor.rgb*=.6+.6*vT;', vert: 'vT=aT;' + balanco('.24', '9.', '.75'), trans: .8 }),
 };
 export const CORES = { galho: [0xd9a55a, 0x8f6fd0, 0x5a8fd8, 0xe0738a, 0xc9bb6a], mesa: [0xb98a56, 0x7d9a62, 0xa77fae, 0xc9a06a], cerebro: [0xa89a58, 0xc09a68, 0x8a9a7c, 0xb58478], leque: [0xd0344e, 0x9a3fb0, 0xe8842c, 0xe0b030], esponja: [0xd8a81e, 0x9a4fc0, 0xe06a2a, 0xc84a7a], folhas: [0xb86f4a, 0x6f9a5a, 0xc98fae, 0x9a86c0], anemona: [0xb0a878, 0xc79a86], capim: [0x5a8f34, 0x7da03c], kelp: [0x8a7a24] };
 function pedra(v, det) { // mesma forma usada nas colisões
