@@ -12,11 +12,11 @@ const tom = (f0, f1, t, vol, tipo = 'sine', em = 0) => { if (!A) return; const o
 const sopro = (t, f0, f1, vol, q = .8) => { if (!A) return; const n = A.currentTime, b = A.createBuffer(1, A.sampleRate * t | 0, A.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = A.createBufferSource(); s.buffer = b; const f = A.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + t); const g = A.createGain(); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(vol, n + t * .15); g.gain.exponentialRampToValueAtTime(.0008, n + t); s.connect(f).connect(g).connect(SAI); s.start(); };
 
 // ---------- ambiente: gravações de verdade (origem e licenças em dados/CREDITOS.md) ----------
-const FAIXAS = { mar: ['dados/som-mar.mp3', 44], praia: ['dados/som-praia.mp3', 56] }; // [arquivo, segundos até emendar no começo]
+const FAIXAS = { mar: ['dados/som-mar.mp3', 84, [[1, 0, .72, -.35], [.81, 47, .72, .35]]], praia: ['dados/som-praia.mp3', 56, [[1, 0, 1, 0]]] }; // [arquivo, segundos até emendar no começo, camadas [velocidade, início, volume, lado]]: com velocidades diferentes, a mistura não se repete
 function criarAmbiente(arquivo) {
   const o = {}; for (const k in FAIXAS) {
-    const [url, seg] = FAIXAS[k], g = o[k] = A.createGain(); g.gain.value = 0; g.connect(SAI);
-    o['tem' + k] = arquivo(url).then((b) => A.decodeAudioData(b)).then((b) => { const s = A.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = .2; s.loopEnd = .2 + seg; s.connect(g); s.start(0, .2); return true; }).catch(() => false); // sem o arquivo, o jogo segue sem ambiente
+    const [url, seg, camadas] = FAIXAS[k], g = o[k] = A.createGain(); g.gain.value = 0; g.connect(SAI);
+    o['tem' + k] = arquivo(url).then((b) => A.decodeAudioData(b)).then((b) => { for (const [vel, ini, vol, lado] of camadas) { const s = A.createBufferSource(), v = A.createGain(), l = lado && A.createStereoPanner ? A.createStereoPanner() : null; s.buffer = b; s.loop = true; s.loopStart = .2; s.loopEnd = .2 + seg; s.playbackRate.value = vel; v.gain.value = vol; s.connect(v); if (l) { l.pan.value = lado; v.connect(l).connect(g); } else v.connect(g); s.start(0, .2 + ini); } return true; }).catch(() => false); // sem o arquivo, o jogo segue sem ambiente
   }
   o.vai = (fora, costa, vol = 1, ja = false) => { const n = A.currentTime, p = (g, v) => (ja ? g.gain.setValueAtTime(v, n) : g.gain.setTargetAtTime(v, n, .3)); p(o.mar, (1 - fora) * vol); p(o.praia, (fora * (.55 + .45 * costa) + (1 - fora) * .06 * costa) * vol); };
   return o;
