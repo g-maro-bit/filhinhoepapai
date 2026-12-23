@@ -113,6 +113,11 @@ test('cada presa rende menos quanto mais perto da próxima fase', () => {
   const o = L.novoPolvo(); let ant = 1e9; for (let i = 0; i < 8; i++) { const g = L.ganho(o, 10, 0); assert.ok(g < ant); ant = g; L.comer(o, 10, 0); }
 });
 
+test('ossos atraem caranguejos: igual nos dois tablets, um por um, andando no chão até o esqueleto, e no fim vão embora', () => {
+  const lugares = [.7, .4, -.3, -.6, -1.3, -1.6, 1.2].map((ao, i) => ({ ao, lado: i % 2 ? 1 : -1, fora: .5, folga: .15 })), o = { x: mundo.inicio.x, z: mundo.inicio.z, dx: .8, dz: .6 }, faz = () => { const c = L.grupoVisita(3, 900); L.chamarCaranguejos(c, o, lugares, 500, mundo); return c; }, a = faz(), b = faz(), p = {}, q = {};
+  assert.deepEqual(a, b); assert.ok(L.OSSOS_DURA >= 180); const naTela = (t) => a.visita.filter((_, i) => L.visitaNaTela(a, i, 500 + t)).length; assert.equal(naTela(1), 0); const l = [10, 30, 60, 100].map(naTela); assert.ok(l[0] >= 1 && l[0] < l[1] && l[1] < l[2] && l[2] < l[3] && l[3] === L.VISITAS, l.join()); assert.equal(naTela(L.OSSOS_DURA - 5), 0);
+  for (let i = 0; i < L.VISITAS; i++) { const v = a.visita[i]; let ant = null, comeu = 0; for (let t = v.nasce; t < v.sai + 8.5; t += .1) { L.lugarVisita(a, i, t, mundo, p); L.lugarVisita(b, i, t, mundo, q); assert.deepEqual(p, q); assert.ok([p.x, p.y, p.z, p.dx, p.dy, p.dz].every(Number.isFinite)); assert.ok(Math.abs(p.y + p.fundo - mundo.topo(p.x, p.z)) < .1); if (ant) assert.ok(Math.hypot(p.x - ant[0], p.z - ant[1]) < .2, 'pulou'); ant = [p.x, p.z]; if (p.come > .5) { comeu += .1; assert.ok(Math.hypot(p.x - o.x, p.z - o.z) < 2.2); /* de frente para os ossos */ assert.ok(-p.dz * -v.nx + p.dx * -v.nz > .9); } } assert.ok(comeu > 40, comeu); L.lugarVisita(a, i, v.sai + 8.5, mundo, p); assert.ok(p.fundo > .2); }
+});
 test('comer a carcaça inteira vale um pouco mais que o tubarão de antes', () => { const t = B.PREMIO + B.MORDIDAS * B.NACO; assert.ok(t > 1 && t < 1.3, t); });
 
 test('voltar do aplicativo: o convidado nunca entra duas vezes, e a sala não recomeça', async () => {

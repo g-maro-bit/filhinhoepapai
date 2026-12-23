@@ -10,7 +10,7 @@ import { Recife, Chao } from './recife.js';
 import { GrupoPeixes, GrupoCaranguejos, ESPECIES, corteDe } from './peixes.js';
 import { criarIlha, mapinha } from './ilha.js';
 import * as B from './luta.js';
-import { Carcaca, naco, trajeto, CARCACA_DURA, OSSOS_DURA } from './carcaca.js';
+import { Carcaca, naco, trajeto, lugaresOssos, CARCACA_DURA } from './carcaca.js';
 import { Poeira, RaiosSol, Bolhas, Tinta, Mira, caranguejo } from './efeitos.js';
 import { criarControles } from './controles.js';
 import { som, ligarSom, usarSom, ambiente } from './som.js';
@@ -33,7 +33,7 @@ const NIVEIS = [[1.6, 1, 1], [1.3, .9, .9], [1.1, .8, .7], [.95, .7, .55], [.75,
 aplicaNivel(); const tamanhoTela = () => { r.setPixelRatio(qual); r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 1 ? 72 : 58; cam.updateProjectionMatrix(); bolhas.o.material.uniforms.e.value = innerHeight * qual * .9; }; addEventListener('resize', tamanhoTela); tamanhoTela();
 
 // ---------- estado ----------
-let estado = 'menu', sala = null, dono = true, codigo = '', T = 0, difRelogio = null, envio = 0, envioP = 0, predadores = L.criarPredadores(mundo), avisoT = 0; const comidos = new Map(), tintas = [], soltos = [], jogadores = new Map(), tocaVazia = new Map();
+let estado = 'menu', sala = null, dono = true, codigo = '', T = 0, difRelogio = null, envio = 0, envioP = 0, predadores = L.criarPredadores(mundo), avisoT = 0; const comidos = new Map(), tintas = [], soltos = [], jogadores = new Map(), tocaVazia = new Map(), visitas = new Map(); for (const p of predadores) if (L.PREDADORES[p.k].grande) { const v = L.grupoVisita(p.id, cardumes.total); cardumes.total += v.n; cardumes.push(v); visitas.set(p.id, v); }
 let lupa = Math.max(.5, Math.min(2.2, +guarda.ler('zoom', 1) || 1)); const NEUTRO = .22; let minhaCor = 'coral', meuNome = guarda.ler('nome', 'Filhinho'), camYaw = 0, camPit = .22, tremor = 0, zoom = 1;
 const camP = new V3(), camA = new V3();
 function novoJogador(id, nome, cor) { const j = { id, nome, cor, o: L.novoPolvo(), c: novoCorpo(mundo.inicio.x, mundo.inicio.y, mundo.inicio.z), tela: new PolvoTela(cor), quer: new V3(), cap: null, toca: null, camoOn: false, camo: 0, imune: 4, flash: 0, rede: null, pedra: 0, bolha: 0 }; j.c.tempo = Math.random() * 20; cena.add(j.tela.g); jogadores.set(id, j); return j; }
@@ -78,15 +78,17 @@ function novaCarcaca(m, fase = 1.2, comido = 0) {
   tiraCarcaca(m.id); const tela = new Carcaca(agua, m.k, fase), c = { ...idCarc(m), tela, em: trajeto(m, tela.tam, mundo), comido: 0, res: new Float32Array(B.MORDIDAS).fill(-9), fim: m.t0 + CARCACA_DURA, pv: new V3() };
   carcacas.set(c.id, c); for (let i = 0; i < B.MORDIDAS; i++) if (comido >> i & 1) marcaNaco(c, i, true); c.agora = c.em(Math.max(0, T - c.t0)); tela.por(c.agora); return c;
 }
-function tiraCarcaca(id) { const c = carcacas.get(id); if (c) { c.tela.tirar(); carcacas.delete(id); } }
-function marcaNaco(c, i, ja) { if (c.comido >> i & 1) return; c.comido |= 1 << i; c.tela.morder(i, ja); if (c.comido === (1 << B.MORDIDAS) - 1) { c.fim = Math.min(c.fim, T + OSSOS_DURA); if (!ja && c.pv.distanceTo(eu.c.p) < 20) msg('Só sobraram os ossos!', 2.4); } }
+function tiraCarcaca(id) { const c = carcacas.get(id); if (c) { const v = visitas.get(id); if (v) { v.visita = null; v.x = v.z = 1e6; for (let i = 0; i < v.n; i++) { viv.delete(v.id0 + i); comidos.delete(v.id0 + i); } } c.tela.tirar(); carcacas.delete(id); } }
+// só sobrou o esqueleto: ele fica bastante tempo no fundo e chama os caranguejos. A hora vale igual nos dois tablets (manda quem criou a sala)
+const TUDO = (1 << B.MORDIDAS) - 1; function virouOssos(c, t) { c.ossos = +t.toFixed(3); c.fim = c.ossos + L.OSSOS_DURA; const p = predadores[c.id]; p.morto = Math.max(p.morto, c.fim); /* o mesmo tubarão só volta depois que os ossos somem */ L.chamarCaranguejos(visitas.get(c.id), c.em(999), lugaresOssos(c.k, c.tela.tam), c.ossos, mundo); }
+function marcaNaco(c, i, ja) { if (c.comido >> i & 1) return; c.comido |= 1 << i; c.tela.morder(i, ja); if (c.comido === TUDO) { if (!c.ossos) { virouOssos(c, T); if (dono) sala?.send({ t: 'ossos', c: c.id, h: c.ossos }); } if (!ja && c.pv.distanceTo(eu.c.p) < 20) msg('Só sobraram os ossos!', 2.4); } }
 function nacoPerto(c, p) { let b = -1, d = 1e9; for (let i = 0; i < B.MORDIDAS; i++) { if (c.comido >> i & 1 || T - c.res[i] < 2.2) continue; const e = c.tela.ponto(i, _v).distanceTo(p); if (e < d) { d = e; b = i; } } return [b, d]; }
 function fazNaco(j, c, i) {
   if (c.comido >> i & 1) return false; const q = j.tela.bracos.capturar(j.c, c.tela.ponto(i, _v), { raioPeixe: .13 * j.c.s, dura: 1.25 }); if (!q) return false;
   c.res[i] = T; const malha = naco(); malha.visible = false; cena.add(malha); j.cap = { q, k: c.k, carne: c, i, malha }; j.flash = 1; if (j === eu) som.bote(); return true;
 }
 function passoCarcacas(dt) {
-  for (const c of [...carcacas.values()]) { const t = T - c.t0; if (T > c.fim || t < -3) { tiraCarcaca(c.id); continue; } const o = c.agora = c.em(Math.max(0, t)), some = passo(c.fim - 5, c.fim, T); o.y -= some * c.tela.tam * .2; if (o.chegou && !c.bateu) { c.bateu = 1; if (t < 90) bolhas.soltar(_v.set(o.x, o.y, o.z), 14, 1.6); } c.pv.set(o.x, o.y, o.z); c.tela.g.visible = c.pv.distanceTo(camP) < 60; c.tela.por(o); c.tela.passo(dt); }
+  for (const c of [...carcacas.values()]) { const t = T - c.t0; if (T > c.fim || t < -3) { tiraCarcaca(c.id); continue; } const o = c.agora = c.em(Math.max(0, t)), some = passo(c.fim - 5, c.fim, T); o.y -= some * c.tela.tam * .2; if (o.chegou && !c.bateu) { c.bateu = 1; if (t < 90) bolhas.soltar(_v.set(o.x, o.y, o.z), 14, 1.6); } c.pv.set(o.x, o.y, o.z); c.tela.g.visible = c.pv.distanceTo(camP) < 60; c.tela.por(o); c.tela.passo(dt); if (c.ossos) c.tela.resto.value = 1 - passo(20, 150, T - c.ossos); if (c.falta && T > c.falta) { c.falta = 0; for (let i = 0; i < B.MORDIDAS; i++) marcaNaco(c, i, true); } }
 }
 // dentro da pedra: um braço vasculha o fundo e às vezes acha um caranguejo
 function procurar() { const id = eu.toca.id; if ((tocaVazia.get(id) || 0) > T) return msg('Essa pedra está vazia. Volte daqui a pouco'); tocaVazia.set(id, T + 70); fazProcurar(eu); manda({ t: 'proc', id }); }
@@ -112,21 +114,31 @@ function passoToca(j, dt) {
 
 // ---------- peixes ----------
 const viv = new Map(), _o = { x: 0, y: 0, z: 0 }; let quadro = 0;
-const chave = (c, i) => cardumes[c].id0 + i;
-function peixeVivo(ci, i) { const id = chave(ci, i); if ((comidos.get(id) || 0) > T) return null; let f = viv.get(id); if (!f) { L.lugarPeixe(cardumes[ci], i, T, mundo, _o); f = { p: new V3(_o.x, _o.y, _o.z), b: new V3(_o.x, _o.y, _o.z), d: new V3(1, 0, 0), g: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, fase: Math.random() * 6, y: _o.y, e: 1, nasce: 0 }; viv.set(id, f); } return f; }
+const chave = (c, i) => cardumes[c].id0 + i, ateQuando = (c) => cardumes[c].visita ? cardumes[c].fim : T + 45; // caranguejo dos ossos comido não volta para aqueles ossos
+function peixeVivo(ci, i) { const id = chave(ci, i); if ((comidos.get(id) || 0) > T) return null; let f = viv.get(id); const vis = cardumes[ci].dono !== undefined; if (vis && !f?.preso && !L.visitaNaTela(cardumes[ci], i, T)) return null; if (!f) { (vis ? L.lugarVisita : L.lugarPeixe)(cardumes[ci], i, T, mundo, _o); f = { p: new V3(_o.x, _o.y, _o.z), b: new V3(_o.x, _o.y, _o.z), d: new V3(1, 0, 0), g: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, fase: Math.random() * 6, y: _o.y, e: 1, nasce: 0 }; viv.set(id, f); } return f; }
+function passoVisita(c, i, f, lista, dt) { // caranguejo dos ossos: chega, belisca de frente para o esqueleto; se um polvo chega perto demais, ele se afasta e depois volta
+  f.nasce = Math.min(1, f.nasce + dt * 1.5);
+  if (!f.preso) {
+    if ((quadro + i) % 3 === 0 || !f.ini) { L.lugarVisita(c, i, T + 3 * dt, mundo, _o); f.b.set(_o.x, _o.y, _o.z); f.lado = (f.lado || new V3()).set(_o.dx, _o.dy, _o.dz); f.quer = _o.come; f.alvoF = _o.fundo; if (!f.ini) { f.ini = 1; f.come = _o.come; f.fundo = _o.fundo; f.d.copy(f.lado); } }
+    const g = f.g, ax = f.p.x, az = f.p.z, m = 1 - Math.exp(-dt * 7); f.susto = L.fugir(g, f.b.x, f.b.y, f.b.z, lista, L.PEIXES[c.k].foge, dt); f.p.x += (f.b.x + g.x - f.p.x) * m; f.p.z += (f.b.z + g.z - f.p.z) * m; f.fundo += (f.alvoF - f.fundo) * m; f.p.y = mundo.topo(f.p.x, f.p.z) + .08 - f.fundo;
+    const v = Math.hypot(f.p.x - ax, f.p.z - az) / Math.max(dt, .001), longe = passo(.12, .4, Math.hypot(g.x, g.z)); f.d.lerp(f.lado, 1 - Math.exp(-dt * 6)); f.come += (f.quer * (1 - longe) - f.come) * m; f.fase += dt * (v * 13 + f.fundo * 40);
+  } else f.come *= .8;
+  peixes.caranguejo.comendo(f.come, T + i * 1.7); peixes.caranguejo.por(f.p.x, f.p.y, f.p.z, f.d.x, f.d.y, f.d.z, f.fase, c.p[i].t * f.nasce * f.e, f.rola || 0);
+}
 function passoPeixes(dt) {
   quadro++; const lista = [...jogadores.values()].map((j) => ({ x: j.c.p.x, y: j.c.p.y, z: j.c.p.z, vel: j.c.v.length(), camo: j.camoOn, toca: !!j.toca })); for (const k in peixes) peixes[k].zerar(); let melhor = null, md = 1e9; const ec = eu.c, alc = L.alcance(ec.s), frente = new V3(Math.sin(camYaw), 0, Math.cos(camYaw)); eu.grande = null;
+  const mirar = (ci, i, f) => { const k = cardumes[ci].k; const d = f.p.distanceTo(ec.p); if (d < alc + .5 && estado === 'jogo') { const pode = L.podePegar(eu.o, k); if (d < alc) { const fr = (f.p.x - ec.p.x) * frente.x + (f.p.z - ec.p.z) * frente.z, pt = d - fr * .35; if (!pode) eu.grande = k; else if (pt < md) { md = pt; melhor = { c: ci, i, f, k }; } } } };
   for (let ci = 0; ci < cardumes.length; ci++) {
     const c = cardumes[ci], dx = c.x - camP.x, dz = c.z - camP.z; if (dx * dx + dz * dz > 44 * 44) { if (c.on) { c.on = false; for (let i = 0; i < c.n; i++) viv.delete(c.id0 + i); } continue; } c.on = true;
     for (let i = 0; i < c.n; i++) {
-      const f = peixeVivo(ci, i); if (!f) { viv.delete(c.id0 + i); continue; } f.nasce = Math.min(1, f.nasce + dt * 1.5); const ax = f.p.x, ay = f.p.y, az = f.p.z;
+      const f = peixeVivo(ci, i); if (!f) { viv.delete(c.id0 + i); continue; } if (c.visita) { passoVisita(c, i, f, lista, dt); if (f.fundo < .1) mirar(ci, i, f); continue; } f.nasce = Math.min(1, f.nasce + dt * 1.5); const ax = f.p.x, ay = f.p.y, az = f.p.z;
       if (!f.preso) {
         if ((quadro + i) % 4 === 0 || !f.ini) { L.lugarPeixe(c, i, T + 4 * dt, mundo, _o); f.b.set(_o.x, _o.y, _o.z); f.ini = 1; if (c.k !== 'caranguejo') corrente(mundo, f.p.x, f.p.y, f.p.z, f.agua ||= new V3()); }
         const g = f.g, sv = L.fugir(g, f.b.x, f.b.y, f.b.z, lista, L.PEIXES[c.k].foge, dt, f.agua); f.susto = sv; const m = 1 - Math.exp(-dt * 7); f.p.x += (f.b.x + g.x - f.p.x) * m; f.p.y += (Math.min(-.3, f.b.y + g.y) - f.p.y) * m; f.p.z += (f.b.z + g.z - f.p.z) * m; if (c.k === 'caranguejo') f.p.y = mundo.topo(f.p.x, f.p.z) + .08;
         const cw = f.agua ? dt : 0, vx = f.p.x - ax - (cw && f.agua.x * cw), vy = f.p.y - ay, vz = f.p.z - az - (cw && f.agua.z * cw), /* nada em relação à água: parado na corrente, fica de frente para ela batendo a cauda */ v = Math.hypot(vx, vy, vz) / Math.max(dt, .001); if (v > .02) { const a = 1 - Math.exp(-dt * 5); f.d.x += (vx / v / dt - f.d.x) * a; f.d.y += (vy / v / dt * .6 - f.d.y) * a; f.d.z += (vz / v / dt - f.d.z) * a; } f.fase += dt * (5 + Math.min(14, v * 4));
-        const d = f.p.distanceTo(ec.p); if (d < alc + .5 && estado === 'jogo') { const pode = L.podePegar(eu.o, c.k); if (d < alc) { const fr = (f.p.x - ec.p.x) * frente.x + (f.p.z - ec.p.z) * frente.z, pt = d - fr * .35; if (!pode) eu.grande = c.k; else if (pt < md) { md = pt; melhor = { c: ci, i, f, k: c.k }; } } }
+        mirar(ci, i, f);
       }
-      peixes[c.k].por(f.p.x, f.p.y, f.p.z, f.d.x, f.d.y, f.d.z, f.fase, c.p[i].t * f.nasce * f.e, f.rola || 0);
+      if (c.k === 'caranguejo') peixes.caranguejo.comendo(0, 0); peixes[c.k].por(f.p.x, f.p.y, f.p.z, f.d.x, f.d.y, f.d.z, f.fase, c.p[i].t * f.nasce * f.e, f.rola || 0);
     }
   }
   const junto = perto2(); if (estado === 'jogo' && !eu.luta && !eu.caido) for (const p of predadores) { if (p.morto > T || p.cacado || !L.podeCacar(eu.o, p.k, junto || !!p.luta) || p.luta && (p.luta.e === 'vencido' || p.luta.q.length >= B.LUTADORES)) continue; p.pv ||= new V3(); p.pv.set(p.x, p.y, p.z); const d = p.pv.distanceTo(ec.p) - L.PREDADORES[p.k].r * .7; if (d < alc && d - 1.2 < md) { md = d - 1.2; melhor = { pred: p, f: { p: p.pv }, k: p.k }; } }
@@ -141,7 +153,7 @@ function passoCaptura(j, dt) {
     if (k.fim) { const a = q.preso * .6; p.x += (q.centro.x - p.x) * a; p.y += (q.centro.y - p.y) * a; p.z += (q.centro.z - p.z) * a; p.rola = Math.sin(T * 17) * .5 * q.preso * (1 - q.vol) + q.vol * 1.2; p.e = 1 - passo(.15, .9, q.vol) * .78 - passo(.90, .985, q.t / q.dura) * .21; } }
   if (k.carne) { const c = k.carne; if (q.preso < 1) c.tela.ponto(k.i, q.alvo); if (q.preso > .5 && !k.som) { k.som = 1; marcaNaco(c, k.i); bolhas.soltar(q.centro, 9, .35); if (j === eu || j.c.p.distanceTo(eu.c.p) < 15) som.pegou(); if (j === eu) tremor = .1; } }
   if (k.malha) { k.malha.visible = q.t / q.dura > .30; if (q.preso > .5) k.malha.position.copy(q.centro); k.malha.rotation.y += dt * 3; k.malha.scale.setScalar(1.25 * j.c.s * (1 - passo(.84, .93, q.t / q.dura))); }
-  if (!q.fim) return; j.cap = null; bolhas.soltar(j.c.p, 5, .2); if (k.malha) cena.remove(k.malha); if (k.pred) { if (!k.fim) return; const p = k.pred; p.cacado = false; p.morto = T + 100; p.e = 1; p.rola = 0; p.vida = L.PREDADORES[p.k].vida; p.x = p.cx; p.z = p.cz; p.est = 'ronda'; p.t = 0; bolhas.soltar(j.c.p, 30, .8); if (j === eu) msg('Você caçou ' + (L.PREDADORES[p.k].um || 'Um').toLowerCase() + ' ' + L.PREDADORES[p.k].nome + '!', 3); } if (k.f) { const id = chave(k.ci, k.i); comidos.set(id, T + 45); viv.delete(id); }
+  if (!q.fim) return; j.cap = null; bolhas.soltar(j.c.p, 5, .2); if (k.malha) cena.remove(k.malha); if (k.pred) { if (!k.fim) return; const p = k.pred; p.cacado = false; p.morto = T + 100; p.e = 1; p.rola = 0; p.vida = L.PREDADORES[p.k].vida; p.x = p.cx; p.z = p.cz; p.est = 'ronda'; p.t = 0; bolhas.soltar(j.c.p, 30, .8); if (j === eu) msg('Você caçou ' + (L.PREDADORES[p.k].um || 'Um').toLowerCase() + ' ' + L.PREDADORES[p.k].nome + '!', 3); } if (k.f) { const id = chave(k.ci, k.i); comidos.set(id, ateQuando(k.ci)); viv.delete(id); }
   if (j === eu && k.carne) { const E = L.PREDADORES[k.k], v = Math.round(E.val * B.NACO * 10) / 10; comi(v, false, E.fase); for (const o of jogadores.values()) if (o !== eu && o.c.p.distanceTo(eu.c.p) < 16) manda({ t: 'divide', v, f: E.fase, para: o.id }); } // o amigo por perto também cresce, por inteiro
   else if (j === eu) { const X = L.PEIXES[k.k] || L.PREDADORES[k.k], val = X.val, fase = X.fase; comi(val, false, fase); for (const o of jogadores.values()) if (o !== eu && o.c.p.distanceTo(eu.c.p) < 12) manda({ t: 'divide', v: Math.round(val / 2), f: fase, para: o.id }); }
 }
@@ -286,12 +298,13 @@ function chegou(pid, m) {
   if (m.t === 'gp') { const j = jogadores.get(pid), p = predadores[m.p]; if (dono && j && p && L.PREDADORES[p.k].grande && ['agarra', 'aperta', 'esquiva', 'solta'].includes(m.a)) atoLuta(j, p, m.a); return; }
   if (m.t === 'lt' && !dono && predadores[m.p] && Array.isArray(m.q)) { const p = predadores[m.p], l = p.luta ||= { tt: 0 }; p.forca = m.f; l.q = m.q.map(daRede); l.alvo = daRede(m.al); l.e = ['debate', 'mira', 'zonzo', 'vencido'].includes(m.e) ? m.e : 'debate'; l.t = m.n; l.visto = T; return; }
   if (m.t === 'lev' && !dono && predadores[m.p] && Array.isArray(m.q)) { eventoLuta({ ...m, id: daRede(m.id), q: m.q.map(daRede) }); return; }
-  if (m.t === 'mord') { const p = predadores[m.p]; if (p) mordeu(p); return; } if (m.t === 'voce') { sala.eu = m.id; trocarCor(m.cor); for (const [k, t] of m.com || []) comidos.set(k, t); if (Array.isArray(m.car)) for (const c of m.car.slice(0, 40)) if (predadores[c.id] && L.PREDADORES[c.k]?.grande && [c.x, c.y, c.z, c.dx, c.dz, c.t0].every(Number.isFinite)) { T = Math.max(T, c.t0); novaCarcaca(c, 1.2, c.b | 0); } return; }
+  if (m.t === 'mord') { const p = predadores[m.p]; if (p) mordeu(p); return; } if (m.t === 'voce') { sala.eu = m.id; trocarCor(m.cor); if (Array.isArray(m.car)) for (const c of m.car.slice(0, 40)) if (predadores[c.id] && L.PREDADORES[c.k]?.grande && [c.x, c.y, c.z, c.dx, c.dz, c.t0].every(Number.isFinite)) { const o = Number.isFinite(c.o) ? c.o : 0; T = Math.max(T, c.t0, o); const n = novaCarcaca(c, 1.2, c.b | 0); if (o) virouOssos(n, o); } for (const [k, t] of m.com || []) comidos.set(k, t); return; }
   if (m.t === 'divide') { if (m.para === (dono ? 'eu' : sala.eu) || (dono && m.para === 'h')) comi(Math.min(130, +m.v || 0), true, Math.max(0, Math.min(3, m.f | 0))); else if (dono) sala.send({ t: 'divide', v: m.v, f: m.f, para: m.para }, m.para); return; }
   const j = jogadores.get(id); if (!j) return; if (m.t === 'garra' && predadores[m.p]) { fazGarra(j, predadores[m.p], !!m.fim); return; }
+  if (m.t === 'ossos' && !dono) { const c = carcacas.get(m.c); if (c && Number.isFinite(m.h)) { virouOssos(c, m.h); c.falta = T + 3; } return; }
   if (m.t === 'naco') { const c = carcacas.get(m.c), i = m.i | 0; if (c && i >= 0 && i < B.MORDIDAS && !(eu.cap?.carne === c && eu.cap.i === i) && !fazNaco(j, c, i)) marcaNaco(c, i); return; }
   if (m.t === 'turbo') { const d = v3(m.d); if (d) fazTurbo(j, d); } else if (m.t === 'tinta') { const p = v3(m.p), d = v3(m.d); if (p && d) fazTinta(p, d, +m.s || .6); } else if (m.t === 'braco' && m.i >= 0 && m.i < 8) fazSoltar(j, m.i | 0); else if (m.t === 'camo') j.camoOn = !!m.v; else if (m.t === 'toca' && mundo.tocas[m.id]) { if (m.v || j.toca) fazToca(j, m.id, !!m.v); } else if (m.t === 'proc' && j.toca) { tocaVazia.set(m.id, T + 70); fazProcurar(j); }
-  else if (m.t === 'cap' && cardumes[m.c] && m.i >= 0 && m.i < cardumes[m.c].n) { if (eu.cap && eu.cap.ci === m.c && eu.cap.i === m.i) return; if (!fazCaptura(j, m.c, m.i)) comidos.set(chave(m.c, m.i), T + 45); }
+  else if (m.t === 'cap' && cardumes[m.c] && m.i >= 0 && m.i < cardumes[m.c].n) { if (eu.cap && eu.cap.ci === m.c && eu.cap.i === m.i) return; if (!fazCaptura(j, m.c, m.i)) comidos.set(chave(m.c, m.i), ateQuando(m.c)); }
 }
 function sair(id) { const j = jogadores.get(id); if (!j || j === eu) return; if (j.cap?.pred) { j.cap.pred.cacado = false; j.cap.pred.e = 1; } j.cap?.malha && cena.remove(j.cap.malha); if (j.cap?.f) j.cap.f.preso = false; j.tela.tirar(); jogadores.delete(id); }
 function passoRede(dt) { if (estado === 'jogo') vigiaRede(dt); if (!sala || estado !== 'jogo') return; if ((envio -= dt) <= 0) { envio = 1 / 12; const e = euEstado(); if (dono) { e.T = +T.toFixed(3); e.M = sorteMar; } manda(e); } if (dono && (envioP -= dt) <= 0) { envioP = 1 / 8; const l = predadores.filter((p) => [...jogadores.values()].some((j) => Math.hypot(j.c.p.x - p.x, j.c.p.z - p.z) < 85)).map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.dx.toFixed(2), +p.dy.toFixed(2), +p.dz.toFixed(2), +p.v.toFixed(2), p.est, p.alvo === 'eu' ? 'h' : p.alvo, p.vida, p.morto > T ? 1 : 0]); sala.send({ t: 'pred', l }); for (const p of predadores) if (p.luta) sala.send({ t: 'lt', p: p.id, q: p.luta.q.map(paraRede), al: paraRede(p.luta.alvo), e: p.luta.e, n: +p.luta.t.toFixed(2), f: +p.forca.toFixed(1) }); } }
@@ -314,7 +327,7 @@ function abrirSala(host, cod, quieto = false, insiste = 0) {
   const arruma = () => { dono = host; codigo = cod; mudoDono = 0; volta = host ? null : { cod, ate: Date.now() + 20 * 60e3 }; for (const id of [...carcacas.keys()]) tiraCarcaca(id); dadas.clear(); aparelhos.clear(); calados.clear(); soltaLutas(); trocarCor(host ? 'coral' : 'azul'); };
   sala?.close(); if (!quieto) { sumidos.clear(); arruma(); volta = null; } if (!quieto) aviso(host ? 'Criando a sala…' : 'Procurando a sala ' + cod + '…'); const s = sala = createRoom({ fake: falsa,
     onOpen: () => { if (s !== sala) return; aviso(''); if (!host) { arruma(); s.send({ t: 'ola', u: aparelho }); } voltaT = 0; if (quieto) { msg('Vocês estão juntos de novo!', 3); return; } if (host) { $('sala').hidden = false; $('sala').innerHTML = 'Código da sala <b>' + cod + '</b>'; } comecar(); if (!host) { eu.c.p.x += mundo.casa.nz * 2; eu.c.p.z -= mundo.casa.nx * 2; eu.tela.bracos.novo = true; } if (host) msg('Diga o código ' + cod + ' para seu parceiro', 5); },
-    onJoin: (pid) => { calados.set(pid, 0); dadas.set(pid, corLivre()); s.send({ t: 'voce', id: pid, cor: dadas.get(pid), com: [...comidos].filter(([, t]) => t > T), car: [...carcacas.values()].map((c) => ({ ...idCarc(c), b: c.comido })) }, pid); }, onLeave: (pid) => { dadas.delete(pid); aparelhos.delete(pid); calados.delete(pid); if (s === sala) some(pid, ' saiu do mar'); }, onMessage: chegou,
+    onJoin: (pid) => { calados.set(pid, 0); dadas.set(pid, corLivre()); s.send({ t: 'voce', id: pid, cor: dadas.get(pid), com: [...comidos].filter(([, t]) => t > T), car: [...carcacas.values()].map((c) => ({ ...idCarc(c), b: c.comido, o: c.ossos })) }, pid); }, onLeave: (pid) => { dadas.delete(pid); aparelhos.delete(pid); calados.delete(pid); if (s === sala) some(pid, ' saiu do mar'); }, onMessage: chegou,
     onClose: () => { if (s !== sala) return; desligou(); }, onError: (k) => { if (s !== sala) return; s.close(); sala = null; if (quieto) return; dono = true; if (insiste && k === 'codigo-em-uso' && Date.now() < insiste) { aviso('Voltando para a sala ' + cod + '…'); setTimeout(() => { if (!sala && estado === 'menu') abrirSala(true, cod, false, insiste); }, 3000); return; } aviso(ERROS[k] || 'Não deu para ligar os tablets.', true); } }); host ? s.host(cod) : s.join(cod);
 }
 $('b-solo').onclick = () => { sala?.close(); sala = null; dono = true; trocarCor('coral'); comecar(); }; $('b-criar').onclick = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; ligarSom(); abrirSala(true, Array.from({ length: 3 }, () => A[Math.random() * A.length | 0]).join('')); };

@@ -49,6 +49,32 @@ export function lugarPeixe(c, i, t, mundo, o) { // escreve o.x,y,z
   const p = c.p[i], a = c.f + t * c.w * 2 / Math.max(1, c.rr * .45) + .5 * Math.sin(t * .13 + c.f * 3), R = c.rr * (1 + .35 * Math.sin(t * .09 + c.f)), ca = Math.cos(a), sa = Math.sin(a), d = p.x + .25 * Math.sin(t * p.w + p.f), e = p.z + .2 * Math.cos(t * p.w * .8 + p.f);
   o.x = c.x + ca * (R + e) - sa * d * Math.sign(c.w); o.z = c.z + sa * (R + e) * .85 + ca * d * Math.sign(c.w); o.y = Math.min(-.35, mundo.topo(o.x, o.z) + c.alt + p.y + .15 * Math.sin(t * .7 * p.w + p.f)); return o;
 }
+// Visita aos ossos: quando só sobra o esqueleto, caranguejos saem da areia um por um, vão andando até ele, beliscam os restos e no fim vão embora.
+// Também é conta pura do relógio comum: basta os dois tablets saberem a hora em que sobraram os ossos.
+export const OSSOS_DURA = 210, VISITAS = 7;
+export const grupoVisita = (dono, id0) => ({ k: 'caranguejo', n: VISITAS, dono, visita: null, fim: 0, x: 1e6, z: 1e6, id0, p: Array.from({ length: VISITAS }, () => ({ t: 1 })) });
+const andou = (v, q) => v.vel * (q + .85 * (Math.sin(q * 1.3 + v.f) - Math.sin(v.f)) / 1.3); // anda, quase para, anda
+// o: esqueleto deitado {x,z,dx,dz}; lugares: [{ao, lado, fora, folga}] em metros, onde cabe um caranguejo com as garras nos ossos
+export function chamarCaranguejos(c, o, lugares, t0, mundo) {
+  const r = rng(c.dono * 977 + 31), h = Math.hypot(o.dx, o.dz) || 1, ax = o.dx / h, az = o.dz / h, livre = (x, z) => mundo.livre(x, z, .15) && mundo.alt(x, z) < -.6; c.x = o.x; c.z = o.z; c.fim = t0 + OSSOS_DURA;
+  c.visita = c.p.map((p, i) => {
+    const l = lugares[i % lugares.length], nx = -az * l.lado, nz = ax * l.lado, x = o.x + ax * l.ao + nx * l.fora, z = o.z + az * l.ao + nz * l.fora, longe = i < 2 ? 4.5 : 6 + r() * 2.5; let m = null;
+    for (let n = 0; n < 14; n++) { const a = (r() - .5) * 2.2, ux = nx * Math.cos(a) - nz * Math.sin(a), uz = nz * Math.cos(a) + nx * Math.sin(a); let D = 1.5; while (D < longe && livre(x + ux * (D + .5), z + uz * (D + .5))) D += .5; if (!m || D > m.D) m = { ux, uz, D }; if (D >= longe) break; } // vem por onde não há pedra
+    const v = { ...m, x, z, ax, az, nx, nz, vel: .50 + r() * .16, f: r() * 6.28, curva: (r() - .5) * .9, nasce: t0 + 2.5 + i * 8 + i * i * .7 + r() * 3, per: 9 + r() * 5, passa: l.folga, sai: c.fim - 27 + i * 1.5 }; let q = 0; while (andou(v, q) < v.D) q += .1; v.chega = v.nasce + 1.2 + q; p.t = .85 + r() * .4; return v;
+  });
+}
+const FOGE = 3.4; // no fim, quanto anda antes de se enterrar de novo
+export const visitaNaTela = (c, i, t) => { const v = c.visita?.[i]; return !!v && t > v.nasce && t < v.sai + 8.5; };
+export function lugarVisita(c, i, t, mundo, o) { // escreve x,y,z, a direção do lado do corpo (dx,dy,dz), quanto está enterrado e quanto está comendo (0 a 1)
+  const v = c.visita[i], D = Math.min(FOGE, v.D); let s = 0, vira = 1, ao = 0, come = 0, fundo = 0;
+  if (t < v.chega) { s = Math.max(0, v.D - andou(v, Math.max(0, t - v.nasce - 1.2))); vira = 1 - passo(.1, .8, s); fundo = 1 - passo(0, 1.4, t - v.nasce); }
+  else if (t < v.sai) { // belisca um pouco, dá uns passinhos de lado, belisca de novo
+    const q = t - v.chega, k = Math.floor(q / v.per), u = q - k * v.per, l = (n) => (n > 0 ? Math.sin(n * 2.4 + v.f) * v.passa : 0); ao = mix(l(k - 1), l(k), passo(.3, 1.6, u)) * (1 - passo(v.sai - 1.5, v.sai, t)); come = passo(k ? 1.6 : .2, k ? 2.3 : .9, u) * (1 - passo(v.per - .5, v.per, u)) * (1 - passo(v.sai - 2, v.sai - 1.4, t)); }
+  else { const q = t - v.sai; s = Math.min(D, q * .62); vira = 1 - passo(0, .8, s); fundo = passo(D / .62 + .3, D / .62 + 2, q); }
+  const w = Math.sin(Math.min(1, s / v.D) * Math.PI) * v.curva; o.x = v.x + v.ux * s - v.uz * w + v.ax * ao; o.z = v.z + v.uz * s + v.ux * w + v.az * ao;
+  const fx = -v.nz, fz = v.nx, sg = v.ux * fx + v.uz * fz < 0 ? -1 : 1, dx = mix(v.ux * sg, fx, vira), dz = mix(v.uz * sg, fz, vira), n = Math.hypot(dx, dz) || 1; o.dx = dx / n; o.dz = dz / n; // anda de lado; perto dos ossos gira e fica de frente para eles
+  const a = mundo.topo(o.x + o.dx * .22, o.z + o.dz * .22), b = mundo.topo(o.x - o.dx * .22, o.z - o.dz * .22); o.dy = Math.max(-.6, Math.min(.6, (a - b) / .44)); o.fundo = fundo * .26; o.y = mundo.topo(o.x, o.z) + .08 - o.fundo; o.come = come; return o;
+}
 // desvio de fuga: soma a um peixe conforme os polvos por perto ({x,y,z,vel,camo,toca})
 // agua: a corrente empurra o cardume para o lado e ele volta quando ela afrouxa
 export function fugir(f, x, y, z, polvos, foge, dt, agua = null) {

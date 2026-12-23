@@ -5,7 +5,7 @@ import { molhar } from './material.js';
 import { modelo, contornoDe } from './peixes.js';
 import { passo, mix } from './ruido.js';
 import { MORDIDAS } from './luta.js';
-export const CARCACA_DURA = 130, OSSOS_DURA = 22;
+export const CARCACA_DURA = 130;
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0), X = new V3(), Y = new V3(), Z = new V3(), Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), EX = new V3(1, 0, 0);
 
 // lugares das mordidas no corpo (tamanho 1, focinho em +x): seis de cada lado, do peito até perto da cauda
@@ -30,6 +30,8 @@ function esqueleto(k) { // espinha com vértebras, costelas curvas e raios das n
   for (let u = .235; u < .74; u += .038) for (const s of [1, -1]) { const e = E(u), t = passo(.80, .60, u) * passo(.18, .27, u), w = larg(u) * .80, h = (e + baixo(u) * .80) * t; let a = new V3(.5 - u, e, 0); for (let i = 1; i <= 5; i++) { const q = i / 5 * 2.5, b = new V3(.5 - u - .020 * i / 5 * 2, e - h * (1 - Math.cos(q)) / 1.8, s * w * Math.sin(q) * mix(.4, 1, t)); l.push(osso(a, b, mix(.0046, .0020, (i - 1) / 5) * esc, mix(.0046, .0020, i / 5) * esc, 5)); a = b; } }
   return mergeGeometries(l.map((g) => { g.deleteAttribute('uv'); return g; }));
 }
+// onde os caranguejos ficam em volta do esqueleto deitado: do lado da barriga e das costas, com as garras alcançando os ossos (metros)
+export function lugaresOssos(k, tam) { const [topo, baixo] = contornoDe(k); return [.36, .42, .56, .62, .76, .80, .24].map((u, i) => { const lado = i % 2 ? 1 : -1; return { ao: (.5 - u) * tam, lado, fora: tam * (lado > 0 ? topo(u) * .95 : baixo(u) * .55) + .13, folga: tam * .03 }; }); }
 const GLSL = `uniform vec4 mord[${MORDIDAS}];float ruidoM(vec3 p){return sin(p.x*61.+p.y*37.)*.5+sin(p.y*83.-p.z*49.)*.3+sin(p.z*97.+p.x*41.)*.2;}`;
 const falta = (enc, ach, alt = '1.') => `vec3 q=vObj*vec3(1.,${ach}*${alt},${ach});float m=1.;for(int i=0;i<${MORDIDAS};i++){if(mord[i].w>0.){float d=length(q-mord[i].xyz*vec3(1.,${ach}*${alt},${ach}))/mord[i].w*${enc};m=min(m,d+.07*ruidoM(vObj));}}`;
 const CARNE = 'vec3(.70,.20,.17)', carneCor = (e) => `float fb=.5+.5*sin(vObj.x*330.+sin(vObj.y*70.)*2.5+sin(vObj.z*60.)*2.);diffuseColor.rgb=mix(${e},${e}*1.45+vec3(.10,.07,.06),fb*.55);rug=.34;`;
@@ -41,7 +43,7 @@ export class Carcaca {
   constructor(cena, k, fase = 1.2) {
     const { m, ossos } = pecas(k); this.k = k; this.tam = m.e.tam; this.cena = cena; this.g = new THREE.Group(); this.g.scale.setScalar(this.tam);
     this.lug = lugaresMordida(k).map((q) => { const xx = .5 - q.x; return { ...q, z: q.z + .055 * (.15 + .85 * xx * xx) * Math.sin(xx * 4.2 - fase) }; }); this.mord = this.lug.map((q) => new THREE.Vector4(q.x, q.y, q.z, 0)); this.meta = this.lug.map(() => 0);
-    const un = { mord: { value: this.mord } }, base = { comum: GLSL + 'varying vec2 vU;', vertComum: 'varying vec2 vU;', vert: 'vU=uv;', uniforms: un }, add = (geo, mat, o, sombra = true) => { const x = new THREE.Mesh(curvo(geo.clone(), fase, geo !== m.corpo), molhar(mat, { ...base, ...o })); x.castShadow = sombra; this.g.add(x); return x; };
+    this.resto = { value: 1 }; /* carne grudada nos ossos: os caranguejos vão limpando */ const un = { mord: { value: this.mord } }, base = { comum: GLSL + 'varying vec2 vU;', vertComum: 'varying vec2 vU;', vert: 'vU=uv;', uniforms: un }, add = (geo, mat, o, sombra = true) => { const x = new THREE.Mesh(curvo(geo.clone(), fase, geo !== m.corpo), molhar(mat, { ...base, ...o })); x.castShadow = sombra; this.g.add(x); return x; };
     // pele: some onde morderam; a borda rasgada fica clara e avermelhada, e por dentro é carne
     add(m.corpo, new THREE.MeshPhysicalMaterial({ map: m.tex, roughness: .5, clearcoat: .1, side: THREE.DoubleSide }), { nome: 'carc-pele', causticas: .8, cor: falta('1.', '1.') + `if(m<.86)discard;diffuseColor.rgb*=.86;if(!gl_FrontFacing){${carneCor('vec3(.52,.13,.12)')}}else{diffuseColor.rgb=mix(vec3(.86,.62,.55),diffuseColor.rgb,smoothstep(.86,.95,m));}` });
     // carne por baixo da pele, comida um pouco mais fundo
@@ -49,7 +51,7 @@ export class Carcaca {
     const nd = { causticas: .6, cor: falta('1.55', '.22', '.1') + 'if(m<.86)discard;' }; if (m.nad) add(m.nad, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .6 }), { ...nd, nome: 'carc-nad' }); if (m.grossa) add(m.grossa, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .6 }), { ...nd, nome: 'carc-nad' });
     add(m.olhos, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .3 }), { nome: 'carc-olho', causticas: .3, cor: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.66),.55);' }, false);
     ossos.attributes.uv || ossos.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(ossos.attributes.position.count * 2), 2));
-    add(ossos, new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: .6 }), { nome: 'carc-osso', causticas: .8 }); cena.add(this.g);
+    add(ossos, new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: .6 }), { nome: 'carc-osso', causticas: .8, uniforms: { ...un, resto: this.resto }, comum: base.comum + 'uniform float resto;', cor: 'float rs=.5+.36*ruidoM(vObj*1.3)+.14*sin(vObj.x*190.+vObj.y*150.);float fi=smoothstep(0.,.14,rs-resto*.62);diffuseColor.rgb=mix(vec3(.50,.10,.08)*(.7+.6*rs),diffuseColor.rgb,fi);' }); cena.add(this.g);
   }
   por(o) { X.set(o.dx, o.dy, o.dz).normalize(); Z.crossVectors(X, UP).normalize(); Y.crossVectors(Z, X); this.g.quaternion.setFromRotationMatrix(Mx.makeBasis(X, Y, Z)).multiply(Q.setFromAxisAngle(EX, o.rola)); this.g.position.set(o.x, o.y, o.z); this.g.updateMatrixWorld(); }
   ponto(i, alvo) { const q = this.lug[i]; return alvo.set(q.x, q.y, q.z).applyMatrix4(this.g.matrixWorld); }
