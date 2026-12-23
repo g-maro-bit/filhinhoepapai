@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mar } from './corrente.js';
 export const U = {
   tempo: { value: 0 }, uOnda: { value: mar.ondas.map(() => new THREE.Vector4()) }, uMar: { value: new THREE.Vector4() }, deriva: { value: new THREE.Vector3() }, sol: { value: new THREE.Vector3(.35, .88, .3).normalize() }, raso: { value: new THREE.Color(.040, .30, .55) }, fundo: { value: new THREE.Color(.003, .055, .14) },
-  ar: { value: 0 }, tCaus: { value: null }, tRuido: { value: null }, tRocha: { value: null }, tRochaN: { value: null }, tAreia: { value: null }, tAreiaN: { value: null }, tPele: { value: null }, tPeleN: { value: null }, tMeandro: { value: null },
+  ar: { value: 0 }, uJan: { value: new THREE.Vector4() }, tCaus: { value: null }, tRuido: { value: null }, tRocha: { value: null }, tRochaN: { value: null }, tAreia: { value: null }, tAreiaN: { value: null }, tPele: { value: null }, tPeleN: { value: null }, tMeandro: { value: null },
 };
 const PER = /* glsl */`
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -33,7 +33,7 @@ export function prepararTexturas(r, tam = 512) {
 }
 export const OP = { leve: false }; // modo leve: menos leituras de textura por ponto da tela
 export const COMUM = /* glsl */`
-uniform float tempo,ar;uniform vec3 sol,raso,fundo;uniform sampler2D tCaus,tRuido,tRocha,tRochaN,tAreia,tAreiaN;
+uniform float tempo,ar;uniform vec4 uJan;uniform vec3 sol,raso,fundo;uniform sampler2D tCaus,tRuido,tRocha,tRochaN,tAreia,tAreiaN;
 vec3 corAgua(vec3 d){float u=d.y*.5+.5;vec3 c=mix(fundo,raso,smoothstep(.30,.95,u)*.85+.10);float s=max(dot(d,normalize(sol+vec3(0,.25,0))),0.);float s2=s*s;return c+raso*(s2*s2*s*.55+pow(s,26.)*.8);}
 vec3 absorve(float d){return exp(-d*vec3(.046,.024,.021));}
 vec3 neblina(vec3 c,vec3 v,float d){vec3 T=absorve(d);vec3 a=c*T+corAgua(v)*(1.-T);a=max(mix(vec3(dot(a,vec3(.25,.6,.15))),a,1.18),0.);return mix(a,mix(c,vec3(.50,.68,.86),1.-exp(-d*.0002)),ar);}
@@ -55,9 +55,11 @@ vec4 a=texture2D(tRuido,q.xz*.055+q.y*.041),b=texture2D(tRuido,q.zx*.083+q.y*.06
 vec3 corAreia(vec3 q){vec4 t=texture2D(tAreia,q.xz*.23);vec3 k=t.rgb*t.rgb;float a=texture2D(tRuido,q.xz*.017).r;return mix(k,vec3(.27,.25,.15),smoothstep(.55,.72,a)*.5);}
 float causticas(vec3 p){vec2 c=p.xz-sol.xz/sol.y*p.y;float a=texture2D(tCaus,c*.115+vec2(tempo*.013,tempo*.009)).r,b=texture2D(tCaus,c*.093-vec2(tempo*.011,tempo*.014)+.4).r;return min(a,b)*2.4+(a+b)*.12;}
 `;
+// janela: some o que fica entre a câmera e o polvo dentro do navio (uJan: lugar do polvo e raio)
+const JANELA = 'if(uJan.w>.02){vec3 jd=uJan.xyz-cameraPosition,ja=vMundo-cameraPosition;float jl=length(jd),jt=dot(ja,jd)/jl;if(jt<jl-uJan.w*.55){float jr=length(ja-jd*(jt/jl)),jb=uJan.w*(.55+.45*jt/jl)+(texture2D(tRuido,(vMundo.xy+vMundo.zz)*.45).g-.5)*.5;if(jr<jb)discard;if(jr<jb+.07)diffuseColor.rgb*=.35;}}';
 // cor/normal/final: pedaços de GLSL. 'nw' é a normal no mundo e pode ser mudada em 'normal'.
 export function molhar(mat, o = {}) {
-  const { cor = '', normal = '', comum = '', vertComum = '', vertNormal = '', vert = '', final = '', causticas = 1, trans = 0, nome = '' } = o;
+  const { cor = '', normal = '', comum = '', vertComum = '', vertNormal = '', vert = '', final = '', causticas = 1, trans = 0, nome = '', janela = false } = o;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, o.uniforms || {});
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -69,7 +71,7 @@ export function molhar(mat, o = {}) {
       #endif
       vNm=normalize(mat3(modelMatrix)*nn);vMundo=(modelMatrix*mw).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vMundo,vObj,vNm;\n${OP.leve ? '#define LEVE' : ''}\n${COMUM}${comum}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat rug=roughness;vec3 nw=normalize(vNm);vec3 tw=pesos(nw);{${cor}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rug;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat rug=roughness;vec3 nw=normalize(vNm);vec3 tw=pesos(nw);${janela ? JANELA : ''}{${cor}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rug;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal ? `{${normal} normal=normalize((viewMatrix*vec4(nw,0.)).xyz)*faceDirection;}` : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {float prof=max(-vMundo.y,0.);vec3 baixa=mix(exp(-prof*vec3(.036,.018,.016)),vec3(1.),ar);float ca=mix(1.,.45+causticas(vMundo)*1.9*exp(-prof*.03),smoothstep(-.25,.55,vNm.y)*float(${causticas})*(1.-ar));
@@ -77,7 +79,7 @@ export function molhar(mat, o = {}) {
        ${trans ? `reflectedLight.directDiffuse+=diffuseColor.rgb*baixa*${trans.toFixed(2)}*(.35+.65*max(dot(normalize(vMundo-cameraPosition),sol),0.));` : ''}}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n{${final} vec3 v=vMundo-cameraPosition;float d=length(v);gl_FragColor.rgb=neblina(gl_FragColor.rgb,v/d,d);}`);
   };
-  mat.customProgramCacheKey = () => nome + cor + normal + vert + vertNormal + final + causticas + trans; return mat;
+  mat.customProgramCacheKey = () => nome + cor + normal + vert + vertNormal + final + causticas + trans + janela; return mat;
 }
 const FIM = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>';
 export function ceuDagua() { const m = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: `varying vec3 d;${COMUM}void main(){vec3 c=corAgua(normalize(d));c=max(mix(vec3(dot(c,vec3(.25,.6,.15))),c,1.18),0.);gl_FragColor=vec4(c,1.);${FIM}}` })); m.frustumCulled = false; m.renderOrder = -10; return m; }

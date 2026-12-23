@@ -175,7 +175,7 @@ test('dá para nadar pelo navio todo: cabine do capitão, passadiço, porões e 
   }
 });
 test('as paredes do navio seguram o polvo, mesmo no turbo', () => {
-  for (const [a, b, lado] of [[[-1, 7, 10], [-1, 7, 0], 2], [[4, 7, -10], [4, 7, 0], 2], [[27.8, 12.4, 0], [27.8, 6, 0], 1]]) for (const s of [L.tamanho(0), 1.55]) { const c = novoCorpo(0, 0, 0); c.s = s; c.p.copy(noNavio(...a)); const d = noNavio(...b).sub(c.p).normalize(); for (let k = 0; k < 40; k++) { c.v.copy(d).multiplyScalar(16); passoCorpo(c, d, DT, mundo); } const q = c.p.clone().applyMatrix4(nav.mat.clone().invert()); assert.ok(lado === 1 ? q.y > 8.3 : Math.abs(q.z) > 5.9, `atravessou: ${q.toArray().map((v) => v.toFixed(1))}`); }
+  for (const [a, b, lado] of [[[-1, 7, 10], [-1, 7, 0], 2], [[8, 7, -10], [8, 7, 0], 2], [[27.8, 12.4, 0], [27.8, 6, 0], 1]]) for (const s of [L.tamanho(0), 1.55]) { const c = novoCorpo(0, 0, 0); c.s = s; c.p.copy(noNavio(...a)); const d = noNavio(...b).sub(c.p).normalize(); for (let k = 0; k < 40; k++) { c.v.copy(d).multiplyScalar(16); passoCorpo(c, d, DT, mundo); } const q = c.p.clone().applyMatrix4(nav.mat.clone().invert()); assert.ok(lado === 1 ? q.y > 8.3 : Math.abs(q.z) > 5.9, `atravessou: ${q.toArray().map((v) => v.toFixed(1))}`); }
 });
 test('o navio fica no fundo, perto da casa, sem cobrir tocas, e dentro dele o chão é o da sala', () => {
   const o = nav.o, i = mundo.inicio; assert.ok(mundo.alt(o.x, o.z) < -17); assert.ok(Math.hypot(o.x - i.x, o.z - i.z) < 90); for (const t of mundo.tocas) assert.ok(!nav.dentro(t.x, t.z)); const p = noNavio(2.6, 9.6, 2.2), h = mundo.piso(p.x, p.y, p.z); assert.ok(h < p.y && h > p.y - 2 && mundo.topo(p.x, p.z) > p.y + 2);
@@ -183,4 +183,7 @@ test('o navio fica no fundo, perto da casa, sem cobrir tocas, e dentro dele o ch
 test('cofre secreto: fechado de todos os lados, só com um buraco menor que a cabeça e maior que o bico', () => {
   const f = nav.fresta, [x0, x1, y0, y1, z0, z1] = f.sala; assert.ok(f.r > .05 * L.tamanho(1e6), 'o bico do gigante passa'); assert.ok(f.r < .4 * L.tamanho(0) + .05, 'a cabeça do filhote não passa sem se espremer');
   for (let k = 0; k < 60; k++) { const a = k * 2.4, e = Math.asin(1 - 2 * (k + .5) / 60), c = novoCorpo(0, 0, 0); c.s = L.tamanho(0); c.p.copy(noNavio((x0 + x1) / 2, (y0 + y1) / 2 + .2, (z0 + z1) / 2)); const d = new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)); for (let i = 0; i < 40; i++) { c.v.copy(d).multiplyScalar(9); passoCorpo(c, d, DT, mundo); } const q = c.p.clone().applyMatrix4(nav.mat.clone().invert()); assert.ok(q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1 && q.z > z0 && q.z < z1, `fugiu: ${q.toArray().map((v) => v.toFixed(1))}`); }
+});
+test('todos os rombos do costado deixam o polvo entrar e sair, do filhote ao gigante', () => {
+  assert.ok(nav.passagens.length >= 8); for (const [nome, a, b] of nav.passagens) for (const s of [L.tamanho(0), 1, L.tamanho(1e6)]) for (const [p, q] of [[a, b], [b, a]]) { const c = novoCorpo(0, 0, 0), alvo = noNavio(...q), d = new Vector3(); c.s = s; c.p.copy(noNavio(...p)); let k = 0; for (; k < 150 && c.p.distanceTo(alvo) > 1.2; k++) { d.subVectors(alvo, c.p).normalize(); passoCorpo(c, d, DT, mundo); } assert.ok(k < 150, `rombo ${nome}, tamanho ${s}`); }
 });

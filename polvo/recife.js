@@ -63,7 +63,7 @@ const balanco = (a, alt, mole) => LUGAR + `{float am=${a}*(.45+min(cs,1.2));tran
  float L=${alt}*length(mInst[1]),t=clamp(position.y/${alt},0.,1.15),k=${mole}*cs,onda=sin(tempo*1.9-t*4.2+io.x*.7+io.z*.5);
  vec2 dr=cv/max(cs,.001);float vai=L*t*t*(.80*k/(1.+k)*(1.+.13*onda));vec2 d=dr*vai+vec2(-dr.y,dr.x)*L*t*t*.05*min(cs,1.)*sin(tempo*1.3-t*3.+io.z);
  vec3 D=vec3(d.x,-min(dot(d,d)*.5/(L*max(t,.05)),.6*L*t),d.y);transformed+=(D*mInst)/vec3(dot(mInst[0],mInst[0]),dot(mInst[1],mInst[1]),dot(mInst[2],mInst[2]));}`;
-const M = (o, x) => molhar(new THREE.MeshStandardMaterial({ roughness: .8, ...o }), { ...VT, vert: 'vT=aT;', ...x });
+const M = (o, x) => molhar(new THREE.MeshStandardMaterial({ roughness: .8, ...o }), { ...VT, vert: 'vT=aT;', janela: true, ...x });
 const rq = (e) => `texture2D(tRuido,vObj.xy*${e}+vObj.z*${e}*.7).b`;
 export const MATS = {
   galho: () => M({}, { cor: `diffuseColor.rgb*=.45+.55*vT;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.93,.86),smoothstep(.62,.95,vT)*.8);diffuseColor.rgb*=.6+.8*${rq('3.')};` }),

@@ -37,10 +37,10 @@ export class NavioTela {
   constructor(cena, nav) {
     this.nav = nav; const g = this.g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(nav.mat); const n = nav.pos.length / 3, casco = new THREE.BufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = nav.lum[i]; a[i * 3 + 1] = nav.falta[i]; }
     casco.setAttribute('position', new THREE.Float32BufferAttribute(nav.pos, 3)); casco.setAttribute('normal', new THREE.Float32BufferAttribute(nav.nor, 3)); casco.setAttribute('color', new THREE.Float32BufferAttribute(nav.cor, 3)); casco.setAttribute('aP', new THREE.BufferAttribute(a, 3)); casco.setIndex(nav.idx);
-    const mat = (nome, com, x) => molhar(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, ...x }), { nome, vertComum: VC, vert: 'vP=aP;', comum: FC + com, cor: COR, normal: NOR, final: FINAL, causticas: .8 });
+    const mat = (nome, com, x) => molhar(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, ...x }), { nome, vertComum: VC, vert: 'vP=aP;', comum: FC + com, cor: COR, normal: NOR, final: FINAL, causticas: .8, janela: true });
     const luz = (...p) => nav.luz(...p), mudas = [], miudas = []; for (const p of nav.pecas) { const r = p.f === 'caixa' ? Math.max(...p.h) : p.f === 'cano' ? Math.max(p.r * 4, p.a.distanceTo(p.b) * .5) : p.r * (p.f === 'bola' ? 2 : 4); (r > .55 ? mudas : miudas).push(geo(p, luz)); }
     const malha = (geometria, m, sombra) => { const o = new THREE.Mesh(geometria, m); o.castShadow = sombra; o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); return o; }, mp = mat('naviop', '');
     malha(casco, mat('navioc', '\n#define BURACO\n'), true); malha(mergeGeometries(mudas), mp, true); this.miudas = malha(mergeGeometries(miudas), mp, false); nav.pos = nav.nor = nav.cor = nav.falta = nav.idx = nav.lum = nav.pecas = null; cena.add(g); g.updateMatrixWorld(true);
   }
-  atualizar(cam) { const d = Math.hypot(cam.x - this.nav.o.x, cam.z - this.nav.o.z); this.g.visible = d < 135; this.miudas.visible = d < 62; }
+  atualizar(cam) { const d = Math.hypot(cam.x - this.nav.o.x, cam.z - this.nav.o.z); this.g.visible = d < 160; this.miudas.visible = d < 78; }
 }
