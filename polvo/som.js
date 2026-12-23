@@ -23,7 +23,7 @@ function criarAmbiente(arquivo) {
 }
 let ult = -1; // fora: cabeça fora d'água · costa: 1 = na areia, 0 = mar aberto
 export function ambiente(fora, costa, vol = 1) { if (!A || !amb || A.state !== 'running') return; const n = A.currentTime; if (n - ult > .1) { ult = n; amb.vai(fora ? 1 : 0, costa, vol); } }
-// Turbo: água gravada (onda + água batendo num barco). Três trechos no mesmo arquivo, sorteados, nunca o mesmo duas vezes seguidas; a velocidade varia um pouco
+// Turbo: água gravada (ondas; no primeiro, também um pouco de água batendo num barco). Três trechos no mesmo arquivo, sorteados, nunca o mesmo duas vezes seguidas; a velocidade varia um pouco
 const PASSO_TURBO = 1.8; let bTurbo = null, ultTurbo = -1;
 export function jato(i) { if (!A || !bTurbo) return; const s = A.createBufferSource(); s.buffer = bTurbo; s.playbackRate.value = .94 + Math.random() * .12; const g = A.createGain(); g.gain.value = .75; s.connect(g).connect(SAI); s.start(0, .1 + i * PASSO_TURBO, PASSO_TURBO - .1); }
 export const som = {
