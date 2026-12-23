@@ -47,7 +47,8 @@ function nadadeira(ini, fim, n, m, cor, ponta, esp = 0) { // superfície entre d
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const k = i * (m + 1) + j; I.push(k, k + 1, k + m + 1, k + 1, k + m + 2, k + m + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
-function modelo(k) {
+export const contornoDe = (k) => { const e = ESPECIES[k]; return [curva(e.topo), curva(e.baixo), curva(e.larg)]; };
+export function modelo(k) {
   if (cache[k]) return cache[k]; const e = ESPECIES[k], topo = curva(e.topo), baixo = curva(e.baixo), larg = curva(e.larg), n = 26, m = 12, P = [], UV = [], I = [];
   const hm = Math.max(...e.topo.map((p) => p[1])), bm = Math.max(...e.baixo.map((p) => p[1]));
   for (let i = 0; i <= n; i++) { const x = (i / n) ** 1.25, t = topo(x), b = baixo(x), l = larg(x); for (let j = 0; j <= m; j++) { const a = j / m * 6.28318, s = Math.sin(a), c = Math.cos(a), y = c > 0 ? c * t : c * b, z = Math.sign(s) * Math.abs(s) ** .92 * l; P.push(.5 - x, y, z); UV.push(x, .5 + .5 * (c > 0 ? c : c) * (c > 0 ? t / Math.max(t, .0001) * mix(.55, 1, t / hm) : mix(.55, 1, b / bm))); } }

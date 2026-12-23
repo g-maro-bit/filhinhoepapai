@@ -111,3 +111,5 @@ test('na captura só o braço que pegou o peixe vai à boca; os outros sete fica
 test('cada presa rende menos quanto mais perto da próxima fase', () => {
   const o = L.novoPolvo(); let ant = 1e9; for (let i = 0; i < 8; i++) { const g = L.ganho(o, 10, 0); assert.ok(g < ant); ant = g; L.comer(o, 10, 0); }
 });
+
+test('comer a carcaça inteira vale um pouco mais que o tubarão de antes', () => { const t = B.PREMIO + B.MORDIDAS * B.NACO; assert.ok(t > 1 && t < 1.3, t); });

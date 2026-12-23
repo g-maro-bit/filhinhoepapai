@@ -3,6 +3,7 @@
 import { PREDADORES, faseTam } from './logica.js';
 import { passo } from './ruido.js';
 export const MIRA = 1.25, ZONZO = 2.8, VENCIDO = 2.6, SOCORRO = 5, LUTADORES = 2;
+export const PREMIO = .25, MORDIDAS = 12, NACO = .075; // vencer já alimenta um pouco; o resto vem de comer a carcaça, mordida por mordida
 const DANO = [.8, 1.0, 1.35, 1.9];
 export const novaLuta = (p) => { p.forca ??= PREDADORES[p.k].forca; p.est = 'luta'; p.alvo = null; return p.luta = { q: [], e: 'debate', t: 0, tt: 0, dura: 2.2, alvo: null, socorro: 0, ocioso: 0, x: p.x, z: p.z, a: Math.atan2(p.dx, p.dz), golpes: 0, ult: {} }; };
 export function agarra(p, id) { if (p.cacado || p.luta?.e === 'vencido') return false; const l = p.luta || novaLuta(p); if (l.q.includes(id)) return true; if (l.q.length >= LUTADORES) return false; l.q.push(id); l.ocioso = 0; return true; }
