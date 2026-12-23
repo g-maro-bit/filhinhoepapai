@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="1">
+<html lang="pt-BR" data-v="2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -21,11 +21,11 @@
   <div id="perigo"></div><div id="dor"></div><div id="toque"></div>
   <div id="st"><header><span id="fase">Filhote</span><span id="metros">0 m</span></header><span>Vida</span><div class="bar"><i id="vida"></i></div><span>Fome</span><div class="bar"><i id="fome"></i></div><span>Tamanho</span><div class="bar"><i id="cresce"></i></div></div>
   <canvas id="mapa" width="168" height="168"></canvas>
+  <div id="zoom"><button id="z-menos" aria-label="Afastar a câmera">−</button><span><i id="z-nivel"></i></span><button id="z-mais" aria-label="Aproximar a câmera">+</button></div>
   <button id="b-menu" aria-label="Menu">☰</button>
   <div id="dica" hidden></div><div id="sala" hidden></div><div id="msg" hidden></div>
   <div id="amigo" hidden><i></i><span></span></div>
   <div id="stick"><div id="knob"></div></div>
-  <div id="prof"><span>▲<br>sobe</span><span>desce<br>▼</span><div id="prof-k"></div></div>
   <button class="b" id="b-cap" data-acao="capturar"><svg viewBox="0 0 24 24"><path d="M3 20c7 1 6-7 10-9s8 0 7 4-6 3-5 0"/><path d="M5 6c3-3 7-3 9 0-2 3-6 3-9 0zM5 6 2.5 4v4z"/></svg><span id="t-cap">CAPTURAR</span></button>
   <button class="b" id="b-turbo" data-acao="turbo"><svg viewBox="0 0 24 24"><path d="M12 3c4 0 6 3 6 6 0 2-1 3-2 4H8c-1-1-2-2-2-4 0-3 2-6 6-6zM8 13l1 8M12 13v8M16 13l-1 8"/></svg>TURBO</button>
   <button class="b" id="b-camo" data-acao="camo"><svg viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM4 20 20 4"/></svg>CAMUFLAR</button>

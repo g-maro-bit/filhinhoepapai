@@ -56,3 +56,19 @@ test('a lista de arquivos da página inclui tudo o que o jogo importa', () => {
 test('arranca na hora, com o tablet a 20, 30 ou 60 quadros por segundo', () => {
   for (const fps of [20, 30, 60]) { const c = altoMar(); for (let i = 0; i < fps * 2; i++) passoCorpo(c, new Vector3(), 1 / fps, mundo); const y = c.p.y; for (let i = 0; i < fps * .7; i++) passoCorpo(c, new Vector3(0, .85, 0), 1 / fps, mundo); assert.ok(c.p.y > y + .45, `${fps} fps subiu só ${c.p.y - y}`); }
 });
+test('andando do chão para uma pedra, sobe nela, vira o corpo e os braços encostam na pedra', () => {
+  const i = mundo.inicio, l = mundo.pedras.filter((p) => p.v < 5 && p.e > 1.5 && p.e < 2.6 && -mundo.alt(p.x, p.z) > p.e * 1.6).sort((a, b) => Math.hypot(a.x - i.x, a.z - i.z) - Math.hypot(b.x - i.x, b.z - i.z)).slice(0, 12); let sobe = 0, perto = 0, nos = 0;
+  for (const p of l) { const c = novoCorpo(p.x - p.e - 1.6, 0, p.z), br = new Bracos(3); c.p.y = mundo.alt(c.p.x, c.p.z) + .3; const y0 = p.y; let vira = 0, topo = -99; for (let k = 0; k < 200; k++) { const d = new Vector3(p.x - c.p.x, 0, p.z - c.p.z); if (d.length() > .3) d.normalize(); passoCorpo(c, d, DT, mundo); br.atualizar(c, DT, mundo); vira = Math.max(vira, 1 - c.n.y); topo = Math.max(topo, c.p.y); assert.ok(finito(c.p)); }
+    if (topo > y0 + p.e * .35 && vira > .15) sobe++; const v = mundo.vizinhos(c.p.x, c.p.z); for (const n of br.n) for (let j = 8; j < n.length; j += 4) { nos++; if (mundo.campo(v, n[j].x, n[j].y, n[j].z) < .35) perto++; } }
+  assert.ok(sobe >= l.length * .8, `subiu em ${sobe} de ${l.length}`); assert.ok(perto > nos * .8, `${perto} de ${nos} pontos dos braços encostados`);
+});
+test('a cabeça mole balança e volta ao lugar', () => {
+  const c = altoMar(); roda(c, new Vector3(), 40); let m = 0; for (let i = 0; i < 40; i++) { passoCorpo(c, new Vector3(i < 20 ? 1 : -1, 0, 0), DT, mundo); m = Math.max(m, Math.hypot(c.mole.x, c.mole.z)); assert.ok(finito(c.mole)); } assert.ok(m > .1 && m < 1.05, `${m}`);
+});
+test('braço solto: o predador larga a perseguição, vai até ele e come', () => {
+  const p = L.criarPredadores(mundo).find((q) => q.k === 'tubarao'), a = { id: 'eu', x: p.x + 9, y: p.y, z: p.z, camo: false, toca: false, ar: false, imune: false }; for (let i = 0; i < 150 && p.est !== 'caca'; i++) L.passoPredador(p, [a], [], [], DT, mundo); assert.equal(p.est, 'caca');
+  const w = { x: p.x + 4, y: Math.max(p.y, mundo.topo(p.x + 4, p.z + 3) + .3), z: p.z + 3, comido: 0 }; let m = null; for (let i = 0; i < 30 * 22 && w.comido < 6.6; i++) m ||= L.passoPredador(p, [a], [w], [], DT, mundo); assert.equal(m, null); assert.ok(w.comido >= 6.6, `comeu ${w.comido}`);
+});
+test('rasteja rápido na água e devagar na areia seca', () => {
+  const anda = (x, z, y) => { const c = novoCorpo(x, y, z), d = new Vector3(-x, 0, -z).normalize(); let m = 0; for (let i = 0; i < 45; i++) { passoCorpo(c, d, DT, mundo); if (i > 25) m = Math.max(m, Math.hypot(c.v.x, c.v.z)); } return m; }; let x = mundo.inicio.x, z = mundo.inicio.z; while (mundo.alt(x, z) < .3) { x *= .995; z *= .995; } const seco = anda(x, z, mundo.alt(x, z) + .2), i = mundo.inicio, molhado = anda(i.x, i.z, mundo.alt(i.x, i.z) + .25); assert.ok(seco < 1.8 && molhado > 2.2, `seco ${seco} molhado ${molhado}`);
+});

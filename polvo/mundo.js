@@ -26,6 +26,12 @@ export class Mundo {
   }
   #por(p) { this.pedras.push(p); const k = Math.floor(p.x / 10) * 1000 + Math.floor(p.z / 10); (this.cel.get(k) || this.cel.set(k, []).get(k)).push(p); }
   #toca(x, z, e, g) { const p = { x, z, e, g, v: NVAR, y: this.alt(x, z) + e * .52 }; this.#por(p); const nx = Math.sin(g), nz = Math.cos(g); this.tocas.push({ id: this.tocas.length, pedra: p, x: x + nx * e * .70, y: p.y - .02 * e, z: z + nz * e * .70, nx, nz, e }); return p; }
+  // distância até a superfície mais próxima (areia ou pedra), com emenda macia entre as duas
+  vizinhos(x, z, R = 4.5) { const l = []; this.perto(x, z, (p) => { if (Math.hypot(p.x - x, p.z - z) < R + p.e * 1.5) l.push(p); }); return l; }
+  campo(l, x, y, z) {
+    let d = (y - this.alt(x, z)) * .93; for (const p of l) { const dx = (x - p.x) / p.e, dy = (y - p.y) / p.e / ACHATA, dz = (z - p.z) / p.e, q = Math.hypot(dx, dy, dz); if (q > 3 || q < .05) continue; const c = Math.cos(p.g), s = Math.sin(p.g), a = (q - this.#raio(p.v, (dx * c - dz * s) / q, dy / q, (dx * s + dz * c) / q)) * p.e * .88, h = Math.max(0, .22 - Math.abs(a - d)) / .22; d = Math.min(a, d) - h * h * .055; } return d;
+  }
+  normal(l, x, y, z, e, o) { const a = this.campo(l, x + e, y - e, z - e), b = this.campo(l, x - e, y - e, z + e), c = this.campo(l, x - e, y + e, z - e), d = this.campo(l, x + e, y + e, z + e); o.set(a - b - c + d, -a - b + c + d, -a + b - c + d); return o.lengthSq() < 1e-9 ? o.set(0, 1, 0) : o.normalize(); }
   livre(x, z, r) { let ok = true; this.perto(x, z, (p) => { if (Math.hypot(p.x - x, p.z - z) < r + p.e) ok = false; }); return ok; }
   #povoar(sem) {
     const r = rng(sem); let nt = 0;

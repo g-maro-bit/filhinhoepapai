@@ -6,7 +6,7 @@ export const PEIXES = { // comida: quanto alimenta e em que fase dá para pegar
   borboleta: { nome: 'peixe-borboleta', val: 12, fase: 0, foge: 2.0 }, cirurgiao: { nome: 'cirurgião-azul', val: 14, fase: 0, foge: 2.3 }, anjo: { nome: 'anjo-imperador', val: 24, fase: 1, foge: 2.6 }, papagaio: { nome: 'peixe-papagaio', val: 32, fase: 1, foge: 2.8 },
 };
 export const PREDADORES = { tubarao: { nome: 'tubarão', dano: 34, vel: 4.6, cruza: 1.9, ve: 15, r: 1.5 }, barracuda: { nome: 'barracuda', dano: 22, vel: 5.0, cruza: 1.7, ve: 12, r: .9 }, moreia: { nome: 'moreia', dano: 20, vel: 3.6, cruza: .5, ve: 6.5, r: .9 } };
-export const RECARGA = { turbo: 2.6, tinta: 14, camo: 9, braco: 20 }, CAMO_DURA = 22, BRACO_CRESCE = 45;
+export const RECARGA = { turbo: 2.6, tinta: 6, camo: 3, braco: 20 }, CAMO_DURA = 30, BRACO_CRESCE = 45;
 export const novoPolvo = () => ({ vida: 100, fome: 80, comeu: 0, rec: { turbo: 0, tinta: 0, camo: 0, braco: 0 }, camo: 0, seco: 0 });
 export const tamanho = (comeu) => mix(TAM_MIN, TAM_MAX, Math.sqrt(Math.min(1, comeu / META)));
 export const faseDe = (comeu) => { const u = Math.sqrt(Math.min(1, comeu / META)); return u < .34 ? 0 : u < .67 ? 1 : u < .995 ? 2 : 3; };
@@ -19,7 +19,7 @@ export function passar(o, dt, { ar = false, toca = false } = {}) { // fome, fôl
   if (o.seco > 40) o.vida -= dt * 6;
   for (const k in o.rec) o.rec[k] = Math.max(0, o.rec[k] - dt); if (o.camo > 0) { o.camo -= dt; if (o.camo <= 0) { o.camo = 0; o.rec.camo = RECARGA.camo; } }
 }
-export function usar(o, k) { if (o.rec[k] > 0) return false; if (k === 'camo') { if (o.camo > 0) { o.camo = 0; o.rec.camo = 2.5; return true; } o.camo = CAMO_DURA; return true; } o.rec[k] = RECARGA[k]; return true; }
+export function usar(o, k) { if (o.rec[k] > 0) return false; if (k === 'camo') { if (o.camo > 0) { o.camo = 0; o.rec.camo = .8; return true; } o.camo = CAMO_DURA; return true; } o.rec[k] = RECARGA[k]; return true; }
 export const machucar = (o, d) => { o.vida -= d; o.camo = 0; if (o.vida > 0) return false; o.vida = 100; o.fome = Math.max(50, o.fome); return true; };
 
 // Peixes: o trajeto é conta pura do relógio comum, então os dois tablets veem o mesmo cardume no mesmo lugar.
@@ -49,13 +49,13 @@ const novoPred = (k, x, y, z, r) => ({ k, x, y, z, cx: x, cz: z, dx: 1, dy: 0, d
 export function passoPredador(p, alvos, iscas, nuvens, dt, mundo) {
   const E = PREDADORES[p.k]; p.t += dt; let mordida = null, tx, ty, tz, vel = E.cruza; const dist = (o) => Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z);
   if (p.est !== 'tonto' && p.est !== 'volta') for (const n of nuvens) if (dist(n) < n.r + 1.2) { p.est = 'tonto'; p.t = 0; break; }
-  const isca = iscas.filter((i) => dist(i) < 16).sort((a, b) => dist(a) - dist(b))[0];
-  if (isca && p.est === 'caca') { p.est = 'isca'; p.t = 0; }
+  const isca = iscas.filter((i) => dist(i) < 24).sort((a, b) => dist(a) - dist(b))[0];
+  if (isca && (p.est === 'caca' || p.est === 'ronda')) { p.est = 'isca'; p.t = 0; }
   const ve = (o) => !o.toca && !o.ar && !o.imune && dist(o) < (o.camo ? 1.6 : E.ve) && -mundo.alt(o.x, o.z) > (p.k === 'moreia' ? 2 : 4.2);
   if (p.est === 'ronda') { const o = alvos.filter(ve).sort((a, b) => dist(a) - dist(b))[0]; if (o && p.t > 1.5) { p.est = 'caca'; p.t = 0; p.alvo = o.id; } }
   if (p.est === 'caca') { const o = alvos.find((a) => a.id === p.alvo); const longe = Math.hypot(p.x - p.cx, p.z - p.cz) > (p.k === 'moreia' ? 14 : 48); if (!o || o.toca || o.ar || o.imune || (o.camo && dist(o) > 2) || dist(o) > E.ve * 1.7 || p.t > 14 || longe) { p.est = 'volta'; p.t = 0; } else { tx = o.x; ty = o.y; tz = o.z; vel = E.vel * mix(.55, 1, passo(0, 1.2, p.t)); if (dist(o) < E.r) { mordida = o.id; p.est = 'volta'; p.t = 0; } } }
-  if (p.est === 'isca') { if (!isca || p.t > 9) { p.est = 'volta'; p.t = 0; } else { tx = isca.x; ty = isca.y; tz = isca.z; vel = dist(isca) < 1.6 ? .5 : E.vel * .9; if (dist(isca) < E.r * 1.1) isca.comido = (isca.comido || 0) + dt; } }
-  if (p.est === 'tonto') { p.a += dt * 3.2; tx = p.x + Math.cos(p.a) * 3; ty = p.y; tz = p.z + Math.sin(p.a) * 3; vel = 1.3; if (p.t > 6) { p.est = 'volta'; p.t = 0; } }
+  if (p.est === 'isca') { if (!isca || p.t > 26) { p.est = 'volta'; p.t = 0; } else { tx = isca.x; ty = isca.y; tz = isca.z; vel = dist(isca) < 1.3 ? .35 : E.vel * .95; if (dist(isca) < E.r + .5) isca.comido = (isca.comido || 0) + dt; } }
+  if (p.est === 'tonto') { p.a += dt * 3.2; tx = p.x + Math.cos(p.a) * 3; ty = p.y; tz = p.z + Math.sin(p.a) * 3; vel = 1.3; if (p.t > 8) { p.est = 'volta'; p.t = 0; } }
   if (p.est === 'volta') { tx = p.cx; tz = p.cz; ty = null; vel = E.cruza * 1.5; if (p.t > 7) { p.est = 'ronda'; p.t = 0; } }
   if (p.est === 'ronda') { const R = p.k === 'moreia' ? 1.8 : p.k === 'tubarao' ? 20 : 12; p.a += dt * E.cruza / R; tx = p.cx + Math.cos(p.a + .25) * R; tz = p.cz + Math.sin(p.a + .25) * R * .8; ty = null; }
   const chao = mundo.topo(p.x + p.dx * 2, p.z + p.dz * 2), folga = p.k === 'moreia' ? .35 : p.k === 'tubarao' ? 1.3 : .8; if (ty === null || ty === undefined) ty = Math.min(-1.2, chao + (p.k === 'moreia' ? .5 : 3 + Math.sin(p.a * 2)));
