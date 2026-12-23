@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Vector3 } from '../vendor/three.module.js';
 import * as L from '../polvo/logica.js';
 import * as B from '../polvo/luta.js';
-import { Mundo } from '../polvo/mundo.js';
+import { Mundo, DEITA, lugarToca } from '../polvo/mundo.js';
 import { corrente, moverMar } from '../polvo/corrente.js';
 import { novoCorpo, passoCorpo, Bracos, TURBO, LR } from '../polvo/movimento.js';
 
@@ -143,4 +143,13 @@ test('a corrente leva o polvo solto de leve, não arranca do chão e não rouba 
   const solto = altoMar(); solto.agua.set(1, 0, 0); roda(solto, new Vector3(), 60); assert.ok(solto.v.x > .2 && solto.v.x < .7);
   const nada = (w) => { const c = altoMar(), x = c.p.z; c.agua.copy(w); roda(c, new Vector3(0, 0, 1), 60); return c.p.z - x; }, calmo = nada(new Vector3()), contra = nada(new Vector3(0, 0, -1)); assert.ok(contra > calmo * .85, contra / calmo + '');
   const c = altoMar(); roda(c, new Vector3(0, -1, 0), 200); roda(c, new Vector3(), 90); assert.ok(c.chao > .9); const p = c.p.clone(); c.agua.set(1.2, 0, 0); roda(c, new Vector3(), 90); assert.ok(p.distanceTo(c.p) < .15);
+});
+
+test('dentro da toca a cabeça não fura a pedra, do filhote ao gigante', () => {
+  const D = new Vector3(), ax = new Vector3(); for (const s of [L.tamanho(0), .7, 1, 1.3, L.tamanho(1e6)]) for (const t of mundo.tocas) { lugarToca(t, s, D); DEITA(t, ax); assert.ok(Math.abs(ax.length() - 1) < .01); const v = mundo.vizinhos(D.x, D.z); for (const h of [.9, 1.05, 1.2]) { const q = D.clone().addScaledVector(ax, h * s * 1.1), f = mundo.campo(v, q.x, q.y, q.z); assert.ok(f < 0, `toca ${t.id} tamanho ${s} altura ${h}: ${f}`); } }
+});
+test('há florestas de algas altas em volta de toda a ilha, sem tapar a casa nem as tocas', () => {
+  const k = mundo.deco.filter((d) => d.f === 'kelp'), i = mundo.inicio, quad = [0, 0, 0, 0]; for (const d of k) quad[(d.x > 0) + 2 * (d.z > 0)]++; assert.ok(k.length > 1000 && k.length < 2500); assert.ok(quad.every((n) => n > 80), quad.join());
+  assert.ok(k.some((d) => Math.hypot(d.x - i.x, d.z - i.z) < 25)); for (const d of k) { assert.ok(Math.hypot(d.x - i.x, d.z - i.z) > 5); const alto = 9 * d.e * (d.a || 1); assert.ok(d.y + alto < .3, 'alga fora da água'); }
+  for (const t of mundo.tocas) assert.ok(!k.some((d) => Math.hypot(d.x - t.x - t.nx * 2.5, d.z - t.z - t.nz * 2.5) < 5));
 });

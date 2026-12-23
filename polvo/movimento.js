@@ -91,7 +91,7 @@ export class Bracos {
         sub = mix(sub, cs, c.chao); ru = mix(ru, cr, c.chao);
       }
       if (c.fecha > .01 && i === this.quem) { const g = c.fecha; sub = mix(sub, -.35 - 2.35 * passo(0, 1.35, S) - .7 * passo(1.2, 2.9, S) + .16 * Math.sin(t * 9 - S * 3 + k.f) * passo(.4, 1.5, S), g); ru = mix(ru, k.d * .4 + .25 * k.l * passo(1, 3, S), g); } // só o braço que pegou o peixe fica dobrado na boca; os outros seguem soltos
-      if (c.casa > .01) { const g = passo(k.at, k.at + .55, c.casa); sub = mix(sub, (i === 0 || i === 7 ? -.9 - 2.7 * S : -1.45 + 3.0 * S) + .30 * Math.sin(t * .7 + k.f + S), g); ru = mix(ru, k.d * .6 + k.l * .30 * S + .15 * Math.sin(t * .5 + k.g), g); } // na toca: braços enrolados em volta
+      if (c.casa > .01) { const g = passo(k.at, k.at + .55, c.casa); sub = mix(sub, (i === 0 || i === 7 ? -.9 - 2.7 * S : -1.45 + 3.0 * S) + .30 * Math.sin(t * .7 + k.f + S), g); ru = mix(ru, (i === 0 ? .55 : i === 7 ? -.55 : 0) * passo(0, .5, S) + k.d * .6 + k.l * .30 * S + .15 * Math.sin(t * .5 + k.g), g); } // na toca: braços enrolados em volta
       const hh = h0 + ru, cp = Math.cos(sub); x += Math.sin(hh) * cp * dS; y += Math.sin(sub) * dS; z += Math.cos(hh) * cp * dS;
     }
   }

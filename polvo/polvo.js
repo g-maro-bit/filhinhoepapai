@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { molhar, U } from './material.js';
 import { LR, M, R0, raio, novoCorpo, Bracos } from './movimento.js';
 import { rng } from './ruido.js';
+import { Boca } from './boca.js';
 export const CORES = { coral: ['Coral', '#d5562a', [.10, .012, .010], [.47, .070, .018], [.80, .30, .10]], dourado: ['Dourado', '#d79a2b', [.10, .035, .010], [.42, .19, .035], [.86, .60, .22]], violeta: ['Violeta', '#8a4fc0', [.045, .010, .085], [.24, .065, .34], [.72, .42, .72]], azul: ['Azul', '#2f8fb0', [.010, .035, .075], [.045, .20, .30], [.42, .72, .66]] };
 let DADOS = null;
 export function carregarCorpo(buf) {
@@ -40,6 +41,7 @@ const COR = `vec3 q=vRest,wr=pesos(vNr);vec4 pe=tri(tPele,q*2.5,wr);vec4 rA=tri(
  // cromatóforos: manchas que respiram e uma onda que corre da cabeça às pontas
  float ond=.05*sin(length(q)*5.-tempo*2.2)+.10*uFlash*sin(length(q)*9.-tempo*16.);vec3 c=mix(cEsc,cMed,smoothstep(.34,.50,m1+ond+.18*(m2-.5)));vec4 rB=tri(tRuido,q*1.5+.3,wr);c=mix(c,cClr,smoothstep(.60,.68,rB.r+ond*.5)*.75);c=mix(c,cEsc,smoothstep(.56,.66,rB.g)*.55);
  c*=mix(.60,1.16,pe.r);c=mix(c,cClr*1.05,pe.g*.22);c*=.86+.3*rA.a;c=mix(c,vec3(.86,.56,.44)*(.8+.35*m2),smoothstep(.15,.85,vInfo.x)*.85);
+ float bo=smoothstep(.34,.10,length(q.xz))*smoothstep(.5,.95,vInfo.x);c*=1.-.24*bo*(.5+.5*sin(atan(q.x,q.z)*26.+m2*3.));c=mix(c,c*vec3(1.06,.80,.74),bo); // pregas que chegam na boca
  // camuflagem: célula por célula copia a cor do lugar
  float ordem=.15+.30*clamp(length(q)/3.2,0.,1.)+.35*m2+.20*pe.g;float cm=smoothstep(ordem-.08,ordem+.08,uCamo*1.12);
  if(cm>.003){ // o desenho gruda na pele e é refeito em ondas, célula por célula, quando ele muda de lugar
@@ -56,15 +58,15 @@ export class PolvoTela {
     const vn = 'esqueleto();objectNormal=gN;vRest=aRest;vNr=normal;vInfo=aInfo;mat3 gM=mat3(modelMatrix)*gJ;vJ0=gM[0];vJ1=gM[1];vJ2=gM[2];';
     this.g = new THREE.Group(); const pele = this.pele = new THREE.Mesh(D.g, molhar(new THREE.MeshPhysicalMaterial({ roughness: .5, clearcoat: .35, clearcoatRoughness: .28, side: THREE.DoubleSide }), { nome: 'pele', vertComum: ESQ, vertNormal: vn, vert: 'transformed=gP;', comum: FCOM, cor: COR, normal: NOR, final: 'vec3 va=normalize(vMundo-cameraPosition);float fr=pow(1.-abs(dot(va,normalize(vNm))),2.);gl_FragColor.rgb=mix(gl_FragColor.rgb,corAgua(va)*(.92+.5*fr),uCamo*uAgua.y*.74);', uniforms: u, causticas: .55, trans: .18 }));
     pele.frustumCulled = false; pele.castShadow = pele.receiveShadow = true; const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dm.onBeforeCompile = (s) => { Object.assign(s.uniforms, u, { tPele: U.tPele }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ESQ}`).replace('#include <begin_vertex>', 'esqueleto();vec3 transformed=gP;'); }; pele.customDepthMaterial = dm; this.g.add(pele);
-    const vv = `float S=aV.y;vec3 P,T,N,B;quadro(aV.x,S,P,T,N,B);float fa=afina(S,uCorte[int(aV.x+.5)]);float R=raioB(S)*fa*mix(.99,.94,smoothstep(0.,.5,S)),an=aV.z*.52;vec3 cima=N*sin(an)-B*cos(an);vec3 lado=normalize(cross(cima,T));vec3 zz=cross(lado,cima);float e=aV.w*.44*fa;if(S>uCorte[int(aV.x+.5)]-.03||(uSolto>=0.&&(abs(aV.x-uSolto)>.5||S<uSoltoS)))e=0.;mat3 gM=mat3(lado,cima,zz);objectNormal=gM*normal;`;
+    const vv = `float S=aV.y;vec3 P,T,N,B;quadro(aV.x,S,P,T,N,B);float fa=afina(S,uCorte[int(aV.x+.5)]);float R=raioB(S)*fa*mix(.99,.94,smoothstep(0.,.5,S)),an=aV.z*.52;vec3 cima=N*sin(an)-B*cos(an);vec3 lado=normalize(cross(cima,T));vec3 zz=cross(lado,cima);float e=aV.w*.44*fa*mix(.5,1.,smoothstep(.02,.45,S));P-=B*.036*(1.-smoothstep(.02,.42,S));if(S>uCorte[int(aV.x+.5)]-.03||(uSolto>=0.&&(abs(aV.x-uSolto)>.5||S<uSoltoS)))e=0.;mat3 gM=mat3(lado,cima,zz);objectNormal=gM*normal;`;
     const vt = new THREE.Mesh(D.v, molhar(new THREE.MeshStandardMaterial({ roughness: .6, side: THREE.DoubleSide }), { nome: 'vent', vertComum: OSSO + 'attribute vec4 aV;', vertNormal: vv, vert: 'transformed=P+N*sin(an)*R-B*cos(an)*R+gM*(position*e);', comum: 'uniform vec4 uAncB;uniform vec2 uAgua;uniform float uCamo,uCinza;', uniforms: u, cor: 'float r=length(vObj.xz);diffuseColor.rgb=mix(vec3(.42,.14,.12),vec3(.74,.38,.25),smoothstep(.45,.85,r));diffuseColor.rgb=mix(diffuseColor.rgb,mix(corAreia(uAncB.xyz+vObj),corPedra(uAncB.xyz+vObj*.4,vec3(0.,1.,0.),vec3(0.,1.,0.)),uAncB.w)*.9,uCamo*.92);', causticas: .4, trans: .2 })); vt.frustumCulled = false; vt.receiveShadow = true; this.g.add(vt); this.vent = vt;
-    if (!solto) { const b = new THREE.SphereGeometry(.15, 14, 10); b.scale(1, .5, 1); this.bico = new THREE.Mesh(b, molhar(new THREE.MeshPhysicalMaterial({ color: 0x2a0d0a, roughness: .35, clearcoat: .6 }), { nome: 'bico', causticas: 0 })); this.bico.position.y = .045; this.g.add(this.bico); }
+    if (!solto) { this.boca = new Boca(u); this.g.add(this.boca.g); }
     if (!solto) { const g = new THREE.SphereGeometry(.086, 24, 16); g.rotateY(-Math.PI / 2); const m = molhar(new THREE.MeshPhysicalMaterial({ map: D.olho, roughness: .12, clearcoat: 1, clearcoatRoughness: .03 }), { nome: 'olho', causticas: .3, final: 'gl_FragColor.rgb+=diffuseColor.rgb*.10;' }); this.olhos = [1, -1].map((q) => { const e = new THREE.Mesh(g, m); e.rotation.order = 'YXZ'; e.rotation.set(-.08, q * 1.08, 0); this.g.add(e); e.q = q; return e; }); }
   }
   // c = corpo (movimento.js)
   desenhar(c) {
     this.g.position.copy(c.p); this.g.quaternion.copy(c.q); this.g.scale.setScalar(c.s); this.tex.needsUpdate = true; const u = this.u; u.uSopro.value = c.sopro; u.uEsp.value = c.esp; u.uMole.value.set(c.mole.x, c.mole.y, c.mole.z, c.tempo % 628.3185); u.uAperto.value.set(c.anel, c.aperto, 0, 0);
-    if (this.olhos) for (const e of this.olhos) e.position.set(e.q * (.165 + .034) * (1 - .48 * c.esp), .377 * (1 + .28 * c.esp), .118 * (1 - .48 * c.esp));
+    this.boca?.passo(c); if (this.olhos) for (const e of this.olhos) e.position.set(e.q * (.165 + .034) * (1 - .48 * c.esp), .377 * (1 + .28 * c.esp), .118 * (1 - .48 * c.esp));
   }
   soltarDe(o) { this.arr.set(o.arr); this.tex.needsUpdate = true; }
   tirar() { this.g.parent?.remove(this.g); this.tex.dispose(); }

@@ -5,6 +5,9 @@ export const ACHATA = .8, NVAR = 5; const LA = 48, LO = 96;
 export function formaPedra(s, x, y, z) { return .62 + .50 * crista(x * .9 + s * 7, y * .9, z * .9, 5) + .30 * fbm(x * 1.7 + s, y * 1.7, z * 1.7, 5); }
 export function fenda(x, y, z) { if (z <= 0) return 0; const a = Math.atan2(x, z) / .27, b = Math.asin(Math.max(-1, Math.min(1, y + .02))) / .40; return 1 - passo(.55, 1.15, Math.hypot(a, b) + .12 * vnoise(x * 9, y * 9, 3)); } // boca da toca: racha em pé
 export const formaToca = (x, y, z) => { const f = fenda(x, y, z); return mix(mix(.95, formaPedra(9, x, y, z), .55), .42, f); };
+// polvo dentro da toca: onde fica o corpo e para onde aponta a cabeça (t: toca, s: tamanho do polvo)
+export const DEITA = (t, o) => o.set(-t.nx * .717, .697, -t.nz * .717);
+export const lugarToca = (t, s, o) => { const d = .45 * s - .26 * t.e; return o.set(t.x + t.nx * d, t.y - .12 * s, t.z + t.nz * d); };
 export class Mundo {
   constructor(bin, sem = 11) {
     this.h = new Int16Array(bin); this.n = Math.sqrt(this.h.length) | 0; this.tab = [];
@@ -32,6 +35,13 @@ export class Mundo {
     let d = (y - this.alt(x, z)) * .93; for (const p of l) { const dx = (x - p.x) / p.e, dy = (y - p.y) / p.e / ACHATA, dz = (z - p.z) / p.e, q = Math.hypot(dx, dy, dz); if (q > 3 || q < .05) continue; const c = Math.cos(p.g), s = Math.sin(p.g), a = (q - this.#raio(p.v, (dx * c - dz * s) / q, dy / q, (dx * s + dz * c) / q)) * p.e * .88, h = Math.max(0, .22 - Math.abs(a - d)) / .22; d = Math.min(a, d) - h * h * .055; } return d;
   }
   normal(l, x, y, z, e, o) { const a = this.campo(l, x + e, y - e, z - e), b = this.campo(l, x - e, y - e, z + e), c = this.campo(l, x - e, y + e, z - e), d = this.campo(l, x + e, y + e, z + e); o.set(a - b - c + d, -a - b + c + d, -a + b - c + d); return o.lengthSq() < 1e-9 ? o.set(0, 1, 0) : o.normalize(); }
+  #frenteDeToca(x, z) { return this.tocas.some((t) => Math.hypot(x - t.x - t.nx * 2.5, z - t.z - t.nz * 2.5) < 5.5); }
+  #florestas(sem) { // moitas de algas altas, do fundo quase até a superfície, com clareiras em frente às tocas e à casa
+    const r = rng(sem), centros = [], i = this.inicio, planta = (x, z, k) => { const d = -this.alt(x, z); if (d < 5.5 || d > 24 || Math.hypot(x, z) > 286 || Math.hypot(x - i.x, z - i.z) < 7 || !this.livre(x, z, -.3) || this.#frenteDeToca(x, z)) return false; const c = r(); this.deco.push({ f: 'kelp', x, y: -d - .05, z, nx: 0, nz: 0, g: r() * 6.28, e: k, a: Math.min(1.7, (d - 1.1) / 8.4) / k * (.68 + c * .30), c }); return true; };
+    const perto = [i.x + this.casa.nx * 13 + this.casa.nz * 9, i.z + this.casa.nz * 13 - this.casa.nx * 9]; // uma moita à vista logo no começo
+    for (let t = 0; t < 6000 && centros.length < 46; t++) { const [x, z] = t ? [(r() - .5) * 560, (r() - .5) * 560] : perto, d = -this.alt(x, z); if (t && (d < 7 || d > 22 || Math.hypot(x, z) > 280 || centros.some((c) => Math.hypot(c[0] - x, c[1] - z) < 26))) continue; centros.push([x, z]);
+      const R = 5 + r() * 7, n = Math.round(R * 3.2), a = r() * 3.14, pes = []; for (let k = 0, q = 0; k < n && q < n * 6; q++) { const b = r() * 6.28, m = Math.sqrt(r()) * R, u = Math.cos(b) * m, v = Math.sin(b) * m * .55, X = x + u * Math.cos(a) - v * Math.sin(a), Z = z + u * Math.sin(a) + v * Math.cos(a), k2 = .7 + r() * .45; if (pes.some((p) => Math.hypot(p[0] - X, p[1] - Z) < 1.25)) continue; if (planta(X, Z, k2)) { pes.push([X, Z]); k++; } } }
+  }
   livre(x, z, r) { let ok = true; this.perto(x, z, (p) => { if (Math.hypot(p.x - x, p.z - z) < r + p.e) ok = false; }); return ok; }
   #povoar(sem) {
     const r = rng(sem); let nt = 0;
@@ -50,9 +60,10 @@ export class Mundo {
     const T = [['galho', .75, 14], ['mesa', .72, 9], ['cerebro', .34, 9], ['leque', .75, 10], ['esponja', .62, 9], ['folhas', .62, 9], ['anemona', .62, 7], ['capim', .5, 7]], soma = T.reduce((s, t) => s + t[2], 0); const esc = () => { let k = r() * soma; for (const t of T) if ((k -= t[2]) < 0) return t; return T[0]; };
     for (const p of this.pedras) { const toca = p.v === NVAR, n = Math.round(6 + p.e * 8); for (let i = 0; i < n; i++) { const an = r() * 6.28, q = Math.sqrt(r()) * p.e * .95, x = p.x + Math.cos(an) * q, z = p.z + Math.sin(an) * q, y = this.#topoPedra(p, x, z), b = r(), cor = r(), gi = r() * 6.28, t = esc(); if (y < this.alt(x, z) + .05 || y > -.9) continue; const e = .18, nx = -(this.#topoPedra(p, x + e, z) - y) / e, nz = -(this.#topoPedra(p, x, z + e) - y) / e; if (Math.abs(nx) + Math.abs(nz) > 5) continue; if (toca && (x - p.x) * Math.sin(p.g) + (z - p.z) * Math.cos(p.g) > p.e * .30) continue;
       this.deco.push({ f: t[0], x, y: y - .04, z, nx, nz, g: gi, e: t[1] * (.55 + b * .7) * Math.min(1.25, .5 + p.e * .26), c: cor }); } }
+    this.#florestas(sem + 41);
     // plantas e coraizinhos na areia, floresta de algas a oeste
     for (let i = 0; i < 15000; i++) { const x = (r() - .5) * 584, z = (r() - .5) * 584, a1 = r(), b = r(), c = r(), g = r() * 6.28, h = this.alt(x, z), d = -h; if (Math.hypot(x, z) > 290 || d < 1.1) continue; const kelp = x < -118 && Math.abs(z + 20) < 130 && d > 8 && d < 26; if (kelp ? a1 > .8 : a1 > .50) continue; if (!this.livre(x, z, -.3)) continue;
-      if (kelp && b < .62) { this.deco.push({ f: 'kelp', x, y: h - .05, z, nx: 0, nz: 0, g, e: 1, a: Math.min(1.7, (d - 1.2) / 8.4) * (.75 + c * .25), c }); continue; }
+      if (kelp && b < .62) { if (!this.#frenteDeToca(x, z)) this.deco.push({ f: 'kelp', x, y: h - .05, z, nx: 0, nz: 0, g, e: 1, a: Math.min(1.7, (d - 1.2) / 8.4) * (.75 + c * .25), c }); continue; }
       if (vnoise(x * .11, z * .11, 9) < -.1 && !kelp) continue; const f = b < .62 ? 'capim' : ['galho', 'cerebro', 'anemona', 'folhas', 'leque'][c * 5 | 0]; this.deco.push({ f, x, y: h - .03, z, nx: 0, nz: 0, g, e: f === 'capim' ? .5 + c * .7 : f === 'cerebro' ? .16 + c * .2 : .32 + c * .3, c }); }
   }
 }
