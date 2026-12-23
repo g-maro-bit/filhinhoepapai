@@ -4,8 +4,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#04304f;font-family:"B
 #toque{position:fixed;inset:0;touch-action:none}
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:max(22px,env(safe-area-inset-top)) max(26px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(26px,env(safe-area-inset-left));background:linear-gradient(#021c31b0,#021c3100 34%,#021c3100 52%,#021c31d9);overflow:auto}
 h1{margin:0;font-size:clamp(38px,7vw,68px);line-height:1;font-weight:800;text-shadow:0 3px 18px #001a2ecc}#ver{font-size:13px;opacity:.75}
-.fila{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.baixo{display:grid;gap:14px}
-.cor,.nome{min-height:46px;padding:8px 18px 8px 14px;border-radius:26px;border:2px solid #ffffff40;background:#04263dcc;font-weight:700;font-size:16px;display:flex;align-items:center;gap:9px}.cor::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c);box-shadow:inset 0 -4px 6px #0005}.sel{border-color:#fff;background:#0b4a70}
+.fila{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.fila span{font-weight:700;text-shadow:0 1px 6px #001a2e}.baixo{display:grid;gap:14px}
+.nome{min-height:46px;padding:8px 18px 8px 14px;border-radius:26px;border:2px solid #ffffff40;background:#04263dcc;font-weight:700;font-size:16px;display:flex;align-items:center;gap:9px}.sel{border-color:#fff;background:#0b4a70}
 .nome{padding-inline:18px}.p{min-height:56px;padding:10px 26px;border-radius:32px;border:0;font-size:20px;font-weight:800;background:#ff8a4c;color:#2b1002;box-shadow:0 6px 20px #0006}.s{background:#e9f6fb;color:#04304f}
 #codigo{width:108px;height:56px;border-radius:30px;border:2px solid #ffffff80;background:#021c31cc;color:#fff;font:800 24px/1 inherit;font-family:inherit;letter-spacing:.14em;text-align:center;text-transform:uppercase;user-select:text;-webkit-user-select:text}
 #aviso{padding:9px 16px;border-radius:14px;background:#04263de6;font-weight:600;justify-self:start}#aviso.erro{background:#a8321ee6}
