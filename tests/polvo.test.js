@@ -200,3 +200,6 @@ test('ao nadar, as pontas dos braços não se cruzam', () => {
   const c = altoMar(), br = new Bracos(9), d = new Vector3(.6, .2, .7); roda(c, d, 60, br);
   for (let i = 0; i < 60; i++) { roda(c, d, 2, br); for (let a = 0; a < 8; a++) for (let e = a + 1; e < 8; e++) for (let j = 12; j < 26; j += 2) for (let k = 12; k < 26; k += 2) assert.ok(br.n[a][j].distanceTo(br.n[e][k]) > .03 * c.s, `${a} e ${e}`); }
 });
+test('nenhum coral fica pendurado na água, nem perto do navio', () => {
+  for (const d of mundo.deco) { const f = mundo.campo(mundo.vizinhos(d.x, d.z), d.x, d.y, d.z); assert.ok(f < .3, `${d.f} solto ${f.toFixed(2)} em ${d.x.toFixed(0)}, ${d.y.toFixed(0)}, ${d.z.toFixed(0)}`); }
+});
