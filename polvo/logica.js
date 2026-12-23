@@ -23,7 +23,7 @@ export const novoPolvo = () => ({ vida: 100, fome: 80, comeu: 0, rec: { turbo: 0
 export const faseDe = (comeu) => (comeu >= PASSOS[3] ? 3 : comeu >= PASSOS[2] ? 2 : comeu >= PASSOS[1] ? 1 : 0);
 export const progresso = (comeu) => { const f = faseDe(comeu); return f === 3 ? 1 : (comeu - PASSOS[f]) / (PASSOS[f + 1] - PASSOS[f]); }; // quanto falta para a próxima fase
 export const tamanho = (comeu) => { const f = faseDe(comeu); return f === 3 ? TAMS[3] : mix(TAMS[f], TAMS[f + 1], progresso(comeu) * .86); };
-export const ganho = (o, val, fase = 0) => val * [1, .35, .10, .04][Math.max(0, faseDe(o.comeu) - fase)]; // presa pequena quase não faz crescer quem já é grande
+export const ganho = (o, val, fase = 0) => val * [1, .35, .10, .04][Math.max(0, faseDe(o.comeu) - fase)] / (1 + .7 * progresso(o.comeu)); // e, quanto mais perto da próxima fase, menos cada presa rende: // presa pequena quase não faz crescer quem já é grande
 export const alcance = (s) => 3.0 * s + .7;
 export const podePegar = (o, k) => faseDe(o.comeu) >= PEIXES[k].fase;
 export function comer(o, val, fase = 0) { const a = faseDe(o.comeu); o.comeu = Math.min(META, o.comeu + ganho(o, val, fase)); o.fome = Math.min(100, o.fome + val * 1.6 / (1 + a * .5)); o.vida = Math.min(100, o.vida + val * .6); return faseDe(o.comeu) > a; }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="7">
+<html lang="pt-BR" data-v="8">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -39,11 +39,12 @@
   <div class="baixo">
     <div class="fila"><button class="nome" data-nome="Filhinho">Filhinho</button><button class="nome" data-nome="Papai">Papai</button></div>
     <div class="fila" id="cores"></div>
+    <div class="fila" id="vida-nova" hidden><button class="nome" id="v-cont"></button><button class="nome" id="v-novo">Nascer filhote</button></div>
     <div class="fila"><button class="p" id="b-criar">Criar sala</button><input id="codigo" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters" aria-label="Código da sala"><button class="p s" id="b-entrar">Entrar</button><button class="p s" id="b-solo">Jogar sozinho</button></div>
     <div id="aviso" hidden></div>
   </div>
 </div>
-<div id="pausa" hidden><h2>Pausa</h2><button class="p" id="p-volta">Continuar</button><button class="p s" id="p-casa">Voltar para casa</button><button class="p s" id="p-sair">Sair para o menu</button><button class="p fraco" id="p-zero">Recomeçar como filhote</button></div>
+<div id="pausa" hidden><h2>Pausa</h2><button class="p" id="p-volta">Continuar</button><button class="p s" id="p-casa">Voltar para casa</button><button class="p s" id="p-visual"></button><button class="p s" id="p-sair">Sair para o menu</button><button class="p fraco" id="p-zero">Recomeçar como filhote</button></div>
 
 <div id="erro" style="display:none;position:fixed;inset:0;z-index:99;background:#021c31;color:#fff;font:18px/1.5 sans-serif;padding:32px;overflow:auto"></div>
 <script>

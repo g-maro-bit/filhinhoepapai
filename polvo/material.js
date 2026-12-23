@@ -30,15 +30,26 @@ export function prepararTexturas(r, tam = 512) {
   for (const [k, f] of [['tRocha', 26], ['tAreia', 14], ['tPele', 22]]) U[k + 'N'].value = assar(`float e=1./512.;float h=texture2D(a,u).a;vec3 n=normalize(vec3((texture2D(a,u-vec2(e,0.)).a-texture2D(a,u+vec2(e,0.)).a)*${f}.*.5,(texture2D(a,u-vec2(0.,e)).a-texture2D(a,u+vec2(0.,e)).a)*${f}.*.5,1.));c=vec4(n*.5+.5,h);`, tam, { a: { value: U[k].value } });
   r.toneMapping = tm;
 }
+export const OP = { leve: false }; // modo leve: menos leituras de textura por ponto da tela
 export const COMUM = /* glsl */`
 uniform float tempo,ar;uniform vec3 sol,raso,fundo;uniform sampler2D tCaus,tRuido,tRocha,tRochaN,tAreia,tAreiaN;
 vec3 corAgua(vec3 d){float u=d.y*.5+.5;vec3 c=mix(fundo,raso,smoothstep(.30,.95,u)*.85+.10);float s=max(dot(d,normalize(sol+vec3(0,.25,0))),0.);float s2=s*s;return c+raso*(s2*s2*s*.55+pow(s,26.)*.8);}
 vec3 absorve(float d){return exp(-d*vec3(.046,.024,.021));}
 vec3 neblina(vec3 c,vec3 v,float d){vec3 T=absorve(d);vec3 a=c*T+corAgua(v)*(1.-T);a=max(mix(vec3(dot(a,vec3(.25,.6,.15))),a,1.18),0.);return mix(a,mix(c,vec3(.50,.68,.86),1.-exp(-d*.0002)),ar);}
 vec4 tri(sampler2D t,vec3 p,vec3 w){return texture2D(t,p.zy)*w.x+texture2D(t,p.xz)*w.y+texture2D(t,p.xy)*w.z;}
+#ifdef LEVE
+#define tri(t,p,w) triL(t,p,w)
+vec4 triL(sampler2D t,vec3 p,vec3 w){return w.y>.5?texture2D(t,p.xz):(w.x>w.z?texture2D(t,p.zy):texture2D(t,p.xy));}
+#endif
 vec3 pesos(vec3 n){vec3 w=pow(abs(n),vec3(4.));return w/(w.x+w.y+w.z);}
 vec3 triN(sampler2D t,vec3 p,vec3 n,vec3 w,float f){vec2 x=texture2D(t,p.zy).xy*2.-1.,y=texture2D(t,p.xz).xy*2.-1.,z=texture2D(t,p.xy).xy*2.-1.;return normalize(n+f*(w.x*vec3(0.,x.y,x.x)+w.y*vec3(y.x,0.,y.y)+w.z*vec3(z.x,z.y,0.)));}
-vec3 corPedra(vec3 q,vec3 n,vec3 w){vec4 t=tri(tRocha,q*.27,w);vec3 k=t.rgb*t.rgb*1.15;float h2=tri(tRocha,q*.95+.3,w).a;vec4 a=texture2D(tRuido,q.xz*.055+q.y*.041),b=texture2D(tRuido,q.zx*.083+q.y*.061+.4);float d=.40+1.1*t.a;
+vec3 corPedra(vec3 q,vec3 n,vec3 w){vec4 t=tri(tRocha,q*.27,w);vec3 k=t.rgb*t.rgb*1.15;
+#ifdef LEVE
+float h2=t.a;
+#else
+float h2=tri(tRocha,q*.95+.3,w).a;
+#endif
+vec4 a=texture2D(tRuido,q.xz*.055+q.y*.041),b=texture2D(tRuido,q.zx*.083+q.y*.061+.4);float d=.40+1.1*t.a;
  k=mix(k,vec3(.46,.13,.22)*d,smoothstep(.53,.60,b.g)*.85);k=mix(k,vec3(.20,.25,.07)*d,smoothstep(.44,.54,a.g)*smoothstep(-.1,.6,n.y)*.9);k=mix(k,vec3(.62,.27,.07)*d,smoothstep(.55,.61,b.b)*smoothstep(.9,.2,n.y)*.9);k=mix(k,vec3(.30,.15,.36)*d,smoothstep(.63,.70,a.r)*.8);k=mix(k,vec3(.66,.60,.48),smoothstep(.75,.98,n.y)*smoothstep(.50,.62,b.r)*.45);return k*mix(.6,1.1,b.a)*(.45+1.05*h2);}
 vec3 corAreia(vec3 q){vec4 t=texture2D(tAreia,q.xz*.23);vec3 k=t.rgb*t.rgb;float a=texture2D(tRuido,q.xz*.017).r;return mix(k,vec3(.27,.25,.15),smoothstep(.55,.72,a)*.5);}
 float causticas(vec3 p){vec2 c=p.xz-sol.xz/sol.y*p.y;float a=texture2D(tCaus,c*.115+vec2(tempo*.013,tempo*.009)).r,b=texture2D(tCaus,c*.093-vec2(tempo*.011,tempo*.014)+.4).r;return min(a,b)*2.4+(a+b)*.12;}
@@ -56,7 +67,7 @@ export function molhar(mat, o = {}) {
       mw=instanceMatrix*mw;nn=mat3(instanceMatrix)*nn;
       #endif
       vNm=normalize(mat3(modelMatrix)*nn);vMundo=(modelMatrix*mw).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vMundo,vObj,vNm;${COMUM}${comum}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vMundo,vObj,vNm;\n${OP.leve ? '#define LEVE' : ''}\n${COMUM}${comum}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat rug=roughness;vec3 nw=normalize(vNm);vec3 tw=pesos(nw);{${cor}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rug;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal ? `{${normal} normal=normalize((viewMatrix*vec4(nw,0.)).xyz)*faceDirection;}` : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

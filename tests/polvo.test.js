@@ -40,7 +40,7 @@ test('captura: o laço chega no peixe, prende e termina na boca', () => {
 });
 test('cada fase é bem mais difícil que a anterior, e pede presas maiores', () => {
   const conta = (alvo, val, fase) => { const o = L.novoPolvo(); o.comeu = L.PASSOS[alvo - 1]; let n = 0; while (L.faseDe(o.comeu) < alvo && n++ < 5000) L.comer(o, val, fase); return n; }; const a = conta(1, 10, 0), b = conta(2, 28, 1), c = conta(3, 45, 2), t = conta(3, 130, 2);
-  assert.ok(a >= 7 && a <= 12 && b >= a * 1.3 && c > b * 2, `${a} ${b} ${c}`); assert.ok(t >= 9 && t <= 14); assert.ok(conta(2, 10, 0) > 80, 'peixinho não pode levar a adulto fácil'); assert.ok(conta(3, 28, 1) > 120);
+  assert.ok(a >= 10 && a <= 15 && b >= a * 1.3 && c > b * 2, `${a} ${b} ${c}`); assert.ok(t >= 12 && t <= 18); assert.ok(conta(2, 10, 0) > 80, 'peixinho não pode levar a adulto fácil'); assert.ok(conta(3, 28, 1) > 120);
   const o = L.novoPolvo(); assert.ok(L.podePegar(o, 'caranguejo') && !L.podePegar(o, 'papagaio') && !L.podeCacar(o, 'moreia')); o.comeu = L.PASSOS[2]; assert.ok(L.podeCacar(o, 'tubarao') && !L.podeCacar(o, 'branco')); o.comeu = L.PASSOS[3]; for (const k in L.PREDADORES) assert.ok(L.podeCacar(o, k)); for (let f = 0; f < 4; f++) assert.equal(L.faseTam(L.tamanho(L.PASSOS[f])), f);
   for (let v = 0, m = 0; v < 1900; v += 5) { assert.ok(L.tamanho(v) >= m); m = L.tamanho(v); }
 });
@@ -106,4 +106,8 @@ test('os braços abraçam o corpo do tubarão', () => {
 test('na captura só o braço que pegou o peixe vai à boca; os outros sete ficam como estavam', () => {
   const faz = (pega) => { const c = altoMar(), b = new Bracos(3); c.p.y += 2; const parado = c.p.clone(), v0 = new Vector3(); for (let i = 0; i < 40; i++) { c.tempo += DT; b.atualizar(c, DT, mundo); } const q = pega ? b.capturar(c, new Vector3(1.2, .1, .8).add(c.p)) : null; let perto = Array(8).fill(9); for (let i = 0; i < 45; i++) { c.tempo += DT; c.v.copy(v0); c.p.copy(parado); b.atualizar(c, DT, mundo); b.n.forEach((n, k) => { perto[k] = Math.min(perto[k], n[18].distanceTo(c.p) / c.s); }); } return { perto, quem: q?.i }; };
   const a = faz(true), z = faz(false); a.perto.forEach((d, i) => { if (i === a.quem) assert.ok(d < z.perto[i] * .7, `braço da captura ${d} x ${z.perto[i]}`); else assert.ok(Math.abs(d - z.perto[i]) < .15, `braço ${i} mexeu: ${d} x ${z.perto[i]}`); });
+});
+
+test('cada presa rende menos quanto mais perto da próxima fase', () => {
+  const o = L.novoPolvo(); let ant = 1e9; for (let i = 0; i < 8; i++) { const g = L.ganho(o, 10, 0); assert.ok(g < ant); ant = g; L.comer(o, 10, 0); }
 });
