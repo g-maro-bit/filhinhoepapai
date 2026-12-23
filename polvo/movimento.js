@@ -14,7 +14,7 @@ export function empurrao(f) { f -= Math.floor(f); return f > .5 && f < .78 ? 3.0
 export const TURBO = { prepara: .20, fecha: .16, dura: 1.15 };
 
 export function novoCorpo(x = 0, y = -3, z = 0) {
-  return { p: new Vector3(x, y, z), v: new Vector3(), q: new Quaternion(), rumo: 0, giro: 0, fase: .4, nado: 0, chao: 0, turbo: -1, dirTurbo: new Vector3(0, 0, 1), s: .6, camo: 0, esp: 0, casa: 0, n: new Vector3(0, 1, 0), d: 9, assenta: 0, fecha: 0, aperto: 0, anel: 0, mole: new Vector3(), ponta: null, vPonta: new Vector3(), viz: null, sopro: 0, abre: .6, ar: false, tempo: 0, agua: new Vector3() };
+  return { p: new Vector3(x, y, z), v: new Vector3(), q: new Quaternion(), rumo: 0, giro: 0, fase: .4, nado: 0, chao: 0, turbo: -1, dirTurbo: new Vector3(0, 0, 1), s: .6, camo: 0, esp: 0, casa: 0, n: new Vector3(0, 1, 0), d: 9, assenta: 0, fecha: 0, aperto: 0, anel: 0, mole: new Vector3(), ponta: null, vPonta: new Vector3(), viz: null, sopro: 0, gola: 0, abre: .6, ar: false, tempo: 0, agua: new Vector3() };
 }
 const _d = new Vector3(), _e = new Euler(), _q = new Quaternion(), _q2 = new Quaternion(), EY = new Vector3(0, 1, 0), _z = new Vector3(0, 0, 1);
 // quer: Vector3 com a direção desejada (tamanho 0..1) já no mundo
@@ -71,6 +71,12 @@ export function abreAgora(c, atraso) {
   return mix(mix(.40 + .12 * Math.sin(c.tempo * .8 - atraso * 1.6), abertura(c.fase - atraso * .30), c.nado), .16, c.calmo || 0);
 }
 
+// quanto a base dos braços está espremida: 0 = aberta em roda, 1 = juntinha e apontando para baixo. Aperta um pouco antes dos braços: a onda desce da cabeça para as pontas
+export function gola(c) {
+  const livre = (1 - passo(.05, .8, c.chao)) * (1 - passo(.02, .4, c.casa)) * (1 - passo(.02, .3, c.esp)) * (c.abraco ? 1 - c.abraco.forca : 1);
+  return livre * (c.turbo >= 0 ? mix(1.15, .12, Math.min(1, abreAgora(c, -.6))) : mix(1.02, .10, passo(.10, 1, abreAgora(c, -.25))));
+}
+
 export class Bracos {
   constructor(sem = 1) {
     const r = rng(sem); this.k = Array.from({ length: 8 }, () => ({ f: r() * 6.28, g: r() * 6.28, d: (r() - .5) * .45, fr: 1.6 + r() * .8, am: .35 + r() * .35, l: r() < .5 ? -1 : 1, cu: 1.3 + r() * 1.6, ini: LR * (.40 + r() * .18), w: .8 + r() * .5, at: r() * .45 }));
@@ -79,13 +85,13 @@ export class Bracos {
   }
   // pose desejada do braço i, em espaço do corpo
   #pose(i, c, L) {
-    const k = this.k[i], t = c.tempo, h0 = Math.atan2(DIR[i][0], DIR[i][1]), dS = LR / (N - 1), n = c.nado, tb = c.turbo >= TURBO.prepara ? 1 : 0, calma = 1 - .8 * tb, fe = 1 - c.esp; let x = DIR[i][0] * R0 * mix(.55, 1, fe), y = 0, z = DIR[i][1] * R0 * mix(.55, 1, fe);
+    const k = this.k[i], t = c.tempo, h0 = Math.atan2(DIR[i][0], DIR[i][1]), dS = LR / (N - 1), n = c.nado, tb = c.turbo >= TURBO.prepara ? 1 : 0, calma = 1 - .8 * tb, fe = 1 - c.esp; const ap = c.gola, ro = R0 * mix(.55, 1, fe) * (1 - .40 * ap); let x = DIR[i][0] * ro, y = 0, z = DIR[i][1] * ro;
     const am = mix(.34, .13, n) * calma * fe, pas = Math.sin(this.passeio * 2.1 + i * 2.4);
     for (let j = 0; j < N; j++) {
       const S = j * dS; L[j].set(x, y, z);
       const ab = c.esp > .3 ? .02 : abreAgora(c, S), solta = passo(.25, 1.3, S);
       // nadando ou parado na água: onda que corre da raiz para a ponta
-      let sub = -(Math.PI / 2 - mix(-.02, .64, ab)) * passo(-.08, .62, S) + am * Math.sin(S * 2.2 - t * 1.9 * k.w + k.f) * solta + enrola(S, k.cu * (ab * .9 + .22) * calma * fe, k.ini);
+      let sub = -(Math.PI / 2 - mix(-.02 - .12 * n * ap, .64, ab)) * mix(passo(-.08, .62, S), passo(-.42, .34, S), Math.min(1, ap)) + am * Math.sin(S * 2.2 - t * 1.9 * k.w + k.f) * solta + enrola(S, k.cu * (ab * .9 + .22) * calma * fe, k.ini);
       let ru = k.d * passo(.3, 1.3, S) * mix(1, .3, n) * fe + am * .9 * Math.sin(S * 1.7 - t * 1.25 * k.w + k.g) * solta;
       if (c.chao > .01) { // no fundo: braços espalhados, passadas alternadas, pontas explorando
         const cs = -.62 * Math.exp(-(((S - .28) / .24) ** 2)) + .16 * Math.max(0, pas) * Math.sin(Math.min(1, S / 1.6) * Math.PI) + .05 * Math.sin(S * 4 - t * .9 + k.f) + enrola(S, .35 + .25 * Math.sin(t * .5 + k.g), LR * .7);
@@ -115,7 +121,7 @@ export class Bracos {
   }
   #laco(c, L) { // curva elegante até o alvo, laço em volta do peixe e volta dobrada até a boca
     const q = this.cap, u = q.t / q.dura, f = (a, b) => passo(a, b, u), ext = f(0, .20) ** .7, enl = f(.18, .31), vol = f(.36, .86); q.preso = f(.26, .32); q.vol = vol; q.peso = f(0, .07) * (1 - f(.90, 1));
-    const h = _h.set(DIR[q.i][0], 0, DIR[q.i][1]), alvo = _a.copy(q.alvo).sub(c.p).applyQuaternion(_q.copy(c.q).invert()).divideScalar(c.s), P0 = _p0.copy(h).multiplyScalar(R0), arco = .42;
+    const h = _h.set(DIR[q.i][0], 0, DIR[q.i][1]), alvo = _a.copy(q.alvo).sub(c.p).applyQuaternion(_q.copy(c.q).invert()).divideScalar(c.s), P0 = _p0.copy(h).multiplyScalar(R0 * (1 - .40 * c.gola)), arco = .42;
     if (vol > 0) { // traz o peixe por fora, ao lado da cabeça, bem à vista, e só então desce para a boca
       const lx = Math.sign(h.x) || 1, m = 1 - vol; _b.set(lx * 1.45, 1.05, .1 + h.z * .2).multiplyScalar(2 * m * vol); alvo.multiplyScalar(m * m).add(_b); _b.set(h.x * .30, -.22, h.z * .30); alvo.addScaledVector(_b, vol * vol); }
     const mede = () => { const d = P0.distanceTo(alvo); _p1.copy(P0).addScaledVector(h, .30 + d * .28 + vol * .45); _p1.y += -.05 + vol * .5; _p2.copy(alvo).addScaledVector(h, -d * .18 + vol * .45); _p2.x += h.z * .12 * d; _p2.z -= h.x * .12 * d; _p2.y += arco * (1 - vol * .8) * d * .75 + vol * .55; };
@@ -144,7 +150,7 @@ export class Bracos {
   }
   #inv(ac, s) { const X = ac.length - 1; let i = 1; while (i < X && ac[i] < s) i++; const a = ac[i - 1], b = ac[i]; return Math.min(1, (i - 1 + (s - a) / Math.max(1e-6, b - a)) / X); }
   atualizar(c, dt, mundo) {
-    dt = Math.min(dt, .05); this.passeio += Math.hypot(c.v.x, c.v.z) * dt / Math.max(.4, c.s) * 1.6 + dt * .12; let q = this.cap; if (q) { q.t += dt; if (q.t >= q.dura) { q.fim = true; this.cap = q = null; this.mastiga = .3; } }
+    dt = Math.min(dt, .05); c.gola += (gola(c) - c.gola) * (1 - Math.exp(-dt * (c.turbo >= 0 ? 26 : 12))); this.passeio += Math.hypot(c.v.x, c.v.z) * dt / Math.max(.4, c.s) * 1.6 + dt * .12; let q = this.cap; if (q) { q.t += dt; if (q.t >= q.dura) { q.fim = true; this.cap = q = null; this.mastiga = .3; } }
     this.mastiga = Math.max(0, this.mastiga - dt); const fa = c.casa > .1 || c.turbo >= 0 ? 0 : q ? passo(.35, .8, q.vol) : this.mastiga > 0 ? 1 : 0; c.fecha += (fa - c.fecha) * (1 - Math.exp(-dt * (fa > c.fecha ? 8 : 3)));
     _mov.copy(c.p).sub(this.pAnt); if (_mov.length() > 4) { this.novo = true; } this.pAnt.copy(c.p); const seg = LR / (N - 1) * c.s, L = this.loc;
     for (let i = 0; i < 8; i++) {
@@ -152,7 +158,7 @@ export class Bracos {
       const preso = c.chao * (i === this.quem ? 1 - c.fecha : 1) * passo(.3, .9, c.v.length()) * (1 - passo(-.1, .4, Math.sin(this.passeio * 2.1 + i * 2.4))); // ventosas grudadas: o braço fica enquanto o corpo passa
       if (this.novo) { for (let j = 0; j < N; j++) n[j].copy(L[j]); }
       else {
-        const leva = c.abraco || c.esp > .1 || c.ar ? 0 : dt * (1 + .8 * c.chao), rijo = c.abraco ? 6 : c.turbo >= 0 ? 3.4 : c.esp > .1 ? 2.5 : 1;
+        const leva = c.abraco || c.esp > .1 || c.ar ? 0 : dt * (1 + .8 * c.chao), rijo = c.abraco ? 6 : c.turbo >= 0 ? 3.4 : c.esp > .1 ? 2.5 : 1 + 1.3 * c.nado * c.gola; /* ao espremer, o músculo puxa os braços com força */
         for (let j = 0; j < N; j++) { const u = j / (N - 1); const g = preso * passo(.18, .5, u), a = .55 * Math.sqrt(u); n[j].addScaledVector(_mov, (1 - a) * (1 - g)); if (leva > 0) n[j].addScaledVector(c.agua, leva * a * (1 - .6 * this.gruda[i]) * (1 + .45 * Math.sin(c.tempo * 2.6 - u * 5 + this.k[i].f))); /* a água arrasta a ponta mais que a raiz, com um tremor que corre pelo braço */ n[j].lerp(L[j], j < 2 ? 1 : 1 - Math.exp(-dt * mix(34, 5.5, Math.pow(u, .6)) * rijo * (1 - .82 * g))); }
         for (let j = N - 2; j > 1; j--) n[j].lerp(_v.copy(n[j - 1]).add(n[j + 1]).multiplyScalar(.5), .22);
         for (let v = 0; v < 2; v++) for (let j = 1; j < N; j++) { _v.copy(n[j]).sub(n[j - 1]); const l = _v.length() || 1; n[j].copy(n[j - 1]).addScaledVector(_v, seg / l); if (!v && j > 2 && c.esp < .05 && !c.abraco && mundo) mundo.colide(n[j], raio(j / (N - 1) * LR) * c.s * 1.05, null, true); }

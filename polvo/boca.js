@@ -39,7 +39,7 @@ export class Boca {
   }
   // respira de leve; ao comer, mastiga
   passo(c) {
-    const e = c.esp, come = c.fecha || 0, alvo = .15 + .06 * Math.sin(c.tempo * 1.7) + come * (.24 + .22 * Math.sin(c.tempo * 15)); this.abre += (alvo - this.abre) * .35; this.g.scale.set(1 - .48 * e, 1 + .28 * e, 1 - .48 * e);
+    const e = c.esp, come = c.fecha || 0, alvo = .15 + .06 * Math.sin(c.tempo * 1.7) + come * (.24 + .22 * Math.sin(c.tempo * 15)); this.abre += (alvo - this.abre) * .35; const l = (1 - .48 * e) * (1 - .40 * (c.gola || 0)); this.g.scale.set(l, 1 + .28 * e, l);
     for (const b of this.partes) { b.rotation.x = -b.l * this.abre; b.position.z = b.l * this.abre * .012; } const k = 1 + .03 * Math.sin(c.tempo * 1.7) + .10 * come; this.labio.scale.set(k, 1, k);
   }
 }

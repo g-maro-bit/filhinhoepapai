@@ -20,7 +20,7 @@ function olhoTex() {
   x.fillStyle = '#050203'; x.beginPath(); x.ellipse(cx, cy, 43, 14, 0, 0, 7); x.fill(); x.fillRect(cx - 38, cy - 12, 76, 21); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const OSSO = /* glsl */`
-uniform vec2 uAgua;uniform sampler2D tArm;uniform float uCorte[8];uniform vec4 uMole,uAperto;uniform float uSopro,uEsp,uSolto,uSoltoS,uCamo;uniform sampler2D tPele;
+uniform vec2 uAgua;uniform sampler2D tArm;uniform float uCorte[8];uniform vec4 uMole,uAperto;uniform float uSopro,uGola,uEsp,uSolto,uSoltoS,uCamo;uniform sampler2D tPele;
 // passando por um buraco: tudo que está na altura x (no eixo do corpo) afina até caber no raio y
 uniform vec2 uFresta;vec3 fresta(vec3 p){if(uFresta.y<=0.)return p;float a=(p.y-uFresta.x)/.34,f=exp(-a*a),r=length(p.xz);if(r<1e-4)return p;float k=uFresta.y*(1.-exp(-r/uFresta.y))/r;p.xz*=mix(1.,k,f);return p;}
 float raioB(float S){float u=clamp(S/${LR.toFixed(2)},0.,1.);return .1*pow(1.-u,.8)*(1.-.12*u)+.0065;}
@@ -34,6 +34,7 @@ void umBraco(float a,vec3 l,float w,inout vec3 P,inout mat3 J){if(w<.001)return;
  k*=afina(S,c);float fo=min(S,0.);if(S>c){float x=min((S-c)/.11,1.);k*=sqrt(1.-x*x)*raioB(c)/raioB(S);fo=raioB(c)*.75*x;S=c;}if(uSolto>=0.){if(abs(a-uSolto)>.5||length(l.yz)>.17){k=0.;a=uSolto;S=uSoltoS;fo=0.;}else if(S<uSoltoS){float x=min((uSoltoS-S)/.11,1.);k*=sqrt(1.-x*x);fo=-raioB(uSoltoS)*.75*x;S=uSoltoS;}}
  vec3 p,T,N,B;quadro(a,S,p,T,N,B);p+=T*fo+N*l.y*k+B*l.z*k;float an=(a+.5)*.78539816;vec3 d=vec3(sin(an),0.,cos(an)),n=vec3(d.z,0.,-d.x);P+=p*w;J+=w*mat3(T*d.x+N*n.x,B,T*d.z+N*n.z);}
 void esqueleto(){float w=aPeso.x;vec3 p=position;float inc=1.+uSopro*smoothstep(.45,.9,p.y);p.xz*=inc;if(p.y>.6)p.y=.6+(p.y-.6)*inc;p.xz*=mix(1.,.52,uEsp);p.y*=mix(1.,1.28,uEsp);
+ p.xz*=1.-.40*uGola*smoothstep(.34,.0,p.y); // a base se espreme junto com os braços
  float ap=(p.y-uAperto.x)/.24;p.xz*=1.-.62*uAperto.y*exp(-ap*ap);
  float tm=smoothstep(.36,1.02,p.y);p.xz*=1.-.6*uMole.y*tm+.030*tm*sin(p.y*8.-uMole.w*2.4+p.x*3.)+.018*tm*sin(uMole.w*1.3+p.z*7.);p.y=.40+(p.y-.40)*(1.+uMole.y*tm);
  mat3 mR=mat3(1.);{float a=length(uMole.xz);if(a>.001){float g=a*tm,co=cos(g),se=sin(g);vec3 k=vec3(uMole.z,0.,-uMole.x)/a;mR=mat3(co)+(1.-co)*outerProduct(k,k)+se*mat3(0.,k.z,-k.y,-k.z,0.,k.x,k.y,-k.x,0.);p=vec3(0.,.40,0.)+mR*(p-vec3(0.,.40,0.));}}if(uSolto>=0.){w=0.;}
@@ -56,7 +57,7 @@ export class PolvoTela {
   constructor(cor = 'coral', solto = null) {
     const D = DADOS, [, , a, b, c] = CORES[cor] || CORES.coral; this.bracos = solto ? null : new Bracos(rngSeed++); this.arr = new Float32Array(M * 24 * 4); if (this.bracos) this.arr = this.bracos.dados;
     this.tex = new THREE.DataTexture(this.arr, M, 24, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
-    const u = this.u = { tArm: { value: this.tex }, uCorte: { value: this.bracos ? this.bracos.corte : new Float32Array(8).fill(9) }, uSopro: { value: 0 }, uEsp: { value: 0 }, uSolto: { value: solto ? solto.i : -1 }, uSoltoS: { value: solto ? solto.S : 0 }, uCamo: { value: 0 }, uFlash: { value: 0 }, uMole: { value: new THREE.Vector4() }, uAperto: { value: new THREE.Vector4() }, uAgua: { value: new THREE.Vector2() }, uAncA: { value: new THREE.Vector4() }, uAncB: { value: new THREE.Vector4() }, uTroca: { value: 0 }, uCinza: { value: 0 }, uFresta: { value: new THREE.Vector2() }, cEsc: { value: new THREE.Vector3(...a) }, cMed: { value: new THREE.Vector3(...b) }, cClr: { value: new THREE.Vector3(...c) } };
+    const u = this.u = { tArm: { value: this.tex }, uCorte: { value: this.bracos ? this.bracos.corte : new Float32Array(8).fill(9) }, uSopro: { value: 0 }, uGola: { value: 0 }, uEsp: { value: 0 }, uSolto: { value: solto ? solto.i : -1 }, uSoltoS: { value: solto ? solto.S : 0 }, uCamo: { value: 0 }, uFlash: { value: 0 }, uMole: { value: new THREE.Vector4() }, uAperto: { value: new THREE.Vector4() }, uAgua: { value: new THREE.Vector2() }, uAncA: { value: new THREE.Vector4() }, uAncB: { value: new THREE.Vector4() }, uTroca: { value: 0 }, uCinza: { value: 0 }, uFresta: { value: new THREE.Vector2() }, cEsc: { value: new THREE.Vector3(...a) }, cMed: { value: new THREE.Vector3(...b) }, cClr: { value: new THREE.Vector3(...c) } };
     const vn = 'esqueleto();objectNormal=gN;vRest=aRest;vNr=normal;vInfo=aInfo;mat3 gM=mat3(modelMatrix)*gJ;vJ0=gM[0];vJ1=gM[1];vJ2=gM[2];';
     this.g = new THREE.Group(); const pele = this.pele = new THREE.Mesh(D.g, molhar(new THREE.MeshPhysicalMaterial({ roughness: .5, clearcoat: .35, clearcoatRoughness: .28, side: THREE.DoubleSide }), { nome: 'pele', vertComum: ESQ, vertNormal: vn, vert: 'transformed=gP;', comum: FCOM, cor: COR, normal: NOR, final: 'vec3 va=normalize(vMundo-cameraPosition);float fr=pow(1.-abs(dot(va,normalize(vNm))),2.);gl_FragColor.rgb=mix(gl_FragColor.rgb,corAgua(va)*(.92+.5*fr),uCamo*uAgua.y*.74);', uniforms: u, causticas: .55, trans: .18 }));
     pele.frustumCulled = false; pele.castShadow = pele.receiveShadow = true; const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dm.onBeforeCompile = (s) => { Object.assign(s.uniforms, u, { tPele: U.tPele }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ESQ}`).replace('#include <begin_vertex>', 'esqueleto();vec3 transformed=gP;'); }; pele.customDepthMaterial = dm; this.g.add(pele);
@@ -67,7 +68,7 @@ export class PolvoTela {
   }
   // c = corpo (movimento.js)
   desenhar(c) {
-    this.g.position.copy(c.p); this.g.quaternion.copy(c.q); this.g.scale.setScalar(c.s); this.tex.needsUpdate = true; const u = this.u; u.uSopro.value = c.sopro; u.uEsp.value = c.esp; u.uMole.value.set(c.mole.x, c.mole.y, c.mole.z, c.tempo % 628.3185); u.uAperto.value.set(c.anel, c.aperto, 0, 0);
+    this.g.position.copy(c.p); this.g.quaternion.copy(c.q); this.g.scale.setScalar(c.s); this.tex.needsUpdate = true; const u = this.u; u.uSopro.value = c.sopro; u.uGola.value = c.gola; u.uEsp.value = c.esp; u.uMole.value.set(c.mole.x, c.mole.y, c.mole.z, c.tempo % 628.3185); u.uAperto.value.set(c.anel, c.aperto, 0, 0);
     this.boca?.passo(c); if (this.olhos) for (const e of this.olhos) e.position.set(e.q * (.165 + .034) * (1 - .48 * c.esp), .377 * (1 + .28 * c.esp), .118 * (1 - .48 * c.esp));
     const fr = c.fresta; u.uFresta.value.set(fr ? fr.y : 0, fr ? fr.r / c.s : 0); if (this.olhos) for (const e of this.olhos) { let f = 0; if (fr) { f = Math.exp(-(((e.position.y - fr.y) / .34) ** 2)); const R = fr.r / c.s, r = Math.hypot(e.position.x, e.position.z), k = 1 + (R * .55 / r - 1) * f; e.position.x *= k; e.position.z *= k; } e.scale.setScalar(1 - f * Math.max(0, 1 - (fr ? fr.r / c.s * .55 / .086 : 1))); }
     if (fr && this.boca) { const f = Math.exp(-(((fr.y + .15) / .34) ** 2)), k = 1 + (Math.min(1, fr.r / c.s / .125) - 1) * f; this.boca.g.scale.x *= k; this.boca.g.scale.z *= k; }

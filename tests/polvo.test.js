@@ -6,7 +6,7 @@ import * as L from '../polvo/logica.js';
 import * as B from '../polvo/luta.js';
 import { Mundo, DEITA, lugarToca } from '../polvo/mundo.js';
 import { corrente, moverMar } from '../polvo/corrente.js';
-import { novoCorpo, passoCorpo, Bracos, TURBO, LR } from '../polvo/movimento.js';
+import { novoCorpo, passoCorpo, gola, R0, Bracos, TURBO, LR } from '../polvo/movimento.js';
 
 const b = readFileSync(new URL('../polvo/dados/mapa.bin', import.meta.url)), bin = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 const mundo = new Mundo(bin), DT = 1 / 30;
@@ -190,4 +190,9 @@ test('cofre secreto: fechado de todos os lados, só com um buraco menor que a ca
 });
 test('todos os rombos do costado deixam o polvo entrar e sair, do filhote ao gigante', () => {
   assert.ok(nav.passagens.length >= 8); for (const [nome, a, b] of nav.passagens) for (const s of [L.tamanho(0), 1, L.tamanho(1e6)]) for (const [p, q] of [[a, b], [b, a]]) { const c = novoCorpo(0, 0, 0), alvo = noNavio(...q), d = new Vector3(); c.s = s; c.p.copy(noNavio(...p)); let k = 0; for (; k < 150 && c.p.distanceTo(alvo) > 1.2; k++) { d.subVectors(alvo, c.p).normalize(); passoCorpo(c, d, DT, mundo); } assert.ok(k < 150, `rombo ${nome}, tamanho ${s}`); }
+});
+test('a base dos braços se espreme ao contrair, fica juntinha boiando e aberta em roda no chão', () => {
+  const c = altoMar(), br = new Bracos(4), d = new Vector3(.6, .2, .7), raiz = () => br.n.reduce((a, n) => a + n[0].distanceTo(c.p) / c.s, 0) / 8; roda(c, d.clone().multiplyScalar(0), 90, br); assert.ok(raiz() < R0 * .85, `boiando ${raiz()}`);
+  let abre = 0, fecha = 9; for (let i = 0; i < 180; i++) { roda(c, d, 1, br); if (i > 40) { abre = Math.max(abre, raiz()); fecha = Math.min(fecha, raiz()); } } assert.ok(abre > R0 * .9 && fecha < R0 * .68, `${abre} ${fecha}`);
+  c.chao = 1; assert.equal(gola(c), 0);
 });
