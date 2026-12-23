@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-v="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#04304f">
+<title>Mar do Polvo</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="carregando">Enchendo o mar…</div>
+<div id="hud" hidden>
+  <div id="perigo"></div><div id="dor"></div><div id="toque"></div>
+  <div id="st"><header><span id="fase">Filhote</span><span id="metros">0 m</span></header><span>Vida</span><div class="bar"><i id="vida"></i></div><span>Fome</span><div class="bar"><i id="fome"></i></div><span>Tamanho</span><div class="bar"><i id="cresce"></i></div></div>
+  <canvas id="mapa" width="168" height="168"></canvas>
+  <button id="b-menu" aria-label="Menu">☰</button>
+  <div id="dica" hidden></div><div id="sala" hidden></div><div id="msg" hidden></div>
+  <div id="amigo" hidden><i></i><span></span></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="prof"><span>▲<br>sobe</span><span>desce<br>▼</span><div id="prof-k"></div></div>
+  <button class="b" id="b-cap" data-acao="capturar"><svg viewBox="0 0 24 24"><path d="M3 20c7 1 6-7 10-9s8 0 7 4-6 3-5 0"/><path d="M5 6c3-3 7-3 9 0-2 3-6 3-9 0zM5 6 2.5 4v4z"/></svg><span id="t-cap">CAPTURAR</span></button>
+  <button class="b" id="b-turbo" data-acao="turbo"><svg viewBox="0 0 24 24"><path d="M12 3c4 0 6 3 6 6 0 2-1 3-2 4H8c-1-1-2-2-2-4 0-3 2-6 6-6zM8 13l1 8M12 13v8M16 13l-1 8"/></svg>TURBO</button>
+  <button class="b" id="b-camo" data-acao="camo"><svg viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM4 20 20 4"/></svg>CAMUFLAR</button>
+  <button class="b" id="b-tinta" data-acao="tinta"><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-1-8 5 5 0 0 1 9-3 4.5 4.5 0 0 1 3 8M9 15v5M13 14v7M17 17v3"/></svg>TINTA</button>
+  <button class="b" id="b-braco" data-acao="braco"><svg viewBox="0 0 24 24"><path d="M4 4c1 6 3 7 5 8M13 14c4 2 2 7 6 6s2-6-1-5M9 15l-2 2M13 10l2-2"/></svg><span>SOLTAR<br>BRAÇO</span></button>
+  <button class="b" id="b-toca" data-acao="toca" hidden><svg viewBox="0 0 24 24"><path d="M2 20c0-9 4-15 10-15s10 6 10 15zM9 20c0-5 1-8 3-8s3 3 3 8"/></svg><span id="t-toca">ENTRAR</span></button>
+</div>
+<div id="menu">
+  <div><h1>Mar do Polvo</h1><small id="ver"></small></div>
+  <div class="baixo">
+    <div class="fila"><button class="nome" data-nome="Filhinho">Filhinho</button><button class="nome" data-nome="Papai">Papai</button></div>
+    <div class="fila" id="cores"></div>
+    <div class="fila"><button class="p" id="b-criar">Criar sala</button><input id="codigo" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters" aria-label="Código da sala"><button class="p s" id="b-entrar">Entrar</button><button class="p s" id="b-solo">Jogar sozinho</button></div>
+    <div id="aviso" hidden></div>
+  </div>
+</div>
+<div id="pausa" hidden><h2>Pausa</h2><button class="p" id="p-volta">Continuar</button><button class="p s" id="p-casa">Voltar para casa</button><button class="p s" id="p-sair">Sair para o menu</button><button class="p fraco" id="p-zero">Recomeçar como filhote</button></div>
+
+<div id="erro" style="display:none;position:fixed;inset:0;z-index:99;background:#021c31;color:#fff;font:18px/1.5 sans-serif;padding:32px;overflow:auto"></div>
+<script>
+// Se o jogo não abrir (navegador antigo, sem gráficos 3D), mostra o motivo em vez de tela parada.
+function polvoErro(msg) {
+  var el = document.getElementById('erro'); if (!el || window.__polvoOk || el.style.display === 'block') return;
+  el.style.display = 'block';
+  el.innerHTML = '<h2>O jogo não abriu neste aparelho</h2><p>' + msg + '</p>' +
+    '<p>O que tentar:</p><ul><li>Atualizar o navegador (Chrome ou Safari) e o sistema do tablet.</li>' +
+    '<li>Abrir no <b>Chrome</b>, se estiver usando outro navegador.</li><li>Fechar outras abas e recarregar a página.</li></ul>' +
+    '<p style="opacity:.6;font-size:13px">Detalhe para o papai: ' + navigator.userAgent + '</p>';
+}
+(function () {
+  var c = document.createElement('canvas'), gl = null;
+  try { gl = c.getContext('webgl2'); } catch (e) {}
+  if (!gl) polvoErro('Este aparelho ou navegador não tem os gráficos 3D (WebGL 2) que o jogo precisa. Isso acontece em tablets mais antigos (iPad com sistema antigo ou Android antigo).');
+  window.addEventListener('error', function (e) { polvoErro('Deu um erro ao carregar: ' + (e.message || 'desconhecido') + '. Normalmente é navegador antigo.'); });
+  setTimeout(function () { if (!window.__polvoOk) polvoErro('Demorou demais para carregar. Pode ser internet lenta ou navegador antigo.'); }, 45000);
+})();
+</script>
+<script src="../vendor/peerjs.min.js"></script>
+<script>
+// Garante a versão mais nova: o navegador guarda os arquivos por alguns minutos, e uma mistura
+// de arquivo novo com antigo trava o jogo (sem prévia, sem criar sala). Se mudou, busca tudo de novo.
+(async function () {
+  var mine = document.documentElement.dataset.v, latest = mine;
+  var FILES = ['index.html', 'style.css', 'game.js', 'logica.js', 'movimento.js', 'mundo.js', 'material.js', 'polvo.js', 'recife.js', 'peixes.js', 'ilha.js', 'efeitos.js', 'controles.js', 'som.js', 'ruido.js', 'utils.js', 'rede.js', '../js/protocol.js'];
+  try {
+    var res = await fetch('version.json', { cache: 'no-store' });
+    latest = String((await res.json()).v);
+    if (localStorage.getItem('polvo.arquivos') !== latest) {
+      await Promise.all(FILES.concat([location.pathname]).map(function (f) { return fetch(f, { cache: 'reload' }); }));
+      localStorage.setItem('polvo.arquivos', latest);
+      if (latest !== mine && sessionStorage.getItem('polvo.recarregou') !== latest) {
+        sessionStorage.setItem('polvo.recarregou', latest);
+        location.reload();
+        return;
+      }
+    }
+    // Ainda veio a página velha (o navegador guardou o endereço): abre com ?v=nova, que ele nunca viu.
+    if (latest !== mine && new URLSearchParams(location.search).get('v') !== latest) {
+      var q = new URLSearchParams(location.search); q.set('v', latest);
+      location.replace(location.pathname + '?' + q.toString());
+      return;
+    }
+  } catch (e) { /* sem rede ou sem armazenamento: segue com o que tem */ }
+  document.querySelector('link[rel=stylesheet]').href = 'style.css?v=' + latest;
+  import('./game.js?v=' + latest).catch(function (e) { polvoErro('O navegador não conseguiu abrir o jogo (' + e.message + '). Normalmente é navegador antigo.'); });
+})();
+</script>
+</body>
+</html>
