@@ -113,3 +113,14 @@ test('cada presa rende menos quanto mais perto da próxima fase', () => {
 });
 
 test('comer a carcaça inteira vale um pouco mais que o tubarão de antes', () => { const t = B.PREMIO + B.MORDIDAS * B.NACO; assert.ok(t > 1 && t < 1.3, t); });
+
+test('voltar do aplicativo: o convidado nunca entra duas vezes, e a sala não recomeça', async () => {
+  const { createRoom } = await import('../polvo/rede.js'); const feitos = [];
+  class Falso { constructor(...a) { this.a = a; this.f = {}; this.ligou = 0; feitos.push(this); } on(k, f) { (this.f[k] ||= []).push(f); } diz(k, ...a) { for (const f of this.f[k] || []) f(...a); } connect() { this.ligou++; const c = { f: {}, on: (k, f) => { c.f[k] = f; }, send() {}, close() {}, open: true }; return this.c = c; } reconnect() { this.voltas = (this.voltas || 0) + 1; this.disconnected = false; this.diz('open'); } destroy() { this.destroyed = true; } }
+  const antes = globalThis.window; globalThis.window = { Peer: Falso }; const nada = () => {};
+  try {
+    let abriu = 0; const g = createRoom({ onOpen: () => abriu++, onMessage: nada, onClose: nada, onError: nada }); g.join('ABC'); const p = feitos[0]; p.diz('open'); p.c.f.open(); p.disconnected = true; p.diz('disconnected'); p.diz('open'); p.diz('open'); assert.equal(p.ligou, 1); assert.equal(abriu, 1);
+    let salas = 0, saiu = []; const h = createRoom({ onOpen: () => salas++, onJoin: nada, onLeave: (x) => saiu.push(x), onMessage: nada, onError: nada }); h.host('ABC'); const q = feitos[1]; q.diz('open'); const c = { f: {}, on: (k, f) => { c.f[k] = f; }, send() {}, close() { this.fechou = 1; }, open: true }; q.diz('connection', c); c.f.open(); assert.equal(h.count, 1);
+    q.disconnected = true; h.acordar(); assert.equal(q.voltas, 1); assert.equal(salas, 1); h.tirar('p1'); assert.deepEqual([h.count, saiu.join(), c.fechou], [0, 'p1', 1]); g.close(); h.close(); await new Promise((r) => setTimeout(r, 200));
+  } finally { globalThis.window = antes; }
+});

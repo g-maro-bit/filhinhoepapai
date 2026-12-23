@@ -25,17 +25,24 @@ export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onErro
   const opened = () => { if (open || closed) return; open = true; clearTimeout(timer); onOpen?.(); };
   const dropped = () => { if (!open || closed) return; open = false; onClose?.(); };
 
+  // o tablet dormiu ou trocou de aplicativo: quem criou a sala volta a ser encontrado no servidor. O convidado já ligado não precisa dele
+  const acordar = () => {
+    if (closed || !isHost || !peer || !open) return; if (peer.destroyed) { for (const pid of [...conns.keys()]) left(pid); startPeer(codigo); } else if (peer.disconnected) { try { peer.reconnect(); } catch { /* tenta de novo depois */ } }
+  };
+  let codigo = '', vigia = null;
+
   function startPeer(code) {
+    codigo = code; if (isHost && !vigia) vigia = setInterval(acordar, 5000);
     if (typeof window.Peer !== 'function') return fail('sem-rede');
     peer = isHost ? new window.Peer(peerIdFor('polvo-' + code), { config: ICE }) : new window.Peer({ config: ICE });
     peer.on('error', (err) => {
-      if (err?.type === 'unavailable-id') fail('codigo-em-uso');
+      if (err?.type === 'unavailable-id') { if (!open) fail('codigo-em-uso'); }
       else if (err?.type === 'peer-unavailable') fail('sala-nao-encontrada');
-      else if (!isHost && !open) fail('sem-rede');
+      else if (!open) fail('sem-rede');
     });
-    peer.on('disconnected', () => { if (!closed && peer && !peer.destroyed) { try { peer.reconnect(); } catch { /* segue sem o servidor de encontro */ } } });
+    peer.on('disconnected', () => { if (isHost) setTimeout(acordar, 800); });
     if (isHost) {
-      peer.on('open', () => onOpen?.());
+      peer.on('open', opened); // 'open' repete a cada volta do servidor: a sala só abre uma vez
       peer.on('connection', (c) => {
         if (conns.size >= MAX_PLAYERS - 1) { c.on('open', () => { try { c.send({ t: 'cheia' }); } catch { /* */ } setTimeout(() => c.close(), 400); }); return; }
         const pid = 'p' + nextId++;
@@ -44,7 +51,8 @@ export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onErro
         c.on('close', () => left(pid)); c.on('error', () => left(pid));
       });
     } else {
-      peer.on('open', () => {
+      let tentou = false; peer.on('open', () => {
+        if (open || conns.has('h') || tentou) return; tentou = true; // nunca entrar duas vezes: era isso que deixava um polvo sem dono
         const c = peer.connect(peerIdFor('polvo-' + code), { serialization: 'json' });
         c.on('open', () => { conns.set('h', c); opened(); });
         c.on('data', (d) => { if (d?.t === 'cheia') return fail('sala-cheia'); if (open) onMessage('h', d); });
@@ -84,7 +92,8 @@ export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onErro
   return {
     host(code) { isHost = true; fake ? (fakePost = startFake(code)) : startPeer(code); },
     join(code) { isHost = false; fake ? (fakePost = startFake(code)) : startPeer(code); },
-    get count() { return conns.size; },
+    get count() { return conns.size; }, get aberta() { return open || (isHost && !!fakePost); }, acordar,
+    tirar(pid) { const c = conns.get(pid); left(pid); if (fakePost) fakePost({ to: pid, kind: 'bye' }); else try { c?.close(); } catch { /* já fechado */ } }, // dono: desliga um convidado que sumiu
     // Dono: para = pid (um só) ou nada (todos); 'exceto' pula quem mandou. Convidado: sempre para o dono.
     send(obj, to, except) {
       try {
@@ -96,9 +105,9 @@ export function createRoom({ onOpen, onJoin, onLeave, onMessage, onClose, onErro
       } catch { /* perder um pacote não importa */ }
     },
     close() {
-      closed = true; clearTimeout(timer);
+      closed = true; clearTimeout(timer); clearInterval(vigia);
       try { fakePost?.(isHost ? { to: 'all', kind: 'bye' } : { to: 'host', from: myId, kind: 'bye' }); channel?.close(); } catch { /* já fechado */ }
-      try { for (const c of conns.values()) if (c !== true) c.close(); peer?.destroy(); } catch { /* já fechado */ }
+      const p = peer; setTimeout(() => { try { for (const c of conns.values()) if (c !== true) c.close(); p?.destroy(); } catch { /* já fechado */ } }, 150); // dá tempo de o 'tchau' sair
     },
   };
 }
