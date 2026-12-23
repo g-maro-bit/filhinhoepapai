@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { createRoom } from './rede.js';
 import { makeDragon, animateDragon } from './dragoes.js';
 import { makeCode, normalizeCode } from '../js/protocol.js';
-import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, CARCASS_BITES, carcassPiece, predatorSize, preyChoices, preySize, stepNeeds, sizeForFood } from './logic.js';
+import { SPECIES, STAGES, MAX_HP, PREY, species, newDino, eat, canEat, isThreat, hurt, stageOf, bitesFor, CARCASS_BITES, carcassPiece, predatorSize, preyChoices, preySize, stepNeeds, sizeForFood, saveDino, restoreDino } from './logic.js';
 
 // ---------- ruído e terreno ----------
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -622,7 +622,7 @@ preview.group.position.set(4, heightAt(4, 4), 4);
 showPreview(picked);
 document.getElementById('start').onclick = () => { closeNet(); start(); };
 if (VIEW !== null) menu.hidden = true;
-document.getElementById('menu-btn').onclick = () => { closeNet(); state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
+document.getElementById('menu-btn').onclick = () => { saveLast(); netSend({ t: 'tchau' }); closeNet(); showBack(); state = 'menu'; hud.hidden = true; menu.hidden = false; clearWorld(); preview.group.visible = true; };
 document.getElementById('roar').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); roar(); });
 const runBtn = document.getElementById('run'), eatBtn = document.getElementById('eat');
 let runHeld = false, resting = false, eatHeld = false, eatPress = false, biteCd = 0, still = 0;
@@ -654,13 +654,14 @@ function setRest(on) { if (state !== 'play' || resting === on) return; resting =
 
 function clearWorld() { fireT = 0; fireBtn.classList.remove('on', 'wait'); if (player) scene.remove(player.root); for (const c of critters) scene.remove(c.model.root); for (const p of plants) scene.remove(p.mesh); critters.length = 0; plants.length = 0; player = null; }
 
-function start() {
+function start(saved = null) {
   clearWorld(); preview.group.visible = false;
-  me = newDino(picked); player = makeDino(picked, null, { quad: picked === 'alien' }); player.quad = picked === 'alien'; scene.add(player.root);
-  pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = 0; camYaw = 0; camDrag.yaw = camDrag.pitch = 0;
+  if (saved) picked = saved.species;
+  me = saved || newDino(picked); player = makeDino(picked, null, { quad: picked === 'alien' }); player.quad = picked === 'alien'; scene.add(player.root);
+  pos.set(0, heightAt(0, 0), 2); player.heading = 0; player.lastStage = stageOf(me.size); camYaw = 0; camDrag.yaw = camDrag.pitch = 0;
   ui.name.textContent = species(picked).name; runBtn.textContent = 'CORRER'; runBtn.classList.remove('on'); flyBtn.textContent = 'VOAR'; flyBtn.classList.remove('on'); flyBtn.style.display = species(picked).fly ? '' : 'none'; fireBtn.style.display = species(picked).fire ? '' : 'none';
   resting = false; still = 0; state = 'play'; menu.hidden = true; hud.hidden = false; document.getElementById('hint').hidden = false;
-  say('Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
+  say(saved ? 'Você voltou com o seu dinossauro! 🦖' : 'Você nasceu! Coma para crescer 🌿', 3.5); placeGrass(0, 0); sound('grow');
 }
 
 // comida: plantas
@@ -734,7 +735,8 @@ function spawnCritter(threat, p) {
 
 
 // ---------- o mundo: quem cria a sala (ou joga sozinho) cuida dos bichos e plantas de todo mundo ----------
-let role = 'solo';
+let role = 'solo', hostAway = false; // hostAway: o dono da sala saiu um pouquinho; enquanto isso cada um cuida dos seus bichos
+const runsWorld = () => role !== 'guest' || hostAway;
 function people() {
   const l = [{ x: pos.x, z: pos.z, size: me.size, diet: species(me.species).diet, local: true, fly: pos.y > heightAt(pos.x, pos.z) + 2 }];
   if (role === 'host') for (const f of friends.values()) if (f.tx !== undefined) l.push({ pid: f.id, x: f.tx, z: f.tz, size: f.size, diet: species(f.sp).diet, local: false, fly: (f.ty ?? 0) > heightAt(f.tx, f.tz) + 2 });
@@ -879,7 +881,7 @@ marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
 function flashModel(m) { m.root.traverse((o) => { if (o.isMesh && o.material.emissive && !o.userData.hit) { o.userData.hit = true; const e = o.material; const old = e.emissiveIntensity; o.material = e.clone(); o.material.emissive = new THREE.Color(0xff2a1a); o.material.emissiveIntensity = 0.8; setTimeout(() => { o.material.dispose(); o.material = e; e.emissiveIntensity = old; o.userData.hit = false; }, 160); } }); }
 
 let critterId = 0;
-function scareNear(x, z, size) { if (role === 'guest') return; for (const c of critters) { const d = Math.hypot(c.x - x, c.z - z); if (d < 18 * size && c.size < size * 1.6) c.scared = 4; } }
+function scareNear(x, z, size) { if (!runsWorld()) return; for (const c of critters) { const d = Math.hypot(c.x - x, c.z - z); if (d < 18 * size && c.size < size * 1.6) c.scared = 4; } }
 
 function roar() {
   if (state !== 'play' || roarCd > 0) return;
@@ -923,7 +925,7 @@ function breatheFire() {
   fireCd = FIRE_CD; fireT = FIRE_TIME; player.roar = 1; sound('fire', me.size);
   const { mouth, dir, L } = fireAim(player, player.heading, me.size, !!player.flying); fireDir = dir;
   const pts = firePoints(mouth, dir, me.size, L); if (Q.has('teste')) window.__fire = { pts, mouth: mouth.toArray(), dir: dir.toArray(), L, w: pts.map(([x, z]) => +waterDist(x, z).toFixed(1)) };
-  setTimeout(() => { if (state === 'play') fireEffects(pts, me.size, role !== 'guest', true); }, 250);
+  setTimeout(() => { if (state === 'play') fireEffects(pts, me.size, runsWorld(), true); }, 250);
   WILD.forEach((f, i) => { if (f.down) return; const p = f.m.root.position, v = p.clone().sub(mouth), along = Math.max(0, Math.min(L, v.dot(dir)));
     if (v.addScaledVector(dir, -along).length() < 3 + 1.2 * me.size + f.m.root.scale.x * 1.2) { downPtero(i, true); netSend({ t: 'e', k: 'ptero', i }); } }); // o fogo chega um pouquinho depois
   netSend({ t: 'e', k: 'fire', p: pts, sz: +me.size.toFixed(2), d: [+dir.x.toFixed(2), +dir.y.toFixed(2), +dir.z.toFixed(2)], l: +L.toFixed(1) });
@@ -1005,7 +1007,7 @@ function fallPtero(f, dt) {
     const g = Math.max(heightAt(M.position.x, M.position.z), WATER);
     if (M.position.y <= g) {
       d.landed = true; scene.remove(M); chunks(M.position.x, M.position.z, 1, 0x3a2210);
-      if (role !== 'guest' && state === 'play') { const c = addCritter(++critterId, 'ptero', 'ptero', -1, false, M.scale.x * 0.8, M.position.x, M.position.z, Math.random() * 6.28); fryCritter(c, false); c.meat = 3; }
+      if (runsWorld() && state === 'play') { const c = addCritter(++critterId, 'ptero', 'ptero', -1, false, M.scale.x * 0.8, M.position.x, M.position.z, Math.random() * 6.28); fryCritter(c, false); c.meat = 3; }
     }
   } else if (d.t > 90) { // um tempo depois, outro pterossauro aparece no céu
     const s = M.scale.x; f.m = makeFlyer(); f.m.flying = true; f.m.root.scale.setScalar(s); scene.add(f.m.root); f.down = null;
@@ -1093,12 +1095,12 @@ function update(dt) {
     eatPress = false; biteCd = foe ? 0.5 : 0.45; player.chomp = 1; player.eatAnim = foe ? 0 : 0.6; player.eatUp = false; sound('chomp', me.size); netSend({ t: 'e', k: 'chomp' });
     const who = { size: me.size, diet: sp.diet, local: true };
     if (aim.kind === 'tree') { player.eatUp = true; onAte(eat(me, { kind: 'plant', size: aim.size })); say('Folhas de pinheiro! 🌲', 0.9); chunks(aim.x, aim.z, 1, 0x2f5a22); shrinkTree(aim, ++aim.bites); netSend({ t: 'e', k: 'tree', i: aim.i, b: aim.bites }); }
-    else if (role === 'guest') netSend({ t: 'act', id: aim.id, plant: aim.kind === 'plant', sz: me.size, diet: sp.diet });
+    else if (!runsWorld()) netSend({ t: 'act', id: aim.id, plant: aim.kind === 'plant', sz: me.size, diet: sp.diet });
     else { const r = applyBite(aim, who); if (r.food) onAte(eat(me, r.food)); if (r.msg) say(r.msg, r.long ? 3 : 0.9); }
   }
   if (!aim) eatPress = false;
 
-  if (role === 'guest') stepGuestWorld(dt); else stepWorld(dt);
+  if (runsWorld()) stepWorld(dt); else stepGuestWorld(dt);
   if (Math.hypot(pos.x - grassAt.x, pos.z - grassAt.z) > 12) placeGrass(pos.x, pos.z);
 
   // câmera atrás, mais longe quanto maior
@@ -1143,36 +1145,101 @@ const friends = new Map(); // id -> { sp, model, tag, x, y, z, h, size, ... }
 const roomEl = document.getElementById('room'), arrowTpl = document.getElementById('friend-arrow');
 // dono: para = id de um convidado (ou todos); convidado: sempre para o dono
 function netSend(obj, to, except) { net?.send(obj, to, except); }
-function roomText() { if (!net) return; const n = 1 + (role === 'host' ? net.count : friends.size); roomEl.innerHTML = `Sala <b>${roomCode}</b> · ${n} jogando${role === 'host' && n < 4 ? ' (cabem 4)' : ''}`; }
-function closeNet() { net?.close(); net = null; for (const id of [...friends.keys()]) dropFriend(id); roomEl.hidden = true; role = 'solo'; }
+function roomText() {
+  if (role === 'solo') { roomEl.hidden = !back; if (back) roomEl.innerHTML = `Sala <b>${roomCode}</b> · procurando os amigos…`; return; }
+  const n = 1 + friends.size; roomEl.hidden = false;
+  roomEl.innerHTML = `Sala <b>${roomCode}</b> · ` + (role === 'host' && n === 1 ? 'esperando amigos…' : `${n} jogando${role === 'host' && n < 4 ? ' (cabem 4)' : ''}`);
+}
+function closeNet() { tries++; net?.close(); net = null; back = null; role = 'solo'; hostAway = false; for (const id of [...friends.keys()]) dropFriend(id); gone.clear(); apps.clear(); quietFor.clear(); roomEl.hidden = true; }
 function dropFriend(id) { const f = friends.get(id); if (!f) return; scene.remove(f.model.root, f.tag); f.arrow.remove(); friends.delete(id); }
-function openRoom(asHost, code) {
-  closeNet(); roomCode = code;
-  net = createRoom({
+
+// Quem sai do aplicativo some da tela dos outros na hora; quando volta, entra de novo com o mesmo dinossauro (igual ao Mar do Polvo).
+const AWAY = 4, DROP = 14, KICK = 45; // segundos calado: some da tela · o convidado desiste dessa ligação · o dono desliga o convidado
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('dinos.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('dinos.' + k, JSON.stringify(v)); } catch { /* sem armazenamento */ } } };
+const newId = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+const myApp = FAKE ? Q.get('ap') || newId() : store.get('aparelho') || newId(); if (!FAKE) store.set('aparelho', myApp);
+const LAST = FAKE ? 'ultima.' + myApp : 'ultima'; // nas abas de teste, cada aba é um tablet
+const apps = new Map(), quietFor = new Map(), gone = new Set(), colors = new Map(); // dono: aparelho e silêncio de cada convidado · quem sumiu · cor de cada aparelho
+let back = null, backT = 0, hostQuiet = 0, worldQuiet = 0, tries = 0, lastTick = 0;
+function saveLast() { if (state === 'play' && me && (back || (role !== 'solo' && net?.aberta))) store.set(LAST, { code: roomCode, host: role === 'host', at: Date.now(), dino: saveDino(me) }); }
+function friendLeft(id, text) {
+  const f = friends.get(id); if (!f) return;
+  gone.add(f.app || id); dropFriend(id); roomText(); if (text) say(`O ${species(f.sp).name} ${text}`, 3);
+}
+function wipeWorld() { for (const c of [...critters]) removeCritter(c); for (const p of [...plants]) removePlant(p); }
+// O convidado segue brincando sozinho, com os bichos que já estavam ali, enquanto procura a sala de novo.
+function lostHost() { net = null; role = 'solo'; hostAway = false; for (const id of [...friends.keys()]) friendLeft(id, 'saiu. Continue brincando!'); roomText(); }
+function watchNet() {
+  const now = performance.now(), dt = Math.min(1, (now - lastTick) / 1000); lastTick = now; // tempo de verdade: tablet lento não demora mais
+  if (net?.aberta && role !== 'solo') {
+    for (const f of [...friends.values()]) if ((f.mute = (f.mute || 0) + dt) > AWAY) friendLeft(f.id, 'saiu um pouquinho');
+    if (role === 'host') { for (const [pid, q] of [...quietFor]) { quietFor.set(pid, q + dt); if (q > KICK) net.tirar(pid); } }
+    else {
+      if ((worldQuiet += dt) > AWAY) hostAway = true;
+      if ((hostQuiet += dt) > DROP) { const s = net; lostHost(); s.close(); }
+    }
+  }
+  if ((backT -= dt) <= 0) { backT = FAKE ? 1 : 5; if (back && !net) { if (Date.now() < back.until) openRoom(false, back.code, { quiet: true }); else { back = null; roomText(); } } saveLast(); }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { saveLast(); netSend({ t: 'fora' }); return; }
+  net?.acordar(); hostQuiet = worldQuiet = netTimer = 0; backT = Math.min(backT, 1); for (const f of friends.values()) f.mute = 0;
+});
+addEventListener('pagehide', () => { saveLast(); netSend({ t: 'fora' }); });
+
+const NET_ERRORS = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.', 'sala-cheia': 'Essa sala já tem 4 jogadores.', 'sem-ligacao': 'Achei a sala, mas a internet de um dos tablets bloqueou a ligação. Tente os dois no mesmo Wi-Fi, ou troque de rede (Wi-Fi ↔ 4G) e tente de novo.' };
+// quiet: o convidado procurando de novo a sala, sem parar a brincadeira · until: até quando o dono tenta reabrir a mesma sala · saved: dinossauro guardado
+function openRoom(asHost, code, { quiet = false, until = 0, saved = null } = {}) {
+  if (!quiet) closeNet();
+  roomCode = code; const mine = tries;
+  const s = net = createRoom({
     fake: FAKE,
     onOpen: () => {
-      if (asHost) { role = 'host'; plantTimer = 0; roomText(); }
-      else { joinBtn.disabled = false; joinBtn.textContent = 'Entrar'; joinMsg(''); role = 'guest'; start(); pos.x += 3 + Math.random() * 4; pos.z += Math.random() * 4 - 2; pos.y = heightAt(pos.x, pos.z); roomText(); say('Você entrou na sala! 🦕🦖', 3); }
+      if (s !== net) return;
+      backT = hostQuiet = worldQuiet = 0; hostAway = false;
+      if (asHost) { role = 'host'; plantTimer = 0; roomText(); return; }
+      role = 'guest'; back = { code, until: Date.now() + 20 * 60e3 }; s.send({ t: 'ola', u: myApp });
+      if (quiet) { wipeWorld(); roomText(); say('Vocês estão juntos de novo! 🦕🦖', 3); return; }
+      joinIdle(); joinMsg(''); start(saved); pos.x += 3 + Math.random() * 4; pos.z += Math.random() * 4 - 2; pos.y = heightAt(pos.x, pos.z); roomText(); say(saved ? 'Você voltou para a sala! 🦕🦖' : 'Você entrou na sala! 🦕🦖', 3);
     },
-    onJoin: () => { roomText(); say('Um amigo entrou! 🦕🦖', 3); plantTimer = 0; },
-    onLeave: (id) => { dropFriend(id); netSend({ t: 'bye', id }); roomText(); say('Um amigo saiu', 2.5); },
-    onMessage: onNet,
-    onClose: () => { for (const id of [...friends.keys()]) dropFriend(id); role = 'solo'; roomEl.innerHTML = `Sala <b>${code}</b> · o dono da sala saiu`; say('O dono da sala saiu', 2.5); },
-    onError: (kind) => { const m = { 'sala-nao-encontrada': 'Sala não encontrada. Confira o código.', 'codigo-em-uso': 'Esse código já está em uso, tente de novo.', 'sem-rede': 'Sem conexão com a internet.', 'sala-cheia': 'Essa sala já tem 4 jogadores.', 'sem-ligacao': 'Achei a sala, mas a internet de um dos tablets bloqueou a ligação. Tente os dois no mesmo Wi-Fi, ou troque de rede (Wi-Fi ↔ 4G) e tente de novo.' }[kind] || 'Não deu para conectar.'; closeNet(); joinBtn.disabled = false; joinBtn.textContent = 'Entrar'; if (state === 'menu') joinMsg(m, true); else say(m, 8); },
+    onJoin: (pid) => { quietFor.set(pid, 0); plantTimer = 0; },
+    onLeave: (pid) => { quietFor.delete(pid); apps.delete(pid); if (s !== net) return; netSend({ t: 'bye', id: pid }); friendLeft(pid, 'saiu da sala'); },
+    onMessage: (from, m) => { if (s === net) onNet(from, m); },
+    onClose: () => { if (s === net) lostHost(); },
+    onError: (kind) => {
+      if (s !== net) return; s.close(); net = null; if (quiet) return;
+      // o servidor ainda guarda a sala antiga por um tempinho: tenta de novo com o mesmo código
+      if (asHost && kind === 'codigo-em-uso' && Date.now() < until) { setTimeout(() => { if (mine === tries && state === 'play') openRoom(true, code, { until }); }, 3000); return; }
+      const m = NET_ERRORS[kind] || 'Não deu para conectar.'; closeNet(); joinIdle(); if (state === 'menu') joinMsg(m, true); else say(m, 8);
+    },
   });
-  asHost ? net.host(code) : net.join(code);
-  roomEl.hidden = false; roomEl.innerHTML = asHost ? `Sala <b>${code}</b> · esperando amigos…` : `Entrando na sala <b>${code}</b>…`;
+  if (!quiet) { roomEl.hidden = false; roomEl.innerHTML = until ? `Voltando para a sala <b>${code}</b>…` : asHost ? `Sala <b>${code}</b> · esperando amigos…` : `Entrando na sala <b>${code}</b>…`; }
+  asHost ? s.host(code) : s.join(code);
 }
 document.getElementById('b-host').onclick = () => { const code = makeCode(); start(); openRoom(true, code); };
+// Saiu ou o aplicativo fechou no meio da brincadeira: um toque volta para a mesma sala, com o mesmo dinossauro.
+const backBtn = document.getElementById('b-back');
+function showBack() {
+  joinIdle(); joinMsg('');
+  const u = store.get(LAST), code = normalizeCode(u?.code || ''), saved = restoreDino(u?.dino);
+  backBtn.hidden = !(code && saved && Date.now() - u.at < 30 * 60e3); if (backBtn.hidden) return;
+  backBtn.textContent = `Voltar para a sala ${code}`;
+  backBtn.onclick = () => { if (u.host) { start(saved); openRoom(true, code, { until: Date.now() + 90e3 }); } else tryJoin(code, saved); };
+}
 // Quem entra fica no menu até a ligação fechar: mostra o andamento ali mesmo (sem janelinha, que alguns navegadores bloqueiam).
 const joinBtn = document.getElementById('b-join'), joinMsgEl = document.getElementById('join-msg');
 function joinMsg(text, err = false) { joinMsgEl.hidden = !text; joinMsgEl.textContent = text || ''; joinMsgEl.classList.toggle('erro', err); }
 joinBtn.onclick = () => {
   const code = normalizeCode(document.getElementById('code-in').value);
   if (!code) return joinMsg('Digite o código de 3 letras que aparece no tablet de quem criou a sala.', true);
-  joinBtn.disabled = true; joinBtn.textContent = '…'; joinMsg(`Procurando a sala ${code}… (pode levar até 15 segundos)`);
-  openRoom(false, code);
+  tryJoin(code);
 };
+function joinIdle() { joinBtn.disabled = backBtn.disabled = false; joinBtn.textContent = 'Entrar'; }
+function tryJoin(code, saved = null) {
+  joinBtn.disabled = backBtn.disabled = true; joinBtn.textContent = '…'; joinMsg(`Procurando a sala ${code}… (pode levar até 15 segundos)`);
+  openRoom(false, code, { saved });
+}
+showBack();
 function makeTag(color) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
   g.fillStyle = color; g.beginPath(); g.moveTo(64, 60); g.lineTo(44, 30); g.lineTo(84, 30); g.fill(); g.beginPath(); g.arc(64, 22, 20, 0, 7); g.fill();
@@ -1182,17 +1249,29 @@ function makeTag(color) {
 function friendFor(id, m) {
   let f = friends.get(id);
   if (f && f.sp === m.sp && f.q === m.q) return f;
-  const col = f?.col || PCOL[[1, 2, 3].find((i) => ![...friends.values()].some((o) => o.col === PCOL[i])) ?? 1];
-  if (f) { scene.remove(f.model.root, f.tag); f.arrow.remove(); } else if (role === 'guest' && id !== 'h') say('Um amigo entrou! 🦕🦖', 3);
+  const app = m.u || id; for (const o of [...friends.values()]) if (o.app === app && o.id !== id) friendLeft(o.id); // o mesmo tablet entrou de novo: nunca ficam dois
+  const free = (c) => c && ![...friends.values()].some((o) => o.col === c), old = colors.get(app);
+  const col = f?.col || (free(old) ? old : PCOL.slice(1).find(free) || PCOL[1]); colors.set(app, col);
+  if (f) { scene.remove(f.model.root, f.tag); f.arrow.remove(); } else if (gone.delete(app)) say(`O ${species(m.sp).name} voltou! 🦕🦖`, 3); else if (id !== 'h') say(`O ${species(m.sp).name} entrou na sala! 🦕🦖`, 3);
   const arrow = arrowTpl.cloneNode(true); arrow.removeAttribute('id'); arrow.className = 'friend-arrow'; arrow.hidden = true; arrow.style.color = col; arrow.firstChild.style.color = col; document.body.appendChild(arrow);
-  f = { id, sp: m.sp, q: m.q, col, arrow, model: makeDino(m.sp, null, { quad: m.q }), tag: makeTag(col), x: m.x, y: m.y, z: m.z, h: m.h, size: m.sz };
-  scene.add(f.model.root, f.tag); friends.set(id, f); if (role === 'guest') roomText(); return f;
+  f = { id, app, sp: m.sp, q: m.q, col, arrow, model: makeDino(m.sp, null, { quad: m.q }), tag: makeTag(col), x: m.x, y: m.y, z: m.z, h: m.h, size: m.sz };
+  scene.add(f.model.root, f.tag); friends.set(id, f); roomText(); return f;
 }
 // from = quem mandou ('h' para o dono, ou o id do convidado, visto pelo dono)
 function onNet(from, m) {
   if (state !== 'play') return;
   const id = role === 'host' ? from : (m.id ?? from);
+  if (role === 'host') quietFor.set(from, 0); else hostQuiet = 0;
+  if (m.t === 'fora' || m.t === 'tchau') {
+    if (role === 'host') netSend({ t: m.t, id: from }, undefined, from); else if (id === 'h') hostAway = true;
+    friendLeft(id, m.t === 'fora' ? 'saiu um pouquinho' : 'saiu da sala'); return;
+  }
   if (role === 'host') {
+    if (m.t === 'ola') { // o mesmo tablet voltou com uma ligação nova: tira a velha
+      const u = String(m.u || '').slice(0, 24);
+      for (const [pid, w] of [...apps]) if (w === u && pid !== from) { friendLeft(pid); netSend({ t: 'bye', id: pid, quiet: 1 }); net.tirar(pid); }
+      apps.set(from, u); return;
+    }
     // pedidos dos amigos (só quem manda no mundo recebe)
     if (m.t === 'act') {
       const c = m.plant ? plants.find((k) => k.id === m.id) : critters.find((k) => k.id === m.id);
@@ -1203,11 +1282,12 @@ function onNet(from, m) {
     }
     if (m.t === 's' || m.t === 'e') netSend({ ...m, id: from }, undefined, from); // repassa para os outros
   } else {
-    if (m.t === 'w') return applyWorld(m);
+    if (m.t === 'w') { worldQuiet = 0; if (hostAway) { hostAway = false; wipeWorld(); } return applyWorld(m); }
+    if (hostAway && ['pl', 'ate', 'bitten'].includes(m.t)) return; // o dono ainda está voltando
     if (m.t === 'pl') { if (m.dc !== undefined) dayClock = m.dc; return applyPlants(m); }
     if (m.t === 'ate') return onAte(eat(me, m.food));
     if (m.t === 'bitten') { if (hurtCd < 0) { hurtCd = 0.6; bitten(m.dmg); netSend({ t: 'e', k: 'ouch' }); } return; }
-    if (m.t === 'bye') { dropFriend(m.id); roomText(); say('Um amigo saiu', 2.5); return; }
+    if (m.t === 'bye') return friendLeft(m.id, m.quiet ? '' : 'saiu da sala');
   }
   if (m.t === 'say') return say(m.m, m.s || 2);
   if (m.t === 'e') {
@@ -1222,13 +1302,14 @@ function onNet(from, m) {
     return;
   }
   if (m.t !== 's') return;
-  Object.assign(friendFor(id, m), { px: m.px || 0, hx: m.hx || 0, tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r });
+  Object.assign(friendFor(id, m), { px: m.px || 0, hx: m.hx || 0, tx: m.x, ty: m.y, tz: m.z, th: m.h, size: m.sz, spd: m.v, rs: m.r, mute: 0 });
 }
 function stepNet(dt) {
-  if (!net) return;
+  if (state !== 'play' || document.hidden) return;
+  watchNet(); if (!net) return;
   if ((netTimer -= dt) <= 0 && player && state === 'play') {
     netTimer = 0.08;
-    netSend({ t: 's', id: 'h', sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5, px: +player.root.rotation.x.toFixed(2), hx: +player.head.rotation.x.toFixed(2) });
+    netSend({ t: 's', id: 'h', u: myApp, sp: me.species, q: !!player.quad, x: +pos.x.toFixed(2), y: +player.root.position.y.toFixed(2), z: +pos.z.toFixed(2), h: +player.heading.toFixed(3), sz: +me.size.toFixed(3), v: +(player.spd || 0).toFixed(2), r: (player.rest || 0) > 0.5, px: +player.root.rotation.x.toFixed(2), hx: +player.head.rotation.x.toFixed(2) });
     if (role === 'host' && net.count) netSend(worldSnapshot());
   }
   if (role === 'host' && net.count && (plantTimer -= dt) <= 0) { plantTimer = 0.5; netSend({ ...plantSnapshot(), dc: +dayClock.toFixed(1) }); }
@@ -1403,7 +1484,7 @@ function drawMap(dt) {
 }
 mapEl.onclick = () => mapEl.classList.toggle('big');
 renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); stepDay(dt); stepNet(dt); drawMap(dt); if (state === 'play') { stepBits(dt); stepFacility(dt); } renderer.render(scene, camera); });
-if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, rcd() { return roarCd; }, nfriends() { return [...friends.values()].filter((f) => f.tx !== undefined).length; }, nearTree() { const tr = trees.list.filter((k) => !k.burnt).reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); player.heading = Math.atan2(tr.x - pos.x, tr.z - pos.z); pos.x = tr.x - Math.sin(player.heading) * 5; pos.z = tr.z - Math.cos(player.heading) * 5; camYaw = player.heading; return tr.i; }, nearWater() { let best = null; for (let a = 0; a < 6.28; a += 0.1) for (let r = 5; r < 200; r += 3) { const x = pos.x + Math.sin(a) * r, z = pos.z + Math.cos(a) * r; if (waterDist(x, z) < -2) { if (!best || r < best.r) best = { a, r }; break; } } player.heading = best.a; pos.x += Math.sin(best.a) * (best.r - 5); pos.z += Math.cos(best.a) * (best.r - 5); camYaw = player.heading; }, dry() { return drySpots.length; }, get flames() { return flames.slice(-4).map((f) => [f.m.position.toArray().map((v) => +v.toFixed(1)), f.kind, +f.life.toFixed(2), +f.m.scale.x.toFixed(2)]); }, get head() { return player.head.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)); }, get hrot() { return [player.head.rotation.x, player.head.rotation.y, player.head.rotation.z, player.jaw.rotation.x, player.root.rotation.x, player.head.scale.x].map((v) => +v.toFixed(2)); }, get ppos() { return pos.toArray().map((v) => +v.toFixed(1)); }, feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
+if (Q.has('teste')) window.__dino = { clock(c) { dayClock = c; }, rcd() { return roarCd; }, nfriends() { return [...friends.values()].filter((f) => f.tx !== undefined).length; }, get app() { return myApp; }, get room() { return roomCode; }, get hostAway() { return hostAway; }, get cols() { return [...friends.values()].map((f) => f.col); }, nearTree() { const tr = trees.list.filter((k) => !k.burnt).reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); player.heading = Math.atan2(tr.x - pos.x, tr.z - pos.z); pos.x = tr.x - Math.sin(player.heading) * 5; pos.z = tr.z - Math.cos(player.heading) * 5; camYaw = player.heading; return tr.i; }, nearWater() { let best = null; for (let a = 0; a < 6.28; a += 0.1) for (let r = 5; r < 200; r += 3) { const x = pos.x + Math.sin(a) * r, z = pos.z + Math.cos(a) * r; if (waterDist(x, z) < -2) { if (!best || r < best.r) best = { a, r }; break; } } player.heading = best.a; pos.x += Math.sin(best.a) * (best.r - 5); pos.z += Math.cos(best.a) * (best.r - 5); camYaw = player.heading; }, dry() { return drySpots.length; }, get flames() { return flames.slice(-4).map((f) => [f.m.position.toArray().map((v) => +v.toFixed(1)), f.kind, +f.life.toFixed(2), +f.m.scale.x.toFixed(2)]); }, get head() { return player.head.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)); }, get hrot() { return [player.head.rotation.x, player.head.rotation.y, player.head.rotation.z, player.jaw.rotation.x, player.root.rotation.x, player.head.scale.x].map((v) => +v.toFixed(2)); }, get ppos() { return pos.toArray().map((v) => +v.toFixed(1)); }, feedNearest() { const p = plants.reduce((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) ? a : b); pos.x = p.x - Math.sin(player.heading) * 0.75 * me.size; pos.z = p.z - Math.cos(player.heading) * 0.75 * me.size; },
   get role() { return role; }, get resting() { return resting; }, get roarLoaded() { return !!roarBuf; }, get state() { return state; },
   pred() { const c = spawnCritter(true, { x: pos.x, z: pos.z, size: me.size }); c.x = pos.x + (window.__far || 6); c.z = pos.z; return c.id; },
   world() { return { cr: critters.map((c) => [c.id, c.type, Math.round(c.x), Math.round(c.z), !!c.fled]).sort((a, b) => a[0] - b[0]), pl: plants.map((p) => p.id).sort((a, b) => a - b) }; },

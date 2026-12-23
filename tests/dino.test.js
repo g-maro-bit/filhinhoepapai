@@ -80,3 +80,30 @@ test('parado sem comer nem beber, aguenta bem mais de 5 minutos', async () => {
 test('os dois dragões voam e cospem fogo', () => {
   for (const id of ['dragao', 'longo']) { const s = SPECIES.find((k) => k.id === id); assert.ok(s && s.fly && s.fire, id); }
 });
+
+test('guarda o dinossauro e volta do mesmo tamanho; dado estragado não vale', async () => {
+  const { saveDino, restoreDino, sizeForFood } = await import('../dino/logic.js');
+  const d = newDino('ptero'); d.food = 40; d.size = sizeForFood(40); d.hp = 55; d.eaten = 9;
+  assert.deepEqual(restoreDino(JSON.parse(JSON.stringify(saveDino(d)))), d);
+  for (const ruim of [null, 0, {}, { species: 'gato', food: 1 }, { species: 'rex', food: 'x' }, { species: 'rex', food: -1 }]) assert.equal(restoreDino(ruim), null);
+  assert.equal(restoreDino({ species: 'rex', food: 3, hp: 0 }).hp, 10); // nunca volta desmaiando
+});
+
+test('sala dos dinos: o convidado nunca entra duas vezes, e a sala não recomeça ao voltar do aplicativo', async () => {
+  const { createRoom } = await import('../dino/rede.js'); const feitos = [];
+  class Falso {
+    constructor(...a) { this.a = a; this.f = {}; this.ligou = 0; feitos.push(this); }
+    on(k, f) { (this.f[k] ||= []).push(f); } diz(k, ...a) { for (const f of this.f[k] || []) f(...a); }
+    connect() { this.ligou++; const c = { f: {}, on: (k, f) => { c.f[k] = f; }, send() {}, close() {}, open: true }; return this.c = c; }
+    reconnect() { this.voltas = (this.voltas || 0) + 1; this.disconnected = false; this.diz('open'); } destroy() { this.destroyed = true; }
+  }
+  const antes = globalThis.window, nada = () => {}; globalThis.window = { Peer: Falso };
+  try {
+    let abriu = 0; const g = createRoom({ onOpen: () => abriu++, onMessage: nada, onClose: nada, onError: nada }); g.join('ABC');
+    const p = feitos[0]; p.diz('open'); p.c.f.open(); p.diz('open'); assert.deepEqual([p.ligou, abriu], [1, 1]);
+    let salas = 0; const saiu = [], h = createRoom({ onOpen: () => salas++, onJoin: nada, onLeave: (x) => saiu.push(x), onMessage: nada, onError: nada }); h.host('ABC');
+    const q = feitos[1]; assert.match(q.a[0], /dino/); q.diz('open'); const c = { f: {}, on: (k, f) => { c.f[k] = f; }, send() {}, close() { this.fechou = 1; }, open: true }; q.diz('connection', c); c.f.open();
+    q.disconnected = true; h.acordar(); assert.deepEqual([q.voltas, salas, h.count], [1, 1, 1]);
+    h.tirar('p1'); assert.deepEqual([h.count, saiu.join(), c.fechou], [0, 'p1', 1]); g.close(); h.close(); await new Promise((r) => setTimeout(r, 200));
+  } finally { globalThis.window = antes; }
+});

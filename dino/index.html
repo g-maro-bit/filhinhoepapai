@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="36">
+<html lang="pt-BR" data-v="37">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -45,13 +45,14 @@
 
 <div id="menu">
   <div class="top">
-    <h1>Terra dos Dinos</h1><small id="ver">versão 36</small>
+    <h1>Terra dos Dinos</h1><small id="ver">versão 37</small>
     <p>Escolha seu dinossauro. Você nasce filhote: coma plantas e bichinhos menores para crescer. Cuidado com os grandões!</p>
   </div>
   <div id="cards"></div>
   <div class="bottom">
     <div id="pick-desc"></div>
     <div id="play-opts">
+      <button id="b-back" hidden></button>
       <button id="start">Jogar sozinho</button>
       <button id="b-host" class="ghost">Criar sala</button>
       <span id="join-row"><input id="code-in" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters"><button id="b-join" class="ghost">Entrar</button></span>
@@ -85,7 +86,7 @@ function dinoErro(msg) {
 // de arquivo novo com antigo trava o jogo (sem prévia, sem criar sala). Se mudou, busca tudo de novo.
 (async function () {
   var mine = document.documentElement.dataset.v, latest = mine;
-  var FILES = ['index.html', 'style.css', 'game.js', 'logic.js', 'sons/rugido.mp3', 'rede.js', '../js/protocol.js'];
+  var FILES = ['index.html', 'style.css', 'game.js', 'dragoes.js', 'logic.js', 'sons/rugido.mp3', 'rede.js', '../js/protocol.js'];
   try {
     var res = await fetch('version.json', { cache: 'no-store' });
     latest = String((await res.json()).v);

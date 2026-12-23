@@ -29,6 +29,14 @@ export function newDino(id) {
   return { species: id, size: 1, food: 0, hp: MAX_HP, hunger: 80, thirst: 80, eaten: 0 };
 }
 
+// Guarda o dinossauro no tablet, para voltar à sala do mesmo tamanho. Dado estragado ou de versão velha: null.
+export const saveDino = (d) => ({ species: d.species, food: d.food, hp: d.hp, hunger: d.hunger, thirst: d.thirst, eaten: d.eaten });
+export function restoreDino(o) {
+  if (!o || !SPECIES.some((s) => s.id === o.species) || !Number.isFinite(o.food) || o.food < 0) return null;
+  const pct = (v) => (Number.isFinite(v) ? Math.max(10, Math.min(100, v)) : 80);
+  return { species: o.species, size: sizeForFood(o.food), food: o.food, hp: pct(o.hp), hunger: pct(o.hunger), thirst: pct(o.thirst), eaten: o.eaten | 0 };
+}
+
 // Tamanho cresce com a comida, cada vez mais devagar.
 export const sizeForFood = (food) => Math.min(MAX_SIZE, (1 + Math.sqrt(food) * 0.3) ** GROW);
 
