@@ -7,17 +7,17 @@ export const PEIXES = { // comida: quanto alimenta e em que fase dá para pegar
 };
 // fase: a partir de qual fase o polvo consegue caçar; vida: quantos botes; q: quantos no mar; a/b: profundidade
 export const PREDADORES = {
-  tubarao: { nome: 'tubarão', dano: 34, vel: 4.8, cruza: 1.9, ve: 15, r: 1.5, fase: 2, vida: 4, val: 130, q: 8, a: 11, b: 40, R: 20, grande: true },
+  tubarao: { nome: 'tubarão', dano: 34, vel: 4.8, cruza: 1.9, ve: 15, r: 1.5, fase: 2, vida: 4, forca: 130, val: 130, q: 8, a: 11, b: 40, R: 20, grande: true },
   barracuda: { nome: 'barracuda', um: 'Uma', dano: 22, vel: 5.2, cruza: 1.7, ve: 12, r: .9, fase: 2, vida: 2, val: 45, q: 14, a: 6, b: 28, R: 12 },
   moreia: { nome: 'moreia', um: 'Uma', dano: 20, vel: 3.6, cruza: .5, ve: 6.5, r: .9, fase: 2, vida: 1, val: 38, q: 18, a: 4, b: 20, R: 1.8 },
   garoupa: { nome: 'garoupa', um: 'Uma', dano: 18, vel: 3.7, cruza: .8, ve: 8, r: 1.0, fase: 2, vida: 2, val: 55, q: 12, a: 6, b: 24, R: 6 },
-  martelo: { nome: 'tubarão-martelo', dano: 38, vel: 5.0, cruza: 2.1, ve: 17, r: 1.6, fase: 3, vida: 4, val: 160, q: 6, a: 16, b: 44, R: 24, grande: true },
-  tigre: { nome: 'tubarão-tigre', dano: 42, vel: 4.7, cruza: 1.8, ve: 16, r: 1.7, fase: 3, vida: 5, val: 190, q: 4, a: 14, b: 44, R: 22, grande: true },
-  branco: { nome: 'tubarão-branco', dano: 55, vel: 5.4, cruza: 2.3, ve: 20, r: 2.0, fase: 3, vida: 6, val: 260, q: 3, a: 24, b: 60, R: 30, grande: true },
+  martelo: { nome: 'tubarão-martelo', dano: 38, vel: 5.0, cruza: 2.1, ve: 17, r: 1.6, fase: 3, vida: 4, forca: 170, val: 160, q: 6, a: 16, b: 44, R: 24, grande: true },
+  tigre: { nome: 'tubarão-tigre', dano: 42, vel: 4.7, cruza: 1.8, ve: 16, r: 1.7, fase: 3, vida: 5, forca: 200, val: 190, q: 4, a: 14, b: 44, R: 22, grande: true },
+  branco: { nome: 'tubarão-branco', dano: 55, vel: 5.4, cruza: 2.3, ve: 20, r: 2.0, fase: 3, vida: 6, forca: 320, val: 260, q: 3, a: 24, b: 60, R: 30, grande: true },
 };
-export const podeCacar = (o, k) => faseDe(o.comeu) >= PREDADORES[k].fase;
+export const podeCacar = (o, k, junto = false) => faseDe(o.comeu) + (junto && PREDADORES[k].grande ? 1 : 0) >= PREDADORES[k].fase; // com o amigo por perto, dá para encarar um tubarão uma fase antes
 export const faseTam = (s) => (s >= 1.53 ? 3 : s >= 1.09 ? 2 : s >= .79 ? 1 : 0);
-export function ferir(p) { p.vida = Math.max(1, p.vida - 1); p.est = 'tonto'; p.t = 5.2; p.alvo = null; } // o bote pegou: ele fica zonzo um instante e depois foge
+export function ferir(p, id = null) { p.raiva = id; p.vida = Math.max(1, p.vida - 1); p.est = 'tonto'; p.t = 5.2; p.alvo = null; } // o bote pegou: ele fica zonzo um instante e depois foge
 export const RECARGA = { turbo: 2.6, tinta: 6, camo: 3, braco: 20 }, CAMO_DURA = 30, BRACO_CRESCE = 45;
 export const novoPolvo = () => ({ vida: 100, fome: 80, comeu: 0, rec: { turbo: 0, tinta: 0, camo: 0, braco: 0 }, camo: 0, seco: 0 });
 export const faseDe = (comeu) => (comeu >= PASSOS[3] ? 3 : comeu >= PASSOS[2] ? 2 : comeu >= PASSOS[1] ? 1 : 0);
@@ -63,7 +63,7 @@ export function criarPredadores(mundo, sem = 5) {
 const novoPred = (k, x, y, z, r) => ({ k, x, y, z, cx: x, cz: z, dx: 1, dy: 0, dz: 0, v: 1, a: r() * 6.28, est: 'ronda', t: 0, alvo: null, vida: PREDADORES[k].vida, morto: 0 });
 // alvos: [{id,x,y,z,camo,toca,ar,imune}], iscas: braços soltos, nuvens: tinta. Devolve quem foi mordido.
 export function passoPredador(p, alvos, iscas, nuvens, dt, mundo) {
-  const E = PREDADORES[p.k]; p.t += dt; let mordida = null, tx, ty, tz, vel = E.cruza; const dist = (o) => Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z);
+  if (p.luta) return null; const E = PREDADORES[p.k]; p.t += dt; let mordida = null, tx, ty, tz, vel = E.cruza; const dist = (o) => Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z);
   if (p.est !== 'tonto' && p.est !== 'volta') for (const n of nuvens) if (dist(n) < n.r + 1.2) { p.est = 'tonto'; p.t = 0; break; }
   const isca = iscas.filter((i) => dist(i) < 24).sort((a, b) => dist(a) - dist(b))[0];
   if (isca && (p.est === 'caca' || p.est === 'ronda')) { p.est = 'isca'; p.t = 0; }
@@ -71,9 +71,9 @@ export function passoPredador(p, alvos, iscas, nuvens, dt, mundo) {
   if (p.est === 'ronda') { const o = alvos.filter(ve).sort((a, b) => dist(a) - dist(b))[0]; if (o && p.t > 1.5) { p.est = 'caca'; p.t = 0; p.alvo = o.id; } }
   if (p.est === 'caca') { const o = alvos.find((a) => a.id === p.alvo); const longe = Math.hypot(p.x - p.cx, p.z - p.cz) > (p.k === 'moreia' ? 14 : p.k === 'garoupa' ? 22 : 48); if (!o || o.toca || o.ar || o.imune || (o.camo && dist(o) > 2) || dist(o) > E.ve * 1.7 || p.t > 14 || longe) { p.est = 'volta'; p.t = 0; } else { tx = o.x; ty = o.y; tz = o.z; vel = E.vel * mix(.55, 1, passo(0, 1.2, p.t)); if (dist(o) < E.r) { mordida = o.id; p.est = 'volta'; p.t = 0; } } }
   if (p.est === 'isca') { if (!isca || p.t > 26) { p.est = 'volta'; p.t = 0; } else { tx = isca.x; ty = isca.y; tz = isca.z; vel = dist(isca) < 1.3 ? .35 : E.vel * .95; if (dist(isca) < E.r + .5) isca.comido = (isca.comido || 0) + dt; } }
-  if (p.est === 'tonto') { p.a += dt * 3.2; tx = p.x + Math.cos(p.a) * 3; ty = p.y; tz = p.z + Math.sin(p.a) * 3; vel = 1.3; if (p.t > 8) { p.est = 'volta'; p.t = 0; } }
+  if (p.est === 'tonto') { p.a += dt * 3.2; tx = p.x + Math.cos(p.a) * 3; ty = p.y; tz = p.z + Math.sin(p.a) * 3; vel = 1.3; if (p.t > 8) { p.est = p.raiva ? 'caca' : 'volta'; p.alvo = p.raiva; p.raiva = null; p.t = 0; } }
   if (p.est === 'volta') { tx = p.cx; tz = p.cz; ty = null; vel = E.cruza * 1.5; if (p.t > 7) { p.est = 'ronda'; p.t = 0; } }
-  if (p.est === 'ronda') { const R = E.R; if (p.t > 25) p.vida = E.vida; p.a += dt * E.cruza / R; tx = p.cx + Math.cos(p.a + .25) * R; tz = p.cz + Math.sin(p.a + .25) * R * .8; ty = null; }
+  if (p.est === 'ronda') { const R = E.R; if (p.t > 25) { p.vida = E.vida; p.forca = E.forca; } p.a += dt * E.cruza / R; tx = p.cx + Math.cos(p.a + .25) * R; tz = p.cz + Math.sin(p.a + .25) * R * .8; ty = null; }
   const chao = mundo.topo(p.x + p.dx * 2, p.z + p.dz * 2), folga = p.k === 'moreia' ? .35 : E.grande ? 1.3 : .8; if (ty === null || ty === undefined) ty = Math.min(-1.2, chao + (p.k === 'moreia' ? .5 : 3 + Math.sin(p.a * 2)));
   ty = Math.max(ty, chao + folga); if (p.k !== 'moreia') ty = Math.min(ty, -1);
   let ax = tx - p.x, ay = ty - p.y, az = tz - p.z; const d = Math.hypot(ax, ay, az) || 1; const g = 1 - Math.exp(-dt * (p.est === 'caca' || p.est === 'isca' ? 2.6 : 1.3)); p.dx += (ax / d - p.dx) * g; p.dy += (ay / d * .9 - p.dy) * g; p.dz += (az / d - p.dz) * g; const l = Math.hypot(p.dx, p.dy, p.dz) || 1; p.dx /= l; p.dy /= l; p.dz /= l;

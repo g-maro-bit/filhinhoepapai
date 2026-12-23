@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3 } from '../vendor/three.module.js';
 import * as L from '../polvo/logica.js';
+import * as B from '../polvo/luta.js';
 import { Mundo } from '../polvo/mundo.js';
 import { novoCorpo, passoCorpo, Bracos, TURBO, LR } from '../polvo/movimento.js';
 
@@ -81,4 +82,24 @@ test('rasteja rápido na água e devagar na areia seca', () => {
 });
 test('obedece rápido quando muda de subir para descer', () => {
   for (let f = 0; f < 5; f++) { const c = novoCorpo(0, -9, 262), a = new Vector3(0, .57, .8), b = new Vector3(0, -.75, .65); roda(c, a, 30 + f * 9); const y = c.p.y; roda(c, b, 27); assert.ok(c.p.y < y - .3, `fase ${f}: ${c.p.y - y}`); }
+});
+
+// joga uma briga inteira: toques por segundo, chance de esquivar, um ou dois polvos
+function briga(k, tam, tps, esq, dois = false, sem = 1) {
+  let r = sem * 7919 % 2147483647; const sorte = () => (r = r * 48271 % 2147483647) / 2147483647; const p = L.criarPredadores(mundo).find((q) => q.k === k), vida = { a: 100, b: 100 }; B.agarra(p, 'a'); if (dois) B.agarra(p, 'b'); let mordidas = 0, t = 0, visto = null;
+  for (; t < 180; t += DT) { const l = p.luta; for (const id of l.q) if (sorte() < tps * DT) B.aperta(p, id, tam); if (l.e === 'mira' && l.t > .7 && visto !== l.golpes) { visto = l.golpes; if (sorte() < esq) B.esquiva(p, l.alvo); }
+    for (const e of B.passoLuta(p, DT, mundo)) { if (e.t === 'mordida') { mordidas++; vida[e.id] -= e.dano; if (vida[e.id] <= 0) B.solta(p, e.id); } if (e.t === 'venceu') return { fim: 'venceu', t, mordidas, vida }; if (e.t === 'fugiu') return { fim: 'fugiu', t, mordidas, vida }; }
+    assert.ok([p.x, p.y, p.z, p.dx].every(Number.isFinite) && p.y > mundo.alt(p.x, p.z) && p.y < 0); if (!p.luta) break; } return { fim: 'tempo', t, mordidas, vida };
+}
+const varias = (...a) => { const l = Array.from({ length: 24 }, (_, i) => briga(...a, i + 1)); return { ganha: l.filter((x) => x.fim === 'venceu').length / 24, t: l.reduce((s, x) => s + x.t, 0) / 24, m: l.reduce((s, x) => s + x.mordidas, 0) / 24 }; };
+test('briga com tubarão: ele revida, quem não esquiva perde, em dupla é mais fácil', () => {
+  const bom = varias('tubarao', 1.1, 4.5, .75, false), ruim = varias('tubarao', 1.1, 3, 0, false), par = varias('tubarao', 1.1, 3.5, .5, true), branco = varias('branco', 1.55, 5, .75, false), brancoPar = varias('branco', 1.55, 4.5, .7, true); console.log(JSON.stringify({ bom, ruim, par, branco, brancoPar }));
+  assert.ok(bom.ganha > .8 && bom.t > 12 && bom.t < 45); assert.ok(ruim.ganha < .35); assert.ok(par.ganha > .9 && par.t < bom.t); assert.ok(brancoPar.ganha > branco.ganha - .01 && branco.t > bom.t && branco.m > 1);
+});
+test('briga: tinta e amigo salvam quem está na mira, e soltar ou parar de apertar deixa ele fugir', () => {
+  const p = L.criarPredadores(mundo).find((q) => q.k === 'tubarao'); B.agarra(p, 'a'); B.agarra(p, 'b'); assert.equal(B.agarra(p, 'c'), false); const ate = (e) => { for (let i = 0; i < 600 && p.luta.e !== e; i++) { p.luta.ocioso = 0; B.passoLuta(p, DT, mundo); } }; ate('mira'); const v = p.luta.alvo, o = v === 'a' ? 'b' : 'a'; assert.equal(B.esquiva(p, o), false); let r; for (let i = 0; i < 40 && r !== 'salvou'; i++) { p.luta.tt += .12; r = B.aperta(p, o, 1.1); } assert.equal(r, 'salvou'); assert.equal(p.luta.e, 'zonzo'); ate('mira'); assert.ok(B.esquiva(p, null));
+  let fim = null; for (let i = 0; i < 400 && !fim; i++) fim = B.passoLuta(p, DT, mundo).find((e) => e.t === 'fugiu'); assert.ok(fim); assert.equal(p.luta, null); B.agarra(p, 'a'); B.solta(p, 'a'); assert.equal(B.passoLuta(p, DT, mundo)[0].t, 'fugiu');
+});
+test('os braços abraçam o corpo do tubarão', () => {
+  const c = novoCorpo(0, -9, 262), b = new Bracos(3); c.s = 1.1; const e = (x) => [.4, .35, .33], A = { p: new Vector3(0, -9.7, 262), D: new Vector3(1, 0, 0), U: new Vector3(0, 1, 0), W: new Vector3(0, 0, 1), corte: e, ax: 0, forca: 1 }; c.abraco = A; for (let i = 0; i < 60; i++) b.atualizar(c, DT, mundo); let baixo = 0, n = 0, longe = 0; for (const l of b.n) for (let j = 6; j < l.length; j++) { n++; const d = l[j].clone().sub(A.p); if (d.y < 0) baixo++; if (Math.hypot(d.y, d.z) > .75) longe++; assert.ok(finito(l[j])); } assert.ok(baixo > n * .3, `${baixo}/${n} por baixo`); assert.ok(longe < n * .1, `${longe}/${n} longe`);
 });

@@ -129,20 +129,29 @@ export class Bracos {
     }
     q.centro.copy(_base).add(_cc).multiplyScalar(c.s).applyQuaternion(c.q).add(c.p);
   }
+  // enrola os braços em volta do corpo do bicho: metade para cada lado, em espiral
+  #abraca(i, c, L) {
+    const A = c.abraco, f = DIR[i][1], lado = DIR[i][0] > 0 ? 1 : -1, seg = LR / (N - 1) * c.s, k = A.forca; let th = lado * .10, ax = A.ax + f * .16 * c.s; this.gruda[i] = k;
+    for (let j = 0; j < N; j++) {
+      const u = j / (N - 1), [a, b, w] = A.corte(ax), cs = Math.cos(th), sn = Math.sin(th), h = cs > 0 ? a : b, e = raio(u * LR) * c.s * .8, onda = .05 * c.s * Math.sin(c.tempo * 5 - j * .5 + i) * u;
+      _w.copy(A.U).multiplyScalar(cs / Math.max(.05, h)).addScaledVector(A.W, sn / Math.max(.05, w)).normalize(); _v.copy(A.p).addScaledVector(A.D, ax).addScaledVector(A.U, cs * h).addScaledVector(A.W, sn * w).addScaledVector(_w, e + Math.max(0, onda)); if (j < 4) _v.lerp(L[j], 1 - j / 4); L[j].lerp(_v, k); this.nn[i][j].copy(_w);
+      const giro = passo(.02, .22, u), r = Math.max(.12, Math.hypot(cs * w, sn * h) + e); th += lado * seg * .86 * giro / r; ax += f * seg * (.50 + .55 * (1 - giro) + .1 * Math.sin(i * 2.1));
+    }
+  }
   #inv(ac, s) { const X = ac.length - 1; let i = 1; while (i < X && ac[i] < s) i++; const a = ac[i - 1], b = ac[i]; return Math.min(1, (i - 1 + (s - a) / Math.max(1e-6, b - a)) / X); }
   atualizar(c, dt, mundo) {
     dt = Math.min(dt, .05); this.passeio += Math.hypot(c.v.x, c.v.z) * dt / Math.max(.4, c.s) * 1.6 + dt * .12; let q = this.cap; if (q) { q.t += dt; if (q.t >= q.dura) { q.fim = true; this.cap = q = null; this.mastiga = .9; } }
     this.mastiga = Math.max(0, this.mastiga - dt); const fa = c.casa > .1 || c.turbo >= 0 ? 0 : q ? passo(.35, .8, q.vol) : this.mastiga > 0 ? 1 : 0; c.fecha += (fa - c.fecha) * (1 - Math.exp(-dt * (fa > c.fecha ? 8 : 3)));
     _mov.copy(c.p).sub(this.pAnt); if (_mov.length() > 4) { this.novo = true; } this.pAnt.copy(c.p); const seg = LR / (N - 1) * c.s, L = this.loc;
     for (let i = 0; i < 8; i++) {
-      const n = this.n[i]; this.#pose(i, c, L); for (let j = 0; j < N; j++) L[j].multiplyScalar(c.s).applyQuaternion(c.q).add(c.p); this.gruda[i] = 0; if (c.chao > .02 && mundo && c.viz) this.#solo(i, c, L, mundo);
+      const n = this.n[i]; this.#pose(i, c, L); for (let j = 0; j < N; j++) L[j].multiplyScalar(c.s).applyQuaternion(c.q).add(c.p); this.gruda[i] = 0; if (c.abraco) this.#abraca(i, c, L); if (c.chao > .02 && mundo && c.viz) this.#solo(i, c, L, mundo);
       const preso = c.chao * (1 - c.fecha) * passo(.3, .9, c.v.length()) * (1 - passo(-.1, .4, Math.sin(this.passeio * 2.1 + i * 2.4))); // ventosas grudadas: o braço fica enquanto o corpo passa
       if (this.novo) { for (let j = 0; j < N; j++) n[j].copy(L[j]); }
       else {
-        const rijo = c.turbo >= 0 ? 3.4 : c.esp > .1 ? 2.5 : 1;
+        const rijo = c.abraco ? 6 : c.turbo >= 0 ? 3.4 : c.esp > .1 ? 2.5 : 1;
         for (let j = 0; j < N; j++) { const u = j / (N - 1); const g = preso * passo(.18, .5, u); n[j].addScaledVector(_mov, (1 - .55 * Math.sqrt(u)) * (1 - g)); n[j].lerp(L[j], j < 2 ? 1 : 1 - Math.exp(-dt * mix(34, 5.5, Math.pow(u, .6)) * rijo * (1 - .82 * g))); }
         for (let j = N - 2; j > 1; j--) n[j].lerp(_v.copy(n[j - 1]).add(n[j + 1]).multiplyScalar(.5), .22);
-        for (let v = 0; v < 2; v++) for (let j = 1; j < N; j++) { _v.copy(n[j]).sub(n[j - 1]); const l = _v.length() || 1; n[j].copy(n[j - 1]).addScaledVector(_v, seg / l); if (!v && j > 2 && c.esp < .05 && mundo) mundo.colide(n[j], raio(j / (N - 1) * LR) * c.s * 1.05, null, true); }
+        for (let v = 0; v < 2; v++) for (let j = 1; j < N; j++) { _v.copy(n[j]).sub(n[j - 1]); const l = _v.length() || 1; n[j].copy(n[j - 1]).addScaledVector(_v, seg / l); if (!v && j > 2 && c.esp < .05 && !c.abraco && mundo) mundo.colide(n[j], raio(j / (N - 1) * LR) * c.s * 1.05, null, true); }
       }
       if (q && q.i === i) { this.#laco(c, L); for (let j = 0; j < N; j++) { L[j].multiplyScalar(c.s).applyQuaternion(c.q).add(c.p); n[j].lerp(L[j], q.peso); } }
       this.#quadro(i, c);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="3">
+<html lang="pt-BR" data-v="4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -23,6 +23,7 @@
   <canvas id="mapa" width="168" height="168"></canvas>
   <div id="zoom"><button id="z-menos" aria-label="Afastar a câmera">−</button><span><i id="z-nivel"></i></span><button id="z-mais" aria-label="Aproximar a câmera">+</button></div>
   <button id="b-menu" aria-label="Menu">☰</button>
+  <div id="chefe" hidden><b id="chefe-n"></b><div class="bar"><i id="forca"></i></div></div><div id="golpe" hidden></div>
   <div id="dica" hidden></div><div id="sala" hidden></div><div id="msg" hidden></div>
   <div id="amigo" hidden><i></i><span></span></div>
   <div id="stick"><div id="knob"></div></div>
@@ -69,7 +70,7 @@ function polvoErro(msg) {
 // de arquivo novo com antigo trava o jogo (sem prévia, sem criar sala). Se mudou, busca tudo de novo.
 (async function () {
   var mine = document.documentElement.dataset.v, latest = mine;
-  var FILES = ['index.html', 'style.css', 'game.js', 'logica.js', 'movimento.js', 'mundo.js', 'material.js', 'polvo.js', 'recife.js', 'peixes.js', 'ilha.js', 'efeitos.js', 'controles.js', 'som.js', 'ruido.js', 'utils.js', 'rede.js', '../js/protocol.js'];
+  var FILES = ['index.html', 'style.css', 'game.js', 'logica.js', 'luta.js', 'movimento.js', 'mundo.js', 'material.js', 'polvo.js', 'recife.js', 'peixes.js', 'ilha.js', 'efeitos.js', 'controles.js', 'som.js', 'ruido.js', 'utils.js', 'rede.js', '../js/protocol.js'];
   try {
     var res = await fetch('version.json', { cache: 'no-store' });
     latest = String((await res.json()).v);
