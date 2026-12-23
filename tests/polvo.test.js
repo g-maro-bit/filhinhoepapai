@@ -72,3 +72,6 @@ test('braço solto: o predador larga a perseguição, vai até ele e come', () =
 test('rasteja rápido na água e devagar na areia seca', () => {
   const anda = (x, z, y) => { const c = novoCorpo(x, y, z), d = new Vector3(-x, 0, -z).normalize(); let m = 0; for (let i = 0; i < 45; i++) { passoCorpo(c, d, DT, mundo); if (i > 25) m = Math.max(m, Math.hypot(c.v.x, c.v.z)); } return m; }; let x = mundo.inicio.x, z = mundo.inicio.z; while (mundo.alt(x, z) < .3) { x *= .995; z *= .995; } const seco = anda(x, z, mundo.alt(x, z) + .2), i = mundo.inicio, molhado = anda(i.x, i.z, mundo.alt(i.x, i.z) + .25); assert.ok(seco < 1.8 && molhado > 2.2, `seco ${seco} molhado ${molhado}`);
 });
+test('obedece rápido quando muda de subir para descer', () => {
+  for (let f = 0; f < 5; f++) { const c = altoMar(), a = new Vector3(0, .57, .8), b = new Vector3(0, -.75, .65); roda(c, a, 30 + f * 9); const y = c.p.y; roda(c, b, 27); assert.ok(c.p.y < y - .3, `fase ${f}: ${c.p.y - y}`); }
+});

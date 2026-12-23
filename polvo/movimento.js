@@ -36,7 +36,7 @@ export function passoCorpo(c, quer, dt, mundo) {
   const freio = tb ? 1.0 : mix(1.5, 3.2, c.chao), f = c.camo > .5 ? .5 : 1;
   c.v.multiplyScalar(Math.exp(-freio * dt));
   _qs.setFromUnitVectors(EY, c.n); _dir.copy(quer); if (c.chao > .3 && mag > .02) { _dir.y = 0; _dir.setLength(mag).applyQuaternion(_qs); } // no chão e na pedra, "para a frente" acompanha a superfície
-  if (mag > .02 && c.turbo < 0) c.v.addScaledVector(_dir, vmax * freio * mix(empurrao(c.fase), c.ar ? .33 : .60, c.chao) * f * dt);
+  if (mag > .02 && c.turbo < 0) c.v.addScaledVector(_dir, vmax * freio * mix(Math.max(empurrao(c.fase), 1.25 * (1 - passo(-.1, .75, _dir.dot(c.v) / Math.max(.3, c.v.length()) / mag))), c.ar ? .33 : .60, c.chao) * f * dt);
   if (mag < .05 && c.turbo < 0) c.v.y -= (alto < 2.4 * c.s && alto > .36 * c.s ? .55 : 0) * dt; // desce e pousa de leve
   if (ar) c.v.y -= 9 * dt;
   c.p.addScaledVector(c.v, dt);
