@@ -1,9 +1,9 @@
 // Regras do capítulo 1, sem nada de tela: dá para testar no Node.
 // O tablet do papai manda na história. O do filho pede uma ação e recebe o estado inteiro de volta.
-export const VERSAO = 1;
+export const VERSAO = 2;
 
 // ---- código de três desenhos: o filho entra sem precisar ler
-export const DESENHOS = [['🌙', 'lua'], ['🐙', 'polvo'], ['⭐', 'estrela'], ['🚀', 'foguete'], ['🌞', 'sol'], ['🐱', 'gato'], ['🌳', 'árvore'], ['🐟', 'peixe'], ['🏠', 'casa']];
+export const DESENHOS = [['🌙', 'lua'], ['🐶', 'cachorro'], ['⭐', 'estrela'], ['🚀', 'foguete'], ['🌞', 'sol'], ['🐱', 'gato'], ['🌳', 'árvore'], ['🐟', 'peixe'], ['🏠', 'casa']];
 export const TAM_CODIGO = 3;
 export const novoCodigo = (r = Math.random) => Array.from({ length: TAM_CODIGO }, () => Math.min(DESENHOS.length - 1, Math.floor(r() * DESENHOS.length)));
 export const codigoOk = (c) => Array.isArray(c) && c.length === TAM_CODIGO && c.every((n) => Number.isInteger(n) && n >= 0 && n < DESENHOS.length);
@@ -26,8 +26,16 @@ export const RELER = { cratera: HISTORIA[4][1], montanha: HISTORIA[4][2] };
 export const NICHOS = 5; // lugares da caverna onde a faísca pode estar
 
 // ---- andamento
-export const CENAS = ['quintal', 'queda', 'folhas', 'nave', 'voo', 'historia', 'conversa', 'escolha', 'caverna', 'final', 'fim'];
-export const FILMES = ['queda', 'voo', 'final'];
+// ---- acampamento: uma ordem falada por vez. Nada na tela mostra a resposta
+export const ORDENS = [
+  { item: 'barraca', lugar: 'pedras', texto: 'Leve a barraca enrolada para o meio do círculo de pedras.' },
+  { item: 'antena', lugar: 'mesa', texto: 'Ponha a antena em cima da pedra chata.' },
+  { item: 'tigela', lugar: 'nave', texto: 'Ponha a tigela do Ezio perto da nave.' },
+];
+export const SOPROS = 3; // quantas vezes o som esticado enche a barraca
+
+export const CENAS = ['quintal', 'queda', 'folhas', 'nave', 'voo', 'pouso', 'montar', 'encher', 'historia', 'conversa', 'dormir', 'escolha', 'caverna', 'final', 'fim'];
+export const FILMES = ['queda', 'voo', 'pouso', 'encher', 'final'];
 export const novoEstado = (r = Math.random) => ({ v: VERSAO, cena: 'quintal', passo: 0, pai: false, filho: false, reler: null, faisca: Math.min(NICHOS - 1, Math.floor(r() * NICHOS)) });
 const vai = (e, cena, passo = 0) => ({ ...e, cena, passo, pai: false, filho: false, reler: null });
 
@@ -39,15 +47,19 @@ const ACOES = {
   contou: ['pai', 'folhas', 1, (e) => vai(e, 'nave')],
   pronto: ['pai', 'nave', 0, (e) => ({ ...e, passo: 1 })],
   partiu: ['pai', 'nave', 1, (e, _, so) => (e.filho && (so || e.pai) ? vai(e, 'voo') : e)],
+  montou: ['filho', 'montar', null, (e, v) => (ORDENS[e.passo] && v === ORDENS[e.passo].item + '>' + ORDENS[e.passo].lugar ? { ...e, passo: e.passo + 1 } : e)],
+  pegou: ['filho', 'montar', ORDENS.length, (e) => vai(e, 'encher')],
+  soprou: ['pai', 'encher', null, (e, _, so) => (e.passo < SOPROS && (so ? e.filho : e.pai) ? { ...e, passo: e.passo + 1, pai: false, filho: false } : e)],
   pagina: ['pai', 'historia', null, (e, n) => (!Number.isInteger(n) || n < 0 || Math.abs(n - e.passo) !== 1 ? e : n >= HISTORIA.length ? vai(e, 'conversa') : { ...e, passo: n })],
-  conversou: ['pai', 'conversa', null, (e) => vai(e, 'escolha')],
+  conversou: ['pai', 'conversa', null, (e) => vai(e, 'dormir')],
+  acordou: ['pai', 'dormir', null, (e) => vai(e, 'escolha')],
   lugar: ['filho', 'escolha', 0, (e, l) => (l === CERTO ? vai(e, 'caverna') : Object.hasOwn(RELER, l) ? { ...e, passo: 1, reler: l } : e)],
   releu: ['pai', 'escolha', 1, (e) => vai(e, 'escolha')],
   faisca: ['filho', 'caverna', 0, (e) => vai(e, 'final')],
 };
 export function agir(e, quem, acao, valor, sozinho = false) {
-  if (acao === 'segura') return e.cena === 'nave' && e.passo === 1 && (quem === 'pai' || quem === 'filho') ? { ...e, [quem]: valor === true } : e;
-  if (acao === 'filme') return (quem === 'pai' || sozinho) && FILMES.includes(e.cena) && valor === e.cena ? vai(e, CENAS[CENAS.indexOf(e.cena) + 1]) : e;
+  if (acao === 'segura') return ((e.cena === 'nave' && e.passo === 1 && (quem === 'pai' || quem === 'filho')) || (e.cena === 'encher' && e.passo < SOPROS && quem === (sozinho ? 'filho' : 'pai'))) ? { ...e, [quem]: valor === true } : e;
+  if (acao === 'filme') return (quem === 'pai' || sozinho) && FILMES.includes(e.cena) && valor === e.cena && (valor !== 'encher' || e.passo === SOPROS) ? vai(e, CENAS[CENAS.indexOf(e.cena) + 1]) : e;
   const a = Object.hasOwn(ACOES, acao) ? ACOES[acao] : null;
   if (!a || e.cena !== a[1] || (a[2] !== null && e.passo !== a[2]) || (!sozinho && quem !== a[0])) return e;
   return a[3](e, valor, sozinho);

@@ -1,8 +1,5 @@
-// Peças usadas em mais de uma cena: céu, brilho, Lume, Oito e a nave.
+// Peças usadas em mais de uma cena: céu, brilho, Lume e a nave.
 import * as THREE from '../vendor/three.module.js';
-import { prepararTexturas, U } from '../polvo/material.js';
-import { carregarCorpo, PolvoTela } from '../polvo/polvo.js';
-import { novoCorpo } from '../polvo/movimento.js';
 import { rng, fbm, passo, mix } from '../polvo/ruido.js';
 export { THREE, rng, fbm, passo, mix };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -63,26 +60,10 @@ export class Lume {
   }
   passo(dt, cam) {
     this.t += dt; this.forca = suave(this.forca, this.alvo, dt, 2.5); const f = this.forca * (1 + .07 * Math.sin(this.t * 5) + .04 * Math.sin(this.t * 13)); this.m.emissiveIntensity = .25 + 1.0 * f; this.b.scale.setScalar(.7 + 2 * f); this.b.material.opacity = .32 + .5 * f; this.r.scale.setScalar(.3 + 1.7 * f); this.r.material.rotation = this.t * .12; this.r.material.opacity = .45 * f; this.luz.intensity = 6 * f;
-    this.c.position.y = this.pousada ? 0 : .05 * Math.sin(this.t * 1.9); this.c.rotation.z = (this.pousada ? .22 : .10) * Math.sin(this.t * 1.3); if (cam) { this.c.rotation.y = suave(this.c.rotation.y, Math.atan2(cam.position.x - this.g.position.x, cam.position.z - this.g.position.z) - this.g.rotation.y, dt, 6); }
+    this.c.position.y = this.pousada ? 0 : .05 * Math.sin(this.t * 1.9); this.c.rotation.z = (this.pousada ? .22 : .10) * Math.sin(this.t * 1.3); this.abre = suave(this.abre || 0, this.alvoAbre || 0, dt, 5); this.c.scale.set(1 + .55 * this.abre, 1 + .10 * this.abre, 1); const ol = this.olho || cam.position; if (cam) { this.c.rotation.y = suave(this.c.rotation.y, Math.atan2(ol.x - this.g.position.x, ol.z - this.g.position.z) - this.g.rotation.y, dt, 6); }
     this.pisca -= dt; if (this.pisca < 0) this.pisca = 1.6 + Math.random() * 3; const y = this.pisca < .12 ? .1 : this.sono ? .3 : 1; for (const e of this.olhos) e.scale.y = y;
-    this.boca.scale.y = this.fala ? .5 + 1.1 * Math.abs(Math.sin(this.t * 11)) : .45;
+    this.boca.scale.y = this.fala ? .5 + 1.1 * Math.abs(Math.sin(this.t * 11)) : .45; if (this.abre > .1) this.boca.scale.y = Math.max(this.boca.scale.y, 2.4 * this.abre);
   }
-}
-
-// Oito: o corpo do Mar do Polvo, flutuando fora d'água
-export function prepararOito(r, buf, leve) { prepararTexturas(r, leve ? 128 : 256); carregarCorpo(buf); U.ar.value = 1; U.tempo.value = 0; }
-export class Oito {
-  constructor(s = .4) {
-    this.tela = new PolvoTela('coral'); this.c = novoCorpo(0, 0, 0); this.c.s = s; this.c.nado = .12; this.g = new THREE.Group(); this.g.add(this.tela.g); this.alvo = V(); this.pos = V(); this.rumo = 0; this.fala = 0; this.t = 0; this.giro = 0; this.tremor = 0;
-    const m = new THREE.MeshPhysicalMaterial({ color: 0x050608, roughness: .06, metalness: .3, clearcoat: 1 }), oc = this.oculos = new THREE.Group(); for (const q of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.15, .15, .03, 28), m); l.rotation.set(Math.PI / 2, 0, -q * .55, 'YXZ'); l.rotation.y = q * .55; l.position.set(q * .175, .40, .245); oc.add(l); } const b = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .12, 8), m); b.rotation.z = Math.PI / 2; b.position.set(0, .42, .285); oc.add(b); oc.visible = false; this.tela.g.add(oc);
-  }
-  em(x, y, z, rumo = 0) { this.pos.set(x, y, z); this.c.p.copy(this.pos); this.rumo = rumo; this.c.ponta = null; this.tela.bracos.novo = true; }
-  passo(dt) {
-    const c = this.c; this.t += dt; c.tempo += dt; c.fase += dt * (this.fala ? .55 : .3); const x = this.pos.x, y = this.pos.y + .05 * Math.sin(this.t * 1.4), z = this.pos.z; c.v.set((x - c.p.x) / Math.max(dt, .001), (y - c.p.y) / Math.max(dt, .001), (z - c.p.z) / Math.max(dt, .001)).clampLength(0, 4); c.p.set(x, y, z); if (this.tremor > 0) { this.tremor -= dt; c.p.x += .03 * Math.sin(this.t * 70); }
-    c.q.setFromEuler(new THREE.Euler(this.giro ? 0 : .08 * Math.sin(this.t * .9) + (this.fala ? .10 * Math.sin(this.t * 7) : 0), this.rumo, this.giro + .07 * Math.sin(this.t * 1.1), 'YXZ')); c.sopro = suave(c.sopro, this.incha || .03 * Math.sin(this.t * 1.7), dt, 8);
-    this.mole(dt); this.tela.bracos.atualizar(c, Math.max(dt, .001), null); this.tela.desenhar(c); U.tempo.value += dt;
-  }
-  mole(dt) { const c = this.c, k = this.fala ? .10 : .05; c.mole.set(k * Math.sin(this.t * 2.1), .04 * Math.sin(this.t * 3.1), k * Math.cos(this.t * 1.7)); void dt; }
 }
 
 // luz do ambiente refletida no metal: um estúdio simples, assado uma vez
@@ -100,10 +81,16 @@ export class Nave {
     for (const [y, r] of [[1.0, .705], [2.62, .705]]) { const t = po(new THREE.TorusGeometry(r, .035, 12, 56), cobre, 0, y); t.rotation.x = Math.PI / 2; }
     { const n = 34, m = new THREE.InstancedMesh(new THREE.SphereGeometry(.016, 8, 6), aco, n * 2), o = new THREE.Object3D(); for (let i = 0; i < n * 2; i++) { const a = i / n * 6.283, y = i < n ? 1.09 : 2.52, r = i < n ? .775 : .755; o.position.set(Math.sin(a) * r, y, Math.cos(a) * r); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } g.add(m); }
     po(new THREE.CylinderGeometry(.34, .50, .34, 32, 1, true), escuro, 0, .60).material.side = THREE.DoubleSide; po(new THREE.CylinderGeometry(.52, .36, .16, 32), aco, 0, .80);
-    for (const [a, r, y] of [[0, .27, 1.95], [2.0, .19, 1.9], [-2.0, .19, 1.9]]) { const j = new THREE.Group(); j.rotation.y = a; const aro = sombra(new THREE.Mesh(new THREE.TorusGeometry(r, .05, 14, 40), cobre)), v = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 14, 0, 6.283, 0, 1.1), new THREE.MeshPhysicalMaterial({ color: 0x4a3010, emissive: 0xffa840, emissiveIntensity: .8, roughness: .05, clearcoat: 1, envMap: env })); aro.position.set(0, y, .865); v.rotation.x = Math.PI / 2; v.scale.set(1.1, .45, 1.1); v.position.set(0, y, .80); j.add(aro, v); g.add(j); this.vidro ||= v.material; }
+    for (const [a, r, y] of [[0, .37, 2.02], [1.57, .17, 1.95], [-1.57, .17, 1.95], [3.14, .2, 1.95], [.62, .10, 1.42], [-.62, .10, 1.42]]) { const j = new THREE.Group(); j.rotation.y = a; const aro = sombra(new THREE.Mesh(new THREE.TorusGeometry(r, .05, 14, 40), cobre)), v = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 14, 0, 6.283, 0, 1.1), new THREE.MeshPhysicalMaterial({ color: 0x4a3010, emissive: 0xffa840, emissiveIntensity: .8, roughness: .05, clearcoat: 1, envMap: env })); aro.position.set(0, y, r > .3 ? .85 : .865); v.rotation.x = Math.PI / 2; v.scale.set(1.1, .45, 1.1); v.position.set(0, y, .80); j.add(aro, v); g.add(j); this.vidro ||= v.material; }
     const ale = new THREE.Shape(); ale.moveTo(0, 1.5); ale.quadraticCurveTo(.62, 1.1, .80, .10); ale.lineTo(.58, .10); ale.quadraticCurveTo(.42, .72, 0, .78); const ag = new THREE.ExtrudeGeometry(ale, { depth: .05, bevelEnabled: true, bevelSize: .018, bevelThickness: .018, bevelSegments: 3, curveSegments: 16 }); ag.translate(.72, 0, -.025);
-    for (let i = 0; i < 3; i++) { const h = new THREE.Group(); h.rotation.y = i * Math.PI * 2 / 3 - Math.PI / 6; h.add(sombra(new THREE.Mesh(ag, cobre))); const pe = sombra(new THREE.Mesh(new THREE.CylinderGeometry(.13, .17, .08, 20), aco)); pe.position.set(1.42, .05, 0); h.add(pe); g.add(h); }
+    this.pernas = []; for (let i = 0; i < 3; i++) { const h = new THREE.Group(); this.pernas.push(h); h.rotation.y = i * Math.PI * 2 / 3 - Math.PI / 6; h.add(sombra(new THREE.Mesh(ag, cobre))); const pe = sombra(new THREE.Mesh(new THREE.CylinderGeometry(.13, .17, .08, 20), aco)); pe.position.set(1.42, .05, 0); h.add(pe); g.add(h); }
+    { // porta redonda, escada e detalhes que aparecem de perto
+      const pt = new THREE.Group(); pt.position.set(0, 1.27, .865); pt.rotation.x = .22; g.add(pt); const pa = sombra(new THREE.Mesh(new THREE.CylinderGeometry(.20, .20, .05, 36), met(0xb3261c, .35, .2, { clearcoat: .6 }))); pa.rotation.x = Math.PI / 2; const ap = new THREE.Mesh(new THREE.TorusGeometry(.21, .022, 12, 40), aco), rd = new THREE.Mesh(new THREE.TorusGeometry(.065, .011, 10, 28), aco); rd.position.z = .05; pt.add(pa, ap, rd); for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .13, 8), aco); b.rotation.z = i * 1.047; b.position.z = .05; pt.add(b); }
+      const es = this.escada = new THREE.Group(); es.position.set(0, 0, 1.26); es.rotation.x = -.33; g.add(es); for (const q of [-1, 1]) { const b = sombra(new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, 1.14, 10), aco)); b.position.set(q * .11, .55, 0); es.add(b); } for (let i = 0; i < 9; i++) { const b = sombra(new THREE.Mesh(new THREE.CylinderGeometry(.009, .009, .22, 8), cobre)); b.rotation.z = Math.PI / 2; b.position.y = .07 + i * .12; es.add(b); }
+      const ver = met(0xb3261c, .35, .2, { clearcoat: .6 }); for (const [y, r, h] of [[1.60, .892, .05], [1.68, .899, .018]]) { const b = po(new THREE.CylinderGeometry(r + .004, r + .002, h, 64, 1, true), ver, 0, y); b.castShadow = false; } for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .39, b = new THREE.Mesh(new THREE.SphereGeometry(.018, 12, 8), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffc870 : 0xff8a50 })); b.position.set(Math.sin(a) * .74, 2.62, Math.cos(a) * .74); g.add(b); }
+    }
     this.fogo = new THREE.Group(); for (let i = 0; i < 7; i++) { const s = brilho(i < 2 ? 0xfff2d0 : i < 5 ? 0xff9a3a : 0xff5a20, 1 - i * .06, .8); s.position.y = .35 - i * .32; this.fogo.add(s); } this.luz = new THREE.PointLight(0xff9040, 0, 40, 1.6); this.luz.position.y = -.4; this.fogo.add(this.luz); this.fogo.visible = false; g.add(this.fogo); this.t = 0;
   }
+  estica(k) { for (const h of this.pernas) h.scale.set(mix(.55, 1, k), 1, mix(.55, 1, k)); this.escada.visible = k > .98; }
   motor(f, dt) { this.t += dt; this.fogo.visible = f > .01; this.fogo.children.forEach((s, i) => { if (s.isSprite) { const k = f * (1 + .25 * Math.sin(this.t * 43 + i * 2.1)) * (1.25 - i * .08); s.scale.set(k * .9, k * 1.4, 1); s.position.y = .4 - i * .34 * f; } }); this.luz.intensity = 60 * f * (1 + .15 * Math.sin(this.t * 37)); }
 }

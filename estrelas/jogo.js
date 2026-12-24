@@ -5,7 +5,10 @@ import { Palco } from './palco.js';
 import * as S from './som.js';
 import { createRoom } from '../polvo/rede.js';
 
-const $ = (i) => document.getElementById(i), Q = new URLSearchParams(location.search), manual = Q.has('manual'), leve = Q.has('leve');
+const $ = (i) => document.getElementById(i), Q = new URLSearchParams(location.search), manual = Q.has('manual');
+// tablets com placa de vídeo mais simples (como o Tab A9+) já começam no modo leve
+const placa = (() => { try { const g = document.createElement('canvas').getContext('webgl2'), x = g.getExtension('WEBGL_debug_renderer_info'), n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); return n; } catch { return ''; } })();
+const leve = Q.has('leve') || (!Q.has('bonito') && /Adreno[^0-9]*[1-6]\d\d\b|Mali-(T|G[3-6]\d\b)|PowerVR/i.test(placa));
 const mostra = (i, v) => { $(i).hidden = !v; };
 let e = null, papel = '', so = false, sala = null, codigo = null, parou = false, geracao = 0, segT = 0, tentou = 0, contou = 0;
 const dono = () => so || papel === 'pai', ligados = () => so || (sala && sala.count > 0 && sala.aberta);
@@ -13,16 +16,16 @@ const dono = () => so || papel === 'pai', ligados = () => so || (sala && sala.co
 // ---- abrir
 const aqui = (u) => new URL(u, import.meta.url).href;
 const barra = (f) => { $('barra').style.width = f * 100 + '%'; };
-const [buf, terra, lua] = await Promise.all([fetch(aqui('../polvo/dados/polvo.bin')).then((r) => { if (!r.ok) throw Error('polvo.bin'); return r.arrayBuffer(); }), ...['terra', 'lua'].map((n) => new THREE.TextureLoader().loadAsync(aqui(`dados/${n}.jpg`)))]); barra(.4);
+const [buf, terra, lua] = await Promise.all([fetch(aqui('dados/ezio.bin')).then((r) => { if (!r.ok) throw Error('ezio.bin'); return r.arrayBuffer(); }), ...['terra', 'lua'].map((n) => new THREE.TextureLoader().loadAsync(aqui(`dados/${n}.jpg`)))]); barra(.4);
 const palco = new Palco($('view'), { buf, tex: { terra, lua }, leve, evento, manual });
 for (const [i, k] of ['q', 'e', 'l', 'g'].entries()) { await new Promise((r) => setTimeout(r, 0)); palco.c(k); barra(.5 + i * .12); }
 palco.mostrar({ cena: 'menu' }); mostra('carregando', false); mostra('menu', true); window.__estrelasOk = true;
 
 // ---- falas. No jogo a dois, as vozes saem só do tablet do filho: assim não há eco. O papai vê a legenda.
 const FALAS = {
-  apagou: [['narrador', 'Ué! A estrela se apagou!']], terra: [['oito', 'Olha a nossa casa lá longe! Tchau, casa!']], espirro: [['oito', 'A... a... atchim! Desculpa.']], quente: [['oito', 'Quente, quente, quente! Não é aqui!']], cai: [['oito', 'Daqui tudo cai. Até eu!']], viu: [['narrador', 'Ali! Segure a faísca com cuidado.']],
-  oi: [['lume', 'Oi! Oi, oi, oi!']], falei: [['lume', 'Eu falei! Vocês ouviram?'], ['oito', 'Ouvimos. A Lua inteira ouviu!']], mercurio: [['lume', 'Olha! É Mercúrio! Ele fala muito depressa. Vocês vão precisar de bons ouvidos!']],
-  oito: [['oito', 'Mecânico Oito, às ordens! Está tudo funcionando.'], ['oito', 'Quase tudo.', () => { S.som('clanc'); palco.oito.tremor = .5; }]],
+  apagou: [['narrador', 'Ué! A estrela se apagou!']], terra: [['narrador', 'Olhe a nossa casa lá longe! Tchau, casa!']], espirro: [['narrador', 'Saúde, Ezio!']], quente: [['narrador', 'Ufa, que calor! Não é aqui.']], cai: [['narrador', 'Opa! Daqui tudo cai. Até o Ezio!']], viu: [['narrador', 'Ali! Segure a faísca com cuidado.']],
+  oi: [['lume', 'Oi! Oi, oi, oi!']], falei: [['lume', 'Eu falei! Vocês ouviram o meu som?', () => S.som('aaa')], ['lume', 'Amigo! Abraço! Avião! Todos começam com ele!']], mercurio: [['lume', 'Olha! É Mercúrio! Ele fala muito depressa. Vocês vão precisar de bons ouvidos!']],
+  ezio: [['narrador', 'É o Ezio! Ele já está pronto para a viagem.']],
 };
 const diz = (quem, t, antes) => S.dizer(t, quem, { mudo: !so && papel === 'pai', antes });
 async function falas(k) { const g = geracao; let ok = true; for (const [q, t, a] of FALAS[k]) ok = await diz(q, t, a) && ok; return ok && g === geracao; }
@@ -31,7 +34,8 @@ S.aoLegendar((a) => { const v = a && (so || papel === 'pai' || !S.temVoz()) && !
 function evento(k, v) { // o que acontece no palco
   if (k === 'folha') return S.som('folha'); if (k === 'som') return S.som(v); if (k === 'anel') return anel(v); if (k === 'seta') return seta(papel === 'filho' ? v : null);
   if (k === 'filme') return dono() && pede('filme', v);
-  if (k === 'fala') { const g = geracao; return void falas(v).then((ok) => { if (!ok || g !== geracao) return; if (v === 'oito' && dono()) pede('pronto'); if ((v === 'quente' || v === 'cai') && so) reler(g); }); }
+  if (k === 'fala') { const g = geracao; return void falas(v).then((ok) => { if (!ok || g !== geracao) return; if (v === 'ezio' && dono()) pede('pronto'); if ((v === 'quente' || v === 'cai') && so) reler(g); }); }
+  if (k === 'errado') { S.som('latido'); const g = geracao; return void diz('narrador', so ? 'O Ezio trouxe de volta. Escute de novo.' : 'O Ezio trouxe de volta. Escute o papai de novo.').then((ok) => ok && so && g === geracao && diz('narrador', L.ORDENS[e.passo].texto)); }
   if (papel === 'filho') pede(k, v);
 }
 async function reler(g) { await S.dizer('Vamos escutar de novo.'); if (g !== geracao) return; await S.dizer(L.RELER[e.reler]); if (g === geracao) setTimeout(() => g === geracao && pede('releu'), manual ? 0 : 700); }
@@ -39,9 +43,9 @@ async function reler(g) { await S.dizer('Vamos escutar de novo.'); if (g !== ger
 // ---- estado: o tablet do papai (ou o jogo sozinho) decide
 function pede(acao, valor, quem = papel) { if (!e) return; if (!dono()) return sala?.send({ t: 'a', a: acao, v: valor }); const n = L.agir(e, quem, acao, valor, so); if (n !== e) { recebe(n); sala?.send({ t: 'e', e: n }); } }
 function recebe(n) { const a = e; e = n; if (!a || a.cena !== n.cena || a.passo !== n.passo || a.reler !== n.reler) entra(a); else if (a.pai !== n.pai || a.filho !== n.filho) painel(); }
-const SOM_DE = { quintal: 'noite', queda: 'noite', folhas: 'noite', nave: 'noite', voo: 'espaco', historia: 'lua', conversa: 'lua', escolha: 'lua', caverna: 'gruta', final: 'festa', fim: 'festa' };
+const SOM_DE = { quintal: 'noite', queda: 'noite', folhas: 'noite', nave: 'noite', voo: 'espaco', pouso: 'espaco', montar: 'lua', encher: 'lua', dormir: 'lua', historia: 'lua', conversa: 'lua', escolha: 'lua', caverna: 'gruta', final: 'festa', fim: 'festa' };
 function entra(antes) {
-  geracao++; S.calar(); segT = contou = 0; anel(null); seta(null); if (!(e.cena === 'fim' && antes?.cena === 'final')) palco.mostrar(e); S.ambiente(SOM_DE[e.cena]); if (antes && ((e.cena === 'quintal' && e.passo) || e.cena === 'caverna' || (e.cena === 'folhas' && e.passo))) S.som('certo');
+  geracao++; S.calar(); segT = contou = bombou = 0; palco.pessoa = papel || 'filho'; palco.sopra = false; palco.cheia = e.cena === 'encher' ? e.passo / L.SOPROS : 1; if (dono()) guarda(); anel(null); seta(null); if (!(e.cena === 'fim' && antes?.cena === 'final')) palco.mostrar(e); S.ambiente(SOM_DE[e.cena]); if (antes && ((e.cena === 'quintal' && e.passo) || e.cena === 'caverna' || (e.cena === 'folhas' && e.passo) || (e.cena === 'montar' && e.passo))) S.som('certo');
   document.body.className = `${papel} ${so ? 'so' : 'dupla'} c-${e.cena} p-${e.passo}`; painel(); narra(geracao);
 }
 async function narra(g) {
@@ -49,8 +53,11 @@ async function narra(g) {
   if (c === 'quintal') return F(p ? 'Achou! Agora digam bem alto: boa noite, estrela!' : 'Está na hora do boa-noite. Arraste o dedo no céu e ache a estrela que mais brilha.');
   if (c === 'folhas') { if (!p) return F('Alguma coisa caiu ali! Passe o dedo nas folhas.'); if (so) { await F('Oi. Eu sou a Lume. Perdi a minha voz.', 'sussurro'); if (vivo() && await F('A primeira faísca está na Lua. Você me leva até lá?', 'sussurro') && vivo()) pede('contou'); } else F('Oi...', 'sussurro'); return; }
   if (c === 'nave' && p) return F(so ? 'Aperte e segure o botão!' : 'Segurem o botão, os dois juntos!');
+  if (c === 'montar') { if (p === L.ORDENS.length) return F('O Ezio fugiu com a bomba de ar! Toque nele três vezes.'); if (!p && !await F(so ? 'Chegamos à Lua! Vamos montar o acampamento. Escute bem.' : 'Chegamos à Lua! Vamos montar o acampamento. Escute o papai.')) return; if (so && vivo()) return F(L.ORDENS[p].texto); return; }
+  if (c === 'encher' && p < L.SOPROS) { const x = [so ? 'A barraca só enche com a voz. Abra bem os braços e faça este som comigo.' : 'A barraca só enche com a voz. Abra bem os braços, como a Lume, e faça este som.', 'Mais uma vez, bem comprido!', 'Agora o mais comprido de todos!'][p]; if (!await F(x) || !vivo()) return; S.som('aaa'); if (so) { setTimeout(() => vivo() && F('Segure o botão e faça o som.'), manual ? 0 : 2300); } return; }
+  if (c === 'dormir') return F('Boa noite, Lua. Boa noite, Ezio.');
   if (c === 'historia' && so) { for (const t of L.HISTORIA[p]) if (!await F(t) || !vivo()) return; if (vivo()) setTimeout(() => vivo() && pede('pagina', p + 1), manual ? 0 : 900); return; }
-  if (c === 'conversa' && so) return F('Por que a Lua estava triste? E o que a estrela contou para ela? Conte para o Oito.');
+  if (c === 'conversa' && so) return F('Por que a Lua estava triste? E o que a estrela contou para ela? Conte para o Ezio.');
   if (c === 'escolha' && !p && so) return F('Piloto, onde a estrela guardou a faísca? Toque no lugar.');
   if (c === 'caverna') return F(so ? 'Que escuro! Arraste a luz com o dedo e procure a faísca.' : 'Que escuro! O papai ilumina, e você procura a faísca.');
 }
@@ -64,24 +71,33 @@ function painel() {
     if (c === 'quintal') { dica(p ? 'Digam juntos: “Boa noite, estrela!”' : 'Ele está procurando a estrela que mais brilha. Pergunte: “Cadê a nossa estrela?”'); if (p) f.push(bt('Já dissemos', () => pede('boanoite'))); }
     if (c === 'folhas') { if (!p) dica('Ele está tirando as folhas de cima de alguém…'); else { dica('Só o seu tablet ouve a Lume. Encoste o ouvido, escute e conte para ele com as suas palavras.'); f.push(el('p', { className: 'texto', textContent: 'Eu sou a Lume. Perdi a minha voz. A primeira faísca está na Lua!' }), el('div', { className: 'fila' }, bt('Ouvir a Lume', () => { S.calar(); S.dizer('Eu sou a Lume. Perdi a minha voz. A primeira faísca está na Lua!', 'sussurro'); }, 's'), bt('Já contei', () => pede('contou')))); } }
     if (c === 'nave' && p) dica('Segurem os dois ao mesmo tempo e contem juntos.');
-    if (c === 'historia') { largo = true; if (p === 0) dica('Leia em voz alta, sem pressa. A Lua ganha vida no tablet dele.'); if (p === L.PAG_ESCUTA) dica('Agora ele só escuta: nada aparece na tela dele. Leia bem devagar.'); f.push(el('div', { className: 'texto livro' }, ...L.HISTORIA[p].map((t) => el('p', { textContent: t }))), el('div', { className: 'fila' }, ...(p ? [bt('Voltar', () => pede('pagina', p - 1), 's')] : []), bt(p === L.HISTORIA.length - 1 ? 'Fim da história' : 'Virar a página', () => pede('pagina', p + 1)), el('span', { className: 'num', textContent: `${p + 1} de ${L.HISTORIA.length}` }))); }
+    if (c === 'montar') { largo = p < L.ORDENS.length; if (largo) { dica(p ? 'Mais uma ordem. Leia uma vez, com calma:' : 'Vocês chegaram! Leia a ordem em voz alta. Na tela dele não aparece nenhuma pista:'); f.push(el('p', { className: 'texto', textContent: L.ORDENS[p].texto })); dica('Se ele errar, o Ezio traz a peça de volta. Leia de novo.'); } else dica('O Ezio fugiu com a bomba de ar! Ele precisa tocar no Ezio três vezes. Contem juntos: um, dois, três!'); }
+    if (c === 'encher' && p < L.SOPROS) { dica(['Façam juntos o som “aaa”, de braços bem abertos. Segure o botão enquanto ele faz o som.', 'De novo, bem comprido! Diga só o som, sem dizer o nome da letra.', 'Agora um desafio: faça “ooo” e ele fica parado. Faça “aaa” e ele abre os braços. Aí segure o botão!'][p]); f.push(bt('Ouvir o som', () => S.som('aaa'), 's')); }
+    if (c === 'dormir') { largo = true; dica('O acampamento está pronto e a história acabou. É um bom lugar para parar por hoje.'); f.push(el('div', { className: 'fila' }, bt('Continuar a aventura', () => pede('acordou')), bt('Parar por hoje', parar, 's'))); }
+    if (c === 'historia') { largo = true; if (p === 0) dica('Leia em voz alta, sem pressa. Vocês estão dentro da barraca, e a Lua ganha vida no tablet dele.'); if (p === L.PAG_ESCUTA) dica('Agora ele só escuta: nada aparece na tela dele. Leia bem devagar.'); f.push(el('div', { className: 'texto livro' }, ...L.HISTORIA[p].map((t) => el('p', { textContent: t }))), el('div', { className: 'fila' }, ...(p ? [bt('Voltar', () => pede('pagina', p - 1), 's')] : []), bt(p === L.HISTORIA.length - 1 ? 'Fim da história' : 'Virar a página', () => pede('pagina', p + 1)), el('span', { className: 'num', textContent: `${p + 1} de ${L.HISTORIA.length}` }))); }
     if (c === 'conversa') { largo = true; dica('Conversem um pouco. Não há resposta certa ou errada.'); f.push(el('ul', { className: 'texto' }, ...L.PERGUNTAS.map((t) => el('li', { textContent: t }))), bt('Vamos procurar a faísca', () => pede('conversou'))); }
     if (c === 'escolha') { if (!p) dica('Pergunte: “Piloto, onde a estrela guardou a faísca?” Ele toca no lugar. Não dê a resposta.'); else { dica('Não era ali. Leia este trecho de novo e deixe que ele pense:'); f.push(el('p', { className: 'texto', textContent: L.RELER[e.reler] }), bt('Já li de novo', () => pede('releu'))); } }
     if (c === 'caverna') dica('Você segura a lanterna: arraste o dedo para iluminar. Ele procura a faísca e a recolhe.');
   } else {
     if (so && c === 'quintal' && p) f.push(bt('Boa noite, estrela!', () => pede('boanoite'), 'g'));
+    if (so && c === 'dormir') f.push(el('div', { className: 'fila' }, bt('Continuar', () => pede('acordou'), 'g'), bt('Parar por hoje', parar, 's')));
     if (so && c === 'conversa') f.push(bt('Já contei!', () => pede('conversou'), 'g'));
   }
-  if (c === 'fim') { largo = false; f.push(el('h2', { textContent: 'A Lume já fala um pouquinho!' })); if (papel === 'pai' || so) f.push(el('p', { className: 'dica', textContent: 'Próxima parada: Mercúrio. Este é o fim do protótipo do capítulo 1.' }), bt('Jogar de novo', novo)); }
-  P.replaceChildren(...f); P.className = largo ? 'largo' : ''; P.hidden = !f.length; mostra('segurar', c === 'nave' && p === 1); $('segurar').classList.toggle('on', !!e[papel]); $('segurar').classList.toggle('outro', !so && !!e[papel === 'pai' ? 'filho' : 'pai']); $('segurar-t').textContent = papel === 'pai' ? 'Segure' : ''; mostra('ouvido', papel === 'filho' && c === 'historia' && p === L.PAG_ESCUTA); mostra('b-pausa', papel === 'pai' || so);
+  if (c === 'fim') { largo = false; f.push(el('h2', { textContent: 'A Lume já fala um pouquinho!' })); if (papel === 'pai' || so) f.push(el('p', { className: 'dica', textContent: 'Durante a semana, procurem coisas que começam com o som “aaa”: água, avião, abraço. Próxima parada: Mercúrio, no capítulo 2.' }), bt('Jogar de novo', novo)); }
+  P.replaceChildren(...f); P.className = largo ? 'largo' : ''; P.hidden = !f.length; const sopra = c === 'encher' && p < L.SOPROS && (pai || so); mostra('segurar', (c === 'nave' && p === 1) || sopra); $('segurar').classList.toggle('bomba', sopra); mostra('b-olho', (c === 'nave' && p === 1) || c === 'voo' || c === 'pouso'); $('segurar').classList.toggle('on', !!e[papel]); $('segurar').classList.toggle('outro', !so && !!e[papel === 'pai' ? 'filho' : 'pai']); $('segurar-t').textContent = papel === 'pai' ? 'Segure' : ''; mostra('ouvido', papel === 'filho' && c === 'historia' && p === L.PAG_ESCUTA); mostra('b-pausa', papel === 'pai' || so);
   mostra('toques', papel === 'filho' && c === 'escolha' && !p);
 }
+// guarda onde a dupla parou, no tablet que manda na história
+const LUGAR = 'estrelas-cap1'; function guarda() { try { if (e.cena === 'fim') localStorage.removeItem(LUGAR); else if (e.cena !== 'quintal') localStorage.setItem(LUGAR, JSON.stringify({ ...e, pai: false, filho: false })); } catch { /* sem memória */ } }
+function guardado() { try { const x = JSON.parse(localStorage.getItem(LUGAR)); return L.estadoOk(x) ? x : null; } catch { return null; } }
+function parar() { sala?.send({ t: 'tchau' }); setTimeout(() => { sala?.close(); location.reload(); }, 400); }
+let retomar = null; const comeca = () => { const x = retomar; retomar = null; if (!x) return novo(); recebe(x); sala?.send({ t: 'e', e: x }); };
 const novo = () => { const n = L.novoEstado(); recebe(n); sala?.send({ t: 'e', e: n }); };
 function anel(v) { mostra('anel', !!v); if (v) { const n = $('anel'); n.style.left = (v.x + 1) * 50 + '%'; n.style.top = (1 - v.y) * 50 + '%'; n.style.setProperty('--k', v.k); } }
 function seta(a) { mostra('seta', a !== null && a !== undefined); if (a != null) $('seta').style.transform = `rotate(${-a}rad)`; }
 
 // ---- toque na tela
-const nd = (x) => [x.clientX / innerWidth * 2 - 1, 1 - x.clientY / innerHeight * 2]; let dedo = null, ultLuz = 0, manda = null; // manda: última posição ainda não enviada ao outro tablet
+const nd = (x) => [x.clientX / innerWidth * 2 - 1, 1 - x.clientY / innerHeight * 2]; let bombou = 0, dedo = null, ultLuz = 0, manda = null; // manda: última posição ainda não enviada ao outro tablet
 $('view').addEventListener('pointerdown', (x) => { if (!e) return; dedo = x.pointerId; try { $('view').setPointerCapture(dedo); } catch { /* */ } move(x, 'inicio'); });
 $('view').addEventListener('pointermove', (x) => { if (x.pointerId === dedo) move(x, 'move'); });
 for (const k of ['pointerup', 'pointercancel']) $('view').addEventListener(k, (x) => { if (x.pointerId !== dedo) return; dedo = null; move(x, k === 'pointerup' ? 'fim' : 'solta'); });
@@ -90,7 +106,7 @@ let ux = 0, uy = 0; function move(ev, tipo) {
   if (e.cena === 'caverna' && (papel === 'pai' || so)) { g.aponta(x, y); if (!so) manda = { t: 'luz', x: lim(x, -1, 1), y: lim(y, -1, 1) }; }
   if (papel === 'filho') { palco.toque(tipo === 'solta' ? 'fim' : tipo, x, y, dx, dy); if (e.cena === 'quintal' && !e.passo && !so) { const q = palco.cenas.q; manda = { t: 'olha', x: q.yaw / 2, y: q.pit / 2 }; } }
 }
-{ const b = $('segurar'), v = (k) => (x) => { x.preventDefault(); if (k) try { b.setPointerCapture(x.pointerId); } catch { /* */ } if (e?.cena === 'nave') pede('segura', k); }; b.addEventListener('pointerdown', v(true)); for (const k of ['pointerup', 'pointercancel']) b.addEventListener(k, v(false)); b.addEventListener('contextmenu', (x) => x.preventDefault()); }
+{ const b = $('segurar'), v = (k) => (x) => { x.preventDefault(); if (k) try { b.setPointerCapture(x.pointerId); } catch { /* */ } if (e?.cena === 'nave' || e?.cena === 'encher') pede('segura', k); }; b.addEventListener('pointerdown', v(true)); for (const k of ['pointerup', 'pointercancel']) b.addEventListener(k, v(false)); b.addEventListener('contextmenu', (x) => x.preventDefault()); }
 
 // ---- dois tablets
 const ERROS = { 'sala-nao-encontrada': 'Não achei a nave do papai. Confira os três desenhos.', 'sem-rede': 'Sem internet para ligar os tablets.', 'sem-ligacao': 'Achei a nave, mas os tablets não se ligaram. Tente na mesma rede Wi-Fi.', 'sala-cheia': 'Já tem outro piloto nessa nave.' };
@@ -98,13 +114,13 @@ const aviso = (t, erro) => { mostra('aviso', !!t); $('aviso').textContent = t ||
 function criar() {
   papel = 'pai'; so = false; codigo = L.novoCodigo(); telaCodigo(); aviso('Preparando a nave…'); let filho = null; const c = codigo;
   sala = createRoom({ fake: Q.has('fakenet'), onOpen: () => { if (codigo === c) aviso('Diga os três desenhos para o piloto, nesta ordem.'); },
-    onJoin: (pid) => { if (filho && filho !== pid) sala.tirar(filho); filho = pid; mostra('menu', false); mostra('espera', false); if (!e) novo(); else sala.send({ t: 'e', e }); },
-    onLeave: (pid) => { if (pid !== filho) return; filho = null; if (e) { if (e.filho) recebe({ ...e, filho: false }); espera('O tablet do piloto se desligou. Ele pode entrar de novo com:'); } },
+    onJoin: (pid) => { if (filho && filho !== pid) sala.tirar(filho); filho = pid; mostra('menu', false); mostra('espera', false); if (!e) comeca(); else sala.send({ t: 'e', e }); },
+    onLeave: (pid) => { if (pid !== filho) return; filho = null; if (e) { if (e.filho && e.cena === 'nave') recebe({ ...e, filho: false }); espera('O tablet do piloto se desligou. Ele pode entrar de novo com:'); } },
     onMessage: (pid, m) => { if (pid !== filho || !m || typeof m !== 'object') return; if (m.t === 'a' && typeof m.a === 'string') pede(m.a, m.v, 'filho'); if (m.t === 'olha' && L.luzOk(m) && e?.cena === 'quintal' && !e.passo) { palco.cenas.q.yaw = m.x * 2; palco.cenas.q.pit = m.y * 2; } },
     onError: (k) => { if (k === 'codigo-em-uso') { sala.close(); criar(); } else aviso(ERROS[k] || ERROS['sem-rede'], true); } }); sala.host(L.salaDe(codigo));
 }
 function entrar(cod) {
-  papel = 'filho'; so = false; codigo = cod; const s = createRoom({ fake: Q.has('fakenet'), onOpen: () => { tentou = 0; }, onMessage: (_, m) => { if (sala !== s || !m || typeof m !== 'object') return; if (m.t === 'e' && L.estadoOk(m.e)) { mostra('menu', false); mostra('espera', false); recebe(m.e); } if (m.t === 'luz' && L.luzOk(m)) palco.cenas.g.aponta(m.x, m.y); },
+  papel = 'filho'; so = false; codigo = cod; const s = createRoom({ fake: Q.has('fakenet'), onOpen: () => { tentou = 0; }, onMessage: (_, m) => { if (sala !== s || !m || typeof m !== 'object') return; if (m.t === 'e' && L.estadoOk(m.e)) { mostra('menu', false); mostra('espera', false); recebe(m.e); } if (m.t === 'luz' && L.luzOk(m)) palco.cenas.g.aponta(m.x, m.y); if (m.t === 'tchau') { sala = null; s.close(); location.reload(); } },
     onClose: () => { if (sala === s) volta(); }, onError: (k) => { if (sala !== s) return; if (e) return volta(); sala = null; s.close(); escolhidos.length = 0; desenha(); aviso(ERROS[k] || ERROS['sem-rede'], true); } }); sala = s; s.join(L.salaDe(cod));
 }
 function volta() { const v = sala; v?.close(); if (++tentou > 40) return location.reload(); espera('Procurando a nave do papai…'); setTimeout(() => { if (sala === v) entrar(codigo); }, manual ? 200 : 2500); }
@@ -112,12 +128,14 @@ const desenhos = (c) => c.map((i) => el('span', {}, el('b', { textContent: L.DES
 function espera(t) { S.calar(); $('espera-t').textContent = t; $('espera-c').replaceChildren(...desenhos(codigo)); mostra('espera', true); }
 
 // ---- menu
-const telas = (k) => { for (const t of ['inicio', 'codigo', 'entrada']) mostra(t, t === k); }, escolhidos = [];
+const telas = (k) => { for (const t of ['inicio', 'retoma', 'codigo', 'entrada']) mostra(t, t === k); }, escolhidos = [];
 function telaCodigo() { telas('codigo'); $('cod').replaceChildren(...desenhos(codigo)); }
 function desenha() { $('postos').replaceChildren(...Array.from({ length: L.TAM_CODIGO }, (_, i) => el('i', { textContent: escolhidos[i] === undefined ? '' : L.DESENHOS[escolhidos[i]][0] }))); }
 $('teclas').replaceChildren(...L.DESENHOS.map(([d, n], i) => { const b = el('button', { textContent: d, onclick: () => { if (escolhidos.length >= L.TAM_CODIGO || sala) return; S.som('toque'); escolhidos.push(i); desenha(); aviso(''); if (escolhidos.length === L.TAM_CODIGO) { aviso('Entrando na nave…'); entrar([...escolhidos]); } } }); b.ariaLabel = n; return b; }));
-$('b-pai').onclick = () => { S.ligar(); S.ambiente('noite'); criar(); }; $('b-filho').onclick = () => { S.ligar(); S.ambiente('noite'); papel = 'filho'; escolhidos.length = 0; desenha(); telas('entrada'); const d = 'Escute o papai e toque nos três desenhos.'; aviso(S.temVoz() ? '' : d); if (S.temVoz()) S.dizer(d); };
-$('b-so').onclick = () => { S.ligar(); papel = 'filho'; so = true; mostra('menu', false); novo(); }; $('b-apaga').onclick = () => { if (!sala) { escolhidos.pop(); desenha(); } }; for (const b of document.querySelectorAll('.volta')) b.onclick = () => { const s = sala; sala = null; s?.close(); papel = ''; codigo = null; telas('inicio'); aviso(''); };
+const cheia = () => { if (!manual && !window.PREVIA && matchMedia('(pointer:coarse)').matches) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); };
+const comSalvo = (f) => { cheia(); const x = guardado(); if (!x) return f(); telas('retoma'); $('r-sim').onclick = () => { S.som('toque'); retomar = x; f(); }; $('r-nao').onclick = () => { S.som('toque'); f(); }; };
+$('b-pai').onclick = () => { S.ligar(); S.ambiente('noite'); comSalvo(criar); }; $('b-filho').onclick = () => { S.ligar(); S.ambiente('noite'); cheia(); papel = 'filho'; escolhidos.length = 0; desenha(); telas('entrada'); const d = 'Escute o papai e toque nos três desenhos.'; aviso(S.temVoz() ? '' : d); if (S.temVoz()) S.dizer(d); };
+$('b-so').onclick = () => { S.ligar(); comSalvo(() => { papel = 'filho'; so = true; mostra('menu', false); comeca(); }); }; $('b-olho').onclick = () => { S.som('toque'); palco.dentro = !palco.dentro; palco.corte = true; $('b-olho').classList.toggle('fora', !palco.dentro); }; $('b-apaga').onclick = () => { if (!sala) { escolhidos.pop(); desenha(); } }; for (const b of document.querySelectorAll('.volta')) b.onclick = () => { const s = sala; sala = null; s?.close(); papel = ''; codigo = null; retomar = null; telas('inicio'); aviso(''); };
 if (window.PREVIA) { for (const b of ['b-pai', 'b-filho']) $(b).disabled = true; mostra('so-aqui', true); } // nesta prévia, um tablet não consegue falar com o outro
 // ---- pausa
 $('b-pausa').onclick = () => { parou = so; mostra('pausa', true); if (so) try { speechSynthesis.pause(); } catch { /* */ } }; const segue = () => { parou = false; mostra('pausa', false); try { speechSynthesis.resume(); } catch { /* */ } }; $('p-volta').onclick = segue; $('p-novo').onclick = () => { segue(); novo(); };
@@ -125,8 +143,9 @@ $('p-pula').onclick = () => { segue(); const i = L.CENAS.indexOf(e.cena); if (i 
 
 // ---- relógio
 function passo(dt) {
-  if (parou) return; const q = S.passoVoz(dt); palco.oito.fala = q === 'oito' ? 1 : 0; palco.lume.fala = q === 'lume' || q === 'sussurro' ? 1 : 0;
+  if (parou) return; const q = S.passoVoz(dt); palco.lume.fala = q === 'lume' || q === 'sussurro' ? 1 : 0;
   if (e?.cena === 'nave' && e.passo === 1) { const ok = e.filho && (so || e.pai); palco.gas = ((e.filho ? 1 : 0) + (so ? (e.filho ? 1 : 0) : e.pai ? 1 : 0)) / 2; segT = ok ? segT + dt : 0; const n = ok ? 3 - Math.floor(segT) : 0; if (n !== contou) { contou = n; if (n > 0) S.som('conta'); } $('conta').textContent = n > 0 ? n : ''; if (segT >= 3 && dono()) { segT = 0; pede('partiu'); } } else $('conta').textContent = '';
+  if (e?.cena === 'encher' && e.passo < L.SOPROS) { const on = so ? e.filho : e.pai; palco.sopra = on; if (on) { segT += dt; bombou -= dt; if (bombou <= 0) { bombou = .7; S.som('bomba'); } } palco.cheia = (e.passo + Math.min(1, segT / 2.8)) / L.SOPROS; if (segT >= 2.8 && on && dono()) { segT = 0; pede('soprou'); } }
   ultLuz += dt; if (manda && ultLuz > .05) { ultLuz = 0; sala?.send(manda); manda = null; }
   palco.passo(dt); $('clarao').style.opacity = Math.abs(palco.clarao); $('clarao').style.background = palco.clarao < 0 ? '#000' : '#fff'; $('quente').style.opacity = palco.quente * .8;
   if (e?.cena === 'escolha' && !e.passo && papel === 'filho') for (const b of $('toques').children) { const v = palco.naTela(palco.cenas.l.alvos[b.dataset.l]); b.style.left = v.x + 'px'; b.style.top = v.y + 'px'; }
