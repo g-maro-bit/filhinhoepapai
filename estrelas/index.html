@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>O Navegador das Estrelas Falantes</title>
-<meta name="claude:search" content="Jogo 3D de história para tablet, para uma criança jogar com o pai. Uma estrelinha perde a voz e cai no quintal; uma nave enorme e o pug Ezio levam os dois até a Lua, onde montam um acampamento. A criança escuta a história lida em voz alta e descobre onde está a faísca da voz. Visual realista de noite, espaço e Lua.">
+<meta name="claude:search" content="Jogo 3D de história para tablet, para uma criança jogar com o pai. Uma estrelinha perde a voz e cai no quintal; uma nave enorme e o pug Ezio levam os dois até a Lua, onde montam um acampamento. São oito capítulos, da Lua às estrelas: pilotar, passear pela nave, ouvir histórias, brincar com os sons, desenhar letras e ler as primeiras frases.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#060a18">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__instala=e;});</script>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
 </head>
 <body>
@@ -24,7 +24,9 @@
 <div id="seta" hidden><svg viewBox="0 0 60 60"><path d="M12 30h32M32 16l14 14-14 14"/></svg></div>
 <div id="conta"></div>
 <p id="legenda" hidden></p>
+<section id="mesa" hidden></section>
 <section id="papel" hidden></section>
+<div id="livro" hidden></div>
 <button id="segurar" hidden aria-label="Segurar para partir"><svg viewBox="0 0 24 24"><path d="M12 2c3.5 2.6 5 6 5 9.5L19.5 15v3l-4-1.6h-7L4.5 18v-3L7 11.500C7 8 8.500 4.600 12 2zM12 8.200a1.900 1.900 0 1 0 0 3.800 1.900 1.900 0 0 0 0-3.800zM10 18.500h4L12 22z"/></svg><svg class="ar" viewBox="0 0 24 24"><path d="M7 2h10v2.500h-3.800V9H16v10h1.500v3h-11v-3H8V9h2.800V4.500H7zM18.500 11l3.500 1.500-3.500 1.500z"/></svg><span id="segurar-t"></span></button>
 <button id="b-olho" hidden aria-label="Ver a nave por dentro ou por fora"><svg viewBox="0 0 24 24"><path d="M2 12c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3.200"/></svg></button>
 <button id="b-pausa" hidden aria-label="Pausa"><i></i><i></i></button>
@@ -34,11 +36,12 @@
   <div class="caixa">
     <div id="inicio">
       <div class="fila"><button class="p" id="b-pai">Sou o papai</button><button class="p" id="b-filho">Sou o piloto</button><button class="p s" id="b-so">Jogar sozinho</button></div>
+      <button id="b-livro"></button>
       <button id="b-instala" hidden>Instalar no tablet</button>
       <p id="instala-t" class="dica" hidden>Abra o menu do navegador e toque em “Instalar app” ou “Adicionar à tela inicial”. Se o ícone já estiver na tela inicial, é só abrir por ele.</p>
       <p id="so-aqui" class="dica" hidden>Nesta prévia só dá para jogar sozinho. O jogo com dois tablets funciona no site.</p>
     </div>
-    <div id="retoma" hidden><p class="dica">Vocês já começaram esta viagem.</p><div class="fila"><button class="p" id="r-sim">Continuar de onde paramos</button><button class="p s" id="r-nao">Começar de novo</button></div></div>
+    <div id="retoma" hidden><div class="fila"><button class="p" id="r-sim">Continuar</button><button class="p s" id="r-nao">Começar de novo</button><button class="p s volta">Voltar</button></div><p class="dica">Ou escolham um planeta:</p><div id="planetas"></div></div>
     <div id="codigo" hidden><div id="cod" class="cod"></div><button class="p s volta">Voltar</button></div>
     <div id="entrada" hidden><div id="postos"></div><div id="teclas"></div><div class="fila"><button class="p s" id="b-apaga" aria-label="Apagar">⌫</button><button class="p s volta">Voltar</button></div></div>
     <p id="aviso" hidden></p>
@@ -53,6 +56,6 @@ function erroJogo(m) { var d = document.getElementById('erro'); if (window.__est
 (function () { var g = null; try { g = document.createElement('canvas').getContext('webgl2'); } catch (e) {} if (!g) erroJogo('sem gráficos 3D (WebGL 2)'); addEventListener('error', function (e) { erroJogo(e.message || 'arquivo não carregou'); }); addEventListener('unhandledrejection', function (e) { erroJogo(e.reason && e.reason.message || 'arquivo não carregou'); }); })();
 </script>
 <script src="../vendor/peerjs.min.js"></script>
-<script type="module" src="jogo.js?v=3"></script>
+<script type="module" src="jogo.js?v=4"></script>
 </body>
 </html>

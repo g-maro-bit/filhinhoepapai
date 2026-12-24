@@ -5,7 +5,7 @@ import { TAM } from './quintal.js';
 
 // ---- poeira da Lua: relevo que se repete, desenhado uma vez
 let _solo = null;
-function solo(leve) {
+export function solo(leve) {
   if (_solo) return _solo; const N = leve ? 256 : 512, r = rng(5), h = new Float32Array(N * N), gr = {}, val = (k, i, j) => { const g = gr[k] ||= Float32Array.from({ length: k * k }, () => r()); return g[((j + k) % k) * k + (i + k) % k]; };
   const ru = (k, x, y) => { const a = x * k, b = y * k, i = Math.floor(a), j = Math.floor(b); let f = a - i, g = b - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); return mix(mix(val(k, i, j), val(k, i + 1, j), f), mix(val(k, i, j + 1), val(k, i + 1, j + 1), f), g); };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i / N, y = j / N; h[j * N + i] = .30 * ru(4, x, y) + .24 * ru(9, x, y) + .16 * ru(21, x, y) + .10 * ru(48, x, y) + .07 * ru(110, x, y) + .05 * r(); }

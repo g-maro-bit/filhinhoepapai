@@ -5,13 +5,24 @@ import { Cabine } from './cabine.js';
 import { Quintal } from './quintal.js';
 import { Espaco } from './espaco.js';
 import { Lua, Gruta } from './lua.js';
-const FAZ = { q: Quintal, e: Espaco, l: Lua, g: Gruta };
+import { Interior } from './interior.js';
+import { Mundo } from './mundo.js';
+import { cenaDe, CAPS, quantas } from './trama.js';
+const FAZ = { q: Quintal, e: Espaco, l: Lua, g: Gruta, n: Interior };
 export class Palco {
   constructor(tela, { buf, tex, leve, evento, manual }) {
     this.evento = evento; this.leve = leve; this.tex = tex; const r = this.r = new THREE.WebGLRenderer({ canvas: tela, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!manual }); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = !leve; r.shadowMap.type = THREE.PCFShadowMap; this.dpr = leve ? 1 : Math.min(devicePixelRatio || 1, 1.6); for (const k in tex) { tex[k].colorSpace = THREE.SRGBColorSpace; tex[k].anisotropy = 4; tex[k].wrapS = THREE.RepeatWrapping; }
-    carregarEzio(buf); this.env = reflexos(r); this.dentro = true; this.pessoa = 'filho'; this.olha = { x: 0, y: 0, p: 0, ay: 0, ap: 0 }; this.cam = new THREE.PerspectiveCamera(50, 1, .05, 2000); this.pc = V(0, 1.5, 4); this.ac = V(0, 2, -5); this.corte = true; this.nave = new Nave(this.env); this.lume = new Lume(); this.ezio = new Ezio({ env: this.env, camadas: leve ? 5 : 11 }); this.cab = new Cabine(this.env); this.cenas = {}; this.capa = new THREE.PointLight(0xffe6c4, 0, 12, 1.5); this.gas = 0; this.clarao = 0; this.quente = 0; this.exposicao = 1; this.lento = 0; this.janela();
+    carregarEzio(buf); this.env = reflexos(r); this.dentro = true; this.pessoa = 'filho'; this.olha = { x: 0, y: 0, p: 0, ay: 0, ap: 0 }; this.cam = new THREE.PerspectiveCamera(50, 1, .05, 2000); this.pc = V(0, 1.5, 4); this.ac = V(0, 2, -5); this.corte = true; this.nave = new Nave(this.env); this.lume = new Lume(); this.ezio = new Ezio({ env: this.env, camadas: leve ? 5 : 11 }); this.cab = new Cabine(this.env); this.comandos = new THREE.Group(); this.sozinho = true; this.falando = false; this.cenas = {}; this.capa = new THREE.PointLight(0xffe6c4, 0, 12, 1.5); this.gas = 0; this.clarao = 0; this.quente = 0; this.exposicao = 1; this.lento = 0; this.janela();
   }
   c(k) { return this.cenas[k] ||= new FAZ[k](this); }
+  // capítulos 2 a 8: guarda só o planeta de agora, para não encher a memória do tablet
+  solta(k) { const n = this.cenas[k]; if (!n || this.at === n) return; const s = n.s; for (const o of [this.nave.g, this.lume.g, this.ezio.g, this.cab.g, this.capa]) s.remove(o); s.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); o.shadow?.map?.dispose(); }); delete this.cenas[k]; }
+  mundo(nome) { if (this.cenas.m?.nome !== nome) { if (this.at === this.cenas.m) this.at = null; this.solta('m'); this.cenas.m = new Mundo(this, nome); } return this.cenas.m; }
+  viagem(e) {
+    const c = cenaDe(e), cap = CAPS[e.cap], n = quantas(c), chave = e.cap + '.' + e.i; this.cena = chave; this.sopra = false; const escuro = !!c.mudo, op = { e, c, chave, cap: e.cap, mundo: cap.mundo, prog: (e.i + (c.t === 'historia' ? 0 : e.passo / n)) / (cap.cenas.length - 1), escuro, qual: c.qual };
+    if (c.t === 'bordo') return this.ir('n', 'bordo', op); if (c.onde === 'cabine') return this.ir('n', 'cabine', op); if (c.onde === 'quintal' || c.qual === 'casa' || c.ultimo) { this.ir('q', 'achada'); if (c.qual === 'casa') { this.casaT = 0; this.casa = c.qual; } return; }
+    for (const k of ['l', 'g', 'e']) this.solta(k); this.mundo(cap.mundo); const modo = c.t === 'filme' ? c.qual : c.t === 'montar' ? 'montar' : c.t === 'encher' ? (c.objeto === 'barraca' ? 'encher' : 'luz') : c.t === 'historia' || c.t === 'conversa' ? 'tenda' : c.t === 'dormir' ? 'dormir' : c.t === 'seq' ? 'pedras' : 'vista'; return this.ir('m', modo, op);
+  }
   janela() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.fov0 = lim(50 * Math.pow(1.45 / (w / h), .45), 44, 74); this.cam.fov = this.fov0 + (this.mais || 0); this.cam.updateProjectionMatrix(); }
   // primeira pessoa: olhos em p, olhando para onde q aponta, e o dedo vira a cabeça
   eu(p, q, pit, rol) { const o = this.olha; o.y = suave(o.y, o.ay, this.dt, 9); o.p = suave(o.p, o.ap, this.dt, 9); this.cam.position.copy(p); this.cam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pit + o.p, o.y, rol, 'YXZ'))); this.cam.updateMatrixWorld(); this.pc.copy(p); this.ac.set(0, 0, -10).applyQuaternion(this.cam.quaternion).add(p); this.corte = false; this.eus = true; this.capa.position.copy(p); this.capa.position.y += .3; }
@@ -27,6 +38,7 @@ export class Palco {
   camera(p, a, k) { if (this.corte || !k) { this.pc.copy(p); this.ac.copy(a); this.corte = false; } else { const f = 1 - Math.exp(-this.dt * k); this.pc.lerp(p, f); this.ac.lerp(a, f); } this.cam.position.copy(this.pc); this.cam.lookAt(this.ac); this.cam.updateMatrixWorld(); }
   ir(k, modo, op) { const n = this.c(k); n.s.add(this.capa); if (this.at !== n) { this.at = n; this.corte = true; } const E = this.ezio; E.oculos.visible = E.arfa = E.feliz = false; E.giro = E.tomba = E.olha = 0; E.solto = undefined; E.g.scale.setScalar(1.5); this.lume.g.scale.setScalar(1); this.lume.olho = null; this.lume.fala = 0; this.clarao = this.quente = 0; if (this.cena0 !== this.cena) { this.cena0 = this.cena; Object.assign(this.olha, { y: 0, p: 0, ay: 0, ap: 0 }); } n.entra(modo, op); }
   mostrar(e) { // estado do jogo -> cena
+    if (e.cap) return this.viagem(e);
     const p = e.passo, op = { cena: e.cena, p }; this.cena = e.cena; this.armada = e.cena === 'encher' && p === 3;
     switch (e.cena) {
       case 'menu': return this.ir('q', 'menu'); case 'quintal': return this.ir('q', p ? 'achada' : 'procura'); case 'queda': return this.ir('q', 'queda'); case 'folhas': return this.ir('q', p ? 'sussurro' : 'folhas'); case 'nave': return this.ir('q', p ? 'segura' : 'nave');
@@ -39,7 +51,7 @@ export class Palco {
   toque(tipo, x, y, dx = 0, dy = 0) { this.at?.toque?.(tipo, x, y, dx, dy); }
   naTela(v) { const p = v.clone().project(this.cam); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, ok: p.z < 1 }; }
   passo(dt) {
-    this.dt = dt; if (!this.at) return; this.eus = false; this.at.passo(dt); this.capa.intensity = this.eus && !this.cab.g.visible ? 9 : 0; const mais = this.cab.g.visible ? 13 : this.eus ? 7 : 0; if (mais !== this.mais) { this.mais = mais; this.janela(); } if (this.at === this.cenas.q && this.at.modo === 'decola' && this.at.t > 4.2) this.ir('e', 'voo'); if (this.fimAte && this.at === this.cenas.e && this.at.t > this.fimAte) { this.fimAte = 0; this.evento('filme', 'final'); }
+    this.dt = dt; if (!this.at) return; this.eus = false; this.at.passo(dt); this.capa.intensity = this.eus && !this.cab.g.visible ? 9 : 0; const mais = this.cab.g.visible ? 13 : this.eus ? 7 : 0; if (mais !== this.mais) { this.mais = mais; this.janela(); } if (this.at === this.cenas.q && this.at.modo === 'decola' && this.at.t > 4.2) this.ir('e', 'voo'); if (this.casa) { this.casaT += dt; if (this.casaT > 6 && !this.falando) { const q = this.casa; this.casa = null; this.evento('filme', q); } } if (this.fimAte && this.at === this.cenas.e && this.at.t > this.fimAte) { this.fimAte = 0; this.evento('filme', 'final'); }
     if (this.lume.g.visible) this.lume.passo(dt, this.cam); if (this.ezio.g.visible) this.ezio.passo(dt);
   }
   pintar() { if (this.at) { this.r.toneMappingExposure = this.exposicao; this.r.render(this.at.s, this.cam); } }
