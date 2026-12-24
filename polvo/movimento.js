@@ -59,7 +59,7 @@ export function passoCorpo(c, quer, dt, mundo) {
   mundo.colide(c.p, mix(.42, .20, c.chao) * c.s, c.v);
   const h = mundo.alt(c.p.x, c.p.z), min = h + mix(.34, .20, c.chao) * c.s; if (c.p.y < min) { c.p.y += (min - c.p.y) * Math.min(1, dt * 14); if (c.v.y < 0) c.v.y = 0; }
   const teto = Math.max(-.14 * c.s, h + .34 * c.s); if (c.p.y > teto && !bordo && c.movel > .9 * c.s) { c.p.y = Math.max(teto, c.p.y - (c.p.y > teto + .5 ? 7 * dt : 1)); /* saiu do dorso da baleia fora da água: cai no mar */ if (c.v.y > 0) c.v.y = 0; }
-  const R = Math.hypot(c.p.x, c.p.z), B = 285; if (R > B) { const k = (R - B) * 1.2 * dt; c.v.x -= c.p.x / R * k * 4; c.v.z -= c.p.z / R * k * 4; }
+  const R = Math.hypot(c.p.x, c.p.z), B = 285; if (R > B && noBarco > 60) { const k = Math.min(R - B, 5) * 1.2 * dt; /* perto do nosso navio, ou agarrado nele, a borda não puxa */ c.v.x -= c.p.x / R * k * 4; c.v.z -= c.p.z / R * k * 4; }
   // orientação: a cabeça vai na frente quando nada; em pé quando para ou anda
   const vh = Math.hypot(c.v.x, c.v.z), ref = c.turbo >= 0 ? c.dirTurbo : mag > .1 ? quer : null; let al = c.rumo;
   if (ref && Math.hypot(ref.x, ref.z) > .08) al = Math.atan2(ref.x, ref.z); let da = al - c.rumo; da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2; const g = da * (1 - Math.exp(-dt * (c.turbo >= 0 ? 9 : 3.6))); c.rumo += g; c.giro += (g / Math.max(dt, .001) - c.giro) * (1 - Math.exp(-dt * 4));
