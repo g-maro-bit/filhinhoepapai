@@ -29,7 +29,11 @@ export function fonema(k, d = 1.3, t = 0) {
   if (k === 's') return sopro(.20, d * .8, 6800, 6300, { t, at: .10, q: 1.1 }); if (k === 'f') return sopro(.16, d * .8, 3800, 3500, { t, at: .10, q: .4 }); if (k === 'v') { vogal([280, 1100, 2300], f0 * .8, f1 * .8, d, .26, t, .08); return sopro(.07, d * .8, 3300, 3100, { t, at: .10, q: .5 }); }
   const n = d > 1 ? 3 : 1; for (let i = 0; i < n; i++) { const q = t + i * .42; if (k === 't') sopro(.42, .05, 4200, 3200, { t: q, at: .002, q: .9 }); if (k === 'p') { sopro(.45, .06, 900, 500, { t: q, at: .002, q: .8 }); nota(150, .25, .05, { t: q, at: .002, f2: 70 }); } if (k === 'd') { nota(150, .30, .07, { t: q, at: .01, f2: 110, tipo: 'triangle' }); sopro(.26, .05, 2900, 2000, { t: q + .02, at: .002, q: .9 }); } }
 }
-const CURTAS = 'tpdbcg'; export const letras = (w) => [...w.toLowerCase()].filter((c) => /[a-zà-ú]/.test(c));
+const CURTAS = 'tpdbcg'; 
+// como se fala de verdade: no fim da palavra o "o" vira u e o "e" vira i; e há ê e ô fechados
+const EXC = { sopa: 'sôpa', dedo: 'dêdu', piloto: 'pilôtu', levou: 'lêvôu', te: 'ti',  };
+export const sonsDe = (w) => { if (/^dê$/i.test(w.trim())) return ['d', 'ê']; const p = letras(w).map((c) => c.normalize('NFD')[0]).join(''); return [...(EXC[p] || (p === 'o' ? 'u' : p === 'e' ? 'i' : p.replace(/eu/g, 'êu').replace(/o(?=[ui])/g, 'ô').replace(/(..)o$/, '$1u').replace(/(..)e$/, '$1i')))]; };
+export const letras = (w) => [...w.toLowerCase()].filter((c) => /[a-zà-ú]/.test(c));
 // vários sons em fila, quase colados. Devolve quanto tempo dura
 export function juntos(l, d = .62) { let t = .05; for (const c of l) { const q = CURTAS.includes(c) ? .20 : d; fonema(c, CURTAS.includes(c) ? .2 : d + .08, t); t += q; } return t; }
 export function ambiente(k) {
