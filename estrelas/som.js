@@ -32,7 +32,7 @@ export function fonema(k, d = 1.3, t = 0) {
 const CURTAS = 'tpdbcg'; 
 // como se fala de verdade: no fim da palavra o "o" vira u e o "e" vira i; e há ê e ô fechados
 const EXC = { sopa: 'sôpa', dedo: 'dêdu', piloto: 'pilôtu', levou: 'lêvôu', te: 'ti',  };
-export const sonsDe = (w) => { if (/^dê$/i.test(w.trim())) return ['d', 'ê']; const p = letras(w).map((c) => c.normalize('NFD')[0]).join(''); return [...(EXC[p] || (p === 'o' ? 'u' : p === 'e' ? 'i' : p.replace(/eu/g, 'êu').replace(/o(?=[ui])/g, 'ô').replace(/(..)o$/, '$1u').replace(/(..)e$/, '$1i')))]; };
+export const sonsDe = (w) => { if (letras(w).join('') === 'é') return ['é']; if (/^dê$/i.test(w.trim())) return ['d', 'ê']; const p = letras(w).map((c) => c.normalize('NFD')[0]).join(''); return [...(EXC[p] || (p === 'o' ? 'u' : p === 'e' ? 'i' : p.replace(/eu/g, 'êu').replace(/o(?=[ui])/g, 'ô').replace(/(..)o$/, '$1u').replace(/(..)e$/, '$1i')))]; };
 export const letras = (w) => [...w.toLowerCase()].filter((c) => /[a-zà-ú]/.test(c));
 // vários sons em fila, quase colados. Devolve quanto tempo dura
 export function juntos(l, d = .62) { let t = .05; for (const c of l) { const q = CURTAS.includes(c) ? .20 : d; fonema(c, CURTAS.includes(c) ? .2 : d + .08, t); t += q; } return t; }

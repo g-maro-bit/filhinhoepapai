@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__instala=e;});</script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
 </head>
 <body>
@@ -41,9 +41,9 @@
       <p id="instala-t" class="dica" hidden>Abra o menu do navegador e toque em “Instalar app” ou “Adicionar à tela inicial”. Se o ícone já estiver na tela inicial, é só abrir por ele.</p>
       <p id="so-aqui" class="dica" hidden>Nesta prévia só dá para jogar sozinho. O jogo com dois tablets funciona no site.</p>
     </div>
-    <div id="retoma" hidden><div class="fila"><button class="p" id="r-sim">Continuar</button><button class="p s" id="r-nao">Começar de novo</button><button class="p s volta">Voltar</button></div><p class="dica">Ou escolham um planeta:</p><div id="planetas"></div></div>
-    <div id="codigo" hidden><div id="cod" class="cod"></div><button class="p s volta">Voltar</button></div>
-    <div id="entrada" hidden><div id="postos"></div><div id="teclas"></div><div class="fila"><button class="p s" id="b-apaga" aria-label="Apagar">⌫</button><button class="p s volta">Voltar</button></div></div>
+    <div id="retoma" hidden><div class="fila"><button class="p" id="r-sim">Continuar</button><button class="p s" id="r-nao">Começar de novo</button><button class="p s volta">◀ Voltar</button></div><p class="dica">Ou escolham um planeta:</p><div id="planetas"></div></div>
+    <div id="codigo" hidden><div id="cod" class="cod"></div><button class="p s volta">◀ Voltar</button></div>
+    <div id="entrada" hidden><div id="postos"></div><div id="teclas"></div><div class="fila"><button class="p s" id="b-apaga" aria-label="Apagar">⌫</button><button class="p s volta">◀ Voltar</button></div></div>
     <p id="aviso" hidden></p>
   </div>
 </main>
@@ -56,6 +56,6 @@ function erroJogo(m) { var d = document.getElementById('erro'); if (window.__est
 (function () { var g = null; try { g = document.createElement('canvas').getContext('webgl2'); } catch (e) {} if (!g) erroJogo('sem gráficos 3D (WebGL 2)'); addEventListener('error', function (e) { erroJogo(e.message || 'arquivo não carregou'); }); addEventListener('unhandledrejection', function (e) { erroJogo(e.reason && e.reason.message || 'arquivo não carregou'); }); })();
 </script>
 <script src="../vendor/peerjs.min.js"></script>
-<script type="module" src="jogo.js?v=5"></script>
+<script type="module" src="jogo.js?v=6"></script>
 </body>
 </html>

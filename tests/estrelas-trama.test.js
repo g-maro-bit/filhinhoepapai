@@ -10,7 +10,7 @@ function passo(e, so) {
   const c = T.cenaDe(e), r = c.rodadas?.[e.passo], P = so ? 'filho' : 'pai', F = 'filho', a = (q, k, v) => T.agir(e, q, k, v, so);
   switch (c.t) {
     case 'bordo': return a(F, 'pousar'); case 'filme': return a(P, 'filme', c.qual); case 'seq': return a(F, 'toca', r.alvo[e.k]); case 'montar': return a(F, 'montou', c.grupos[e.passo].pares.find((_, j) => !(e.k & (1 << j))));
-    case 'encher': return e[P] ? a(P, 'soprou') : a(P, 'segura', true); case 'historia': return a(P, 'pagina', e.passo + 1); case 'conversa': case 'dormir': return a(P, 'segue'); case 'escolher': return a(F, 'escolheu', r.certo); case 'ler': return a(P, 'escolheu', r.certo);
+    case 'encher': return e[P] ? a(P, 'soprou') : a(P, 'segura', true); case 'historia': return a(P, 'pagina', e.passo + 1); case 'danca': case 'conversa': case 'dormir': return a(P, 'segue'); case 'escolher': return a(F, 'escolheu', r.certo); case 'ler': return a(P, 'escolheu', r.certo);
     case 'contar': return a(F, 'contou', r.partes.length); case 'tracar': return a(F, 'tracou', c.letras[e.passo]); case 'juntar': return e.k ? a(P, 'leu') : a(F, 'juntou'); case 'texto': return a(F, 'palavra', e.k); default: return e;
   }
 }

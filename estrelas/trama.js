@@ -28,7 +28,7 @@ export const CAPS = {
   2: {
     nome: 'Mercúrio', mundo: 'mercurio', titulo: 'O planeta que não parava',
     cenas: [
-      bordo([['lume', 'Oi! Olha! Mercúrio! Rápido!'], ['narrador', 'Mercúrio corre e fala sem parar. É preciso ter bons ouvidos.']]),
+      bordo([['lume', 'Oi! Olha! Mercúrio! Rápido!'], ['narrador', 'Ele corre tanto que nem ouve a gente chamar.']]),
       { t: 'seq', onde: 'cabine', intro: 'Mercúrio vai ajudar a nave a pousar. Escute a ordem inteira antes de mexer.', dica: 'Só o seu rádio pega os recados de Mercúrio. Leia a ordem inteira, uma vez. Depois ele faz, na mesma ordem.', rodadas: [
         { txt: 'Puxe a alavanca vermelha.', alvo: ['alavanca'] },
         { txt: 'Toque o sino e acenda o farol.', alvo: ['sino', 'farol'] },
@@ -53,7 +53,7 @@ export const CAPS = {
         { txt: 'Toque a pedra comprida, a pedra furada e a pedra redonda.', alvo: ['comprida', 'furada', 'redonda'] },
         { txt: 'Toque a pedra pontuda, a pedra comprida e a pedra furada.', alvo: ['pontuda', 'comprida', 'furada'] }] },
       filme('festa', [['lume', 'Duas faíscas! Falo mais!'], ['narrador', 'Mercúrio parou. E, pela primeira vez, viu o Sol nascer.'], ['lume', 'Agora, Vênus!'], ['narrador', 'Cuidado: lá as nuvens trocam tudo.']]),
-      { t: 'fim', elixir: 'Mercúrio ouviu o Sol nascer.', casa: 'Brinquem de ordens em casa: “Pegue a meia azul, dê uma volta na mesa e me dê um abraço.” Comece com duas e chegue a três.' },
+      { t: 'fim', elixir: 'Mercúrio parou. E viu o Sol nascer.', casa: 'Brinquem de ordens em casa: “Pegue a meia azul, dê uma volta na mesa e me dê um abraço.” Comece com duas e chegue a três.' },
     ],
   },
   3: {
@@ -108,6 +108,7 @@ export const CAPS = {
       { t: 'escolher', modo: 'historia', rodadas: [{ txt: 'O que os planetas fizeram para dançar com o Sol de longe?', ops: [f('👏', 'bateram palmas'), f('🥁', 'tocaram tambor'), f('📣', 'gritaram')], certo: 0, ajuda: 'Cada um bate palmas lá de onde mora.' }] },
       conversa(['Por que ninguém dançava perto do Sol?', 'Quantas palmas tem o seu nome? E o nome do papai?', 'Por que será que o Silêncio ficou de longe?']),
       dormir('Boa noite, Sol. Pode apagar a luz?'),
+      { t: 'danca', intro: 'Agora é só festa! Toque nas luzes e dance com o Sol.', dica: 'Aqui não tem lição. Dancem juntos! Ele toca nas luzes da roda. Quando cansarem, continuem.' },
       { t: 'encher', objeto: 'luz', sons: ['m', 's'] },
       { t: 'tracar', letras: ['o', 'e'], intro: 'Agora os sons de Vênus. Desenhe com o dedo e faça o som.' },
       { t: 'escolher', modo: 'letra', intro: 'Escute o som e ache o desenho.', dica: 'Faça só o som. Ele procura o desenho. Não diga o nome da letra.', rodadas: [{ som: 'a', ops: ['a', 'i', 'u'], certo: 0 }, { som: 'u', ops: ['o', 'u', 'e'], certo: 1 }, { som: 'o', ops: ['a', 'e', 'o'], certo: 2 }, { som: 'i', ops: ['i', 'u', 'a'], certo: 0 }] },
@@ -167,7 +168,7 @@ export const CAPS = {
       { t: 'escolher', modo: 'letra', intro: 'Escute o som e ache o desenho.', dica: 'Faça só o som. Ele procura o desenho.', rodadas: [{ som: 'n', ops: ['s', 'n', 'u'], certo: 1 }, { som: 'f', ops: ['f', 'l', 'v'], certo: 0 }, { som: 'e', ops: ['a', 'o', 'e'], certo: 2 }] },
       { t: 'encher', objeto: 'luz', sons: ['t', 'p', 'd'] },
       { t: 'juntar', intro: 'Junte os pedaços. Desta vez, eles formam uma palavra de verdade!', dica: 'Agora os pedaços formam palavras. Espere ele juntar sozinho antes de ajudar.', rodadas: [['lu', 'a'], ['u', 'va'], ['ma', 'la'], ['ve', 'la'], ['fi', 'la']] },
-      filme('festa', [['lume', 'Seis faíscas! Vocês leram de verdade! E o vento não levou.'], ['narrador', 'As luzes se juntaram e viraram uma águia enorme.'], ['lume', 'Só falta uma! Mas olhem lá longe… o Silêncio está esperando em Saturno.']]),
+      filme('festa', [['lume', 'Seis faíscas! Você leu de verdade, piloto! E o vento não levou.'], ['narrador', 'As luzes se juntaram e viraram uma águia enorme.'], ['lume', 'Só falta uma! Mas olhem lá longe… o Silêncio está esperando em Saturno.']]),
       { t: 'fim', elixir: 'Em Júpiter, o vento não leva mais as vozes.', casa: 'Escreva um som num papel e esconda pela casa. Quando ele achar, faz o som, e não o nome da letra.' },
     ],
   },
@@ -179,10 +180,6 @@ export const CAPS = {
       { t: 'tracar', letras: ['t', 'p', 'd'], intro: 'Mais três sons. Eles são curtinhos: não dá para esticar.' },
       { t: 'escolher', modo: 'letra', intro: 'Escute o som e ache o desenho.', dica: 'Faça só o som, bem curtinho. Ele procura o desenho. Não diga o nome da letra.', rodadas: [{ som: 't', ops: ['f', 't', 'l'], certo: 1 }, { som: 'p', ops: ['p', 'd', 'n'], certo: 0 }, { som: 'd', ops: ['a', 'p', 'd'], certo: 2 }] },
       { t: 'juntar', intro: 'Junte um som curtinho com o outro.', dica: 'O som é curto e logo vem o outro, sem “ê” no meio.', rodadas: [['t', 'a'], ['p', 'i'], ['d', 'a'], ['t', 'u']] },
-      { t: 'juntar', intro: 'Junte os pedaços para acender o começo da escada.', dica: 'No fim da palavra, o “óóó” descansa e vira “u”, e o “ééé” vira “i”. Se ele ler “sapó”, diga: “Quase! Como a gente fala?”', rodadas: [['pa', 'to'], ['da', 'do'], ['so', 'pa']] },
-      { t: 'ler', intro: 'Leia o degrau em voz alta. O papai não vê a palavra: ele só tem os seus ouvidos.', introSo: 'Leia o degrau em voz alta. Depois toque na figura certa.', dica: 'Você não vê a palavra dele. Escute o que ele lê e toque na figura certa. Se ficar em dúvida, peça: “Leia de novo, piloto.”', rodadas: [
-        { txt: 'lua', ops: [f('🧤', 'luva'), f('🌙', 'lua'), f('🦁', 'leão')], certo: 1 }, { txt: 'sapo', ops: [f('🐸', 'sapo'), f('🍲', 'sopa'), f('🔔', 'sino')], certo: 0 }, { txt: 'mala', ops: [f('🗺️', 'mapa'), f('🐒', 'macaco'), f('🧳', 'mala')], certo: 2 },
-        { txt: 'dedo', ops: [f('🎲', 'dado'), f('☝️', 'dedo'), f('🦷', 'dente')], certo: 1 }, { txt: 'vela', ops: [f('🕯️', 'vela'), f('🐄', 'vaca'), f('🎸', 'violão')], certo: 0 }] },
       { t: 'historia', escuta: 2, pag: [
         { l: ['Saturno é o mais velho e o mais calmo.', 'Ele guarda, nos anéis, tudo o que já foi dito no céu.'], fig: '🪐' },
         { l: ['— Vô Saturno, e se um dia eu me apagar? — perguntou a estrela pequenina.', 'Saturno pensou por muito tempo. Cem anos, mais ou menos.'], fig: '⭐' },
@@ -190,17 +187,21 @@ export const CAPS = {
         { l: ['Então a estrela escreveu, degrau por degrau, uma escada inteira.', '— Para quem é? — quis saber Saturno.', '— Para um menino que dá boa-noite no quintal.'], fig: '👦' }] },
       { t: 'escolher', modo: 'historia', rodadas: [{ txt: 'Para quem a estrela escreveu a escada?', ops: [f('👦', 'para um menino'), f('☀️', 'para o Sol'), f('🐱', 'para um gato')], certo: 0, ajuda: 'Para um menino que dá boa-noite no quintal.' }] },
       conversa(['O que Saturno guarda nos anéis?', 'O que acontece quando alguém lê o que está escrito?', 'Quem será esse menino?']),
+      { t: 'juntar', intro: 'Junte os pedaços para acender o começo da escada.', dica: 'No fim da palavra, o “óóó” descansa e vira “u”, e o “ééé” vira “i”. Se ele ler “sapó”, diga: “Quase! Como a gente fala?”', rodadas: [['pa', 'to'], ['da', 'do'], ['so', 'pa']] },
+      { t: 'ler', intro: 'Leia o degrau em voz alta. O papai não vê a palavra: ele só tem os seus ouvidos.', introSo: 'Leia o degrau em voz alta. Depois toque na figura certa.', dica: 'Você não vê a palavra dele. Escute o que ele lê e toque na figura certa. Se ficar em dúvida, peça: “Leia de novo, piloto.”', rodadas: [
+        { txt: 'lua', ops: [f('🧤', 'luva'), f('🌙', 'lua'), f('🦁', 'leão')], certo: 1 }, { txt: 'sapo', ops: [f('🐸', 'sapo'), f('🍲', 'sopa'), f('🔔', 'sino')], certo: 0 }, { txt: 'mala', ops: [f('🗺️', 'mapa'), f('🐒', 'macaco'), f('🧳', 'mala')], certo: 2 },
+        { txt: 'dedo', ops: [f('🎲', 'dado'), f('☝️', 'dedo'), f('🦷', 'dente')], certo: 1 }, { txt: 'vela', ops: [f('🕯️', 'vela'), f('🐄', 'vaca'), f('🎸', 'violão')], certo: 0 }] },
       dormir('Boa noite, Vô Saturno. Até daqui a cem anos!'),
-      { t: 'juntar', intro: 'Mais degraus! Junte os pedaços e leia.', dica: 'Espere ele juntar sozinho. Estas palavras vão aparecer nas frases.', rodadas: [['fa', 'da'], ['vi', 'u'], ['de', 'u'], ['le', 'vou'], ['pa', 'i']] },
+      { t: 'juntar', intro: 'Mais degraus! Junte os pedaços e leia.', dica: 'Espere ele juntar sozinho. O chapeuzinho do “ê” fecha um pouco a boca: dê.', rodadas: [['fa', 'da'], ['si', 'no'], ['vi', 'u'], ['de', 'u'], ['le', 'vou'], ['pa', 'i'], ['d', 'ê']] },
       { t: 'ler', intro: 'Agora os degraus têm frases inteiras. Leia bem alto para o papai.', introSo: 'Agora os degraus têm frases inteiras. Leia bem alto para o Ezio e toque na figura.', dica: 'Escute a frase até o fim e toque na figura certa. O “o” sozinho a gente fala “u”.', rodadas: [
         { txt: 'O sapo viu a lua.', ops: [f('🐸🌙', 'o sapo e a lua'), f('🦆🌙', 'o pato e a lua'), f('🐸🧤', 'o sapo e a luva')], certo: 0 },
         { txt: 'O pato levou a mala.', ops: [f('🐸🧳', 'o sapo e a mala'), f('🦆🗺️', 'o pato e o mapa'), f('🦆🧳', 'o pato e a mala')], certo: 2 },
         { txt: 'A fada deu a vela.', ops: [f('🧚🐄', 'a fada e a vaca'), f('🧚🕯️', 'a fada e a vela'), f('🦆🕯️', 'o pato e a vela')], certo: 1 }] },
-      filme('provacao', [['narrador', 'O Silêncio chegou.'], ['lume', 'Piloto… eu vou segurar a escada… com a minha luz…'], ['narrador', 'A Lume se apagou. O rádio do papai ficou mudo, e a tela dele escureceu.'], ['narrador', 'O papai está aqui, pertinho. Mas só você consegue ver as palavras.'], ['narrador', 'Leia, piloto. Cada coisa certa acende uma luzinha para a Lume.']]),
+      filme('provacao', [['narrador', 'O Silêncio chegou.'], ['lume', 'Piloto… eu vou segurar a escada… com a minha luz…'], ['narrador', 'A Lume se apagou. E o rádio ficou mudo.'], ['narrador', 'O papai está pertinho, mas só você vê as palavras. Leia, piloto!']]),
       { t: 'escolher', modo: 'escrita', mudo: true, intro: '', dica: 'Sua tela apagou: as palavras só aparecem na dele. Fique pertinho e deixe que ele leia. Um abraço ajuda.', rodadas: [
         { txt: 'Dê a vela.', ops: [f('🐄', 'vaca'), f('🕯️', 'vela'), f('🎸', 'violão')], certo: 1 }, { txt: 'Dê o sino.', ops: [f('🔔', 'sino'), f('🐸', 'sapo'), f('🍲', 'sopa')], certo: 0 }, { txt: 'Dê a lua.', ops: [f('🧤', 'luva'), f('🦁', 'leão'), f('🌙', 'lua')], certo: 2 }] },
       { t: 'texto', mudo: true, dica: 'Ele vai ler sozinho para acordar a Lume. Só escute.', frases: ['Eu vi a lua.', 'Eu vi o pai.', 'Lume, eu li tudo!'] },
-      filme('festa', [['lume', 'Sete faíscas! No escuro, eu ouvi você lendo!'], ['narrador', 'A voz da Lume está inteira outra vez.'], ['lume', 'Você veio buscar a minha voz, piloto. E achou a sua!'], ['lume', 'Agora eu preciso voltar para o meu lugar. Vocês me levam?']]),
+      filme('festa', [['lume', 'Sete faíscas! A última estava na sua voz! No escuro, eu ouvi você lendo!'], ['narrador', 'A voz da Lume está inteira outra vez.'], ['lume', 'Você veio buscar a minha voz, piloto. E achou a sua!'], ['lume', 'Agora eu preciso voltar para o meu lugar. Vocês me levam?']]),
       { t: 'fim', elixir: 'O piloto descobriu que sabe ler. Até no escuro.', casa: 'Deixe um bilhete curtinho no travesseiro dele: “Oi! Eu sou o pai.” Ele já consegue ler.' },
     ],
   },
@@ -217,14 +218,14 @@ export const CAPS = {
       { t: 'escolher', modo: 'historia', rodadas: [{ txt: 'O que o Silêncio queria de verdade?', ops: [f('💡', 'apagar as luzes'), f('🛌', 'dormir'), f('📖', 'ouvir uma história')], certo: 2, ajuda: 'Ele só queria que alguém lhe contasse uma história.' }] },
       conversa(['Por que todo mundo se calava perto do Silêncio?', 'Ele era mau?', 'O que vocês diriam para ele?']),
       DORMIR,
-      { t: 'escolher', modo: 'festa', intro: 'Algumas letras vieram com roupa de festa. O som é o mesmo! Ache o par.', dica: 'É a mesma letra, só que grande. O som não muda. Façam o som juntos.', rodadas: [{ txt: 'A', som: 'a', ops: ['a', 'o', 'e'], certo: 0 }, { txt: 'L', som: 'l', ops: ['i', 't', 'l'], certo: 2 }, { txt: 'E', som: 'e', ops: ['a', 'e', 's'], certo: 1 }, { txt: 'O', som: 'o', ops: ['o', 'a', 'd'], certo: 0 }] },
-      { t: 'juntar', intro: 'O céu guardou mais umas palavras. Junte os pedaços e leia.', dica: 'Espere ele juntar sozinho.', rodadas: [['na', 've'], ['ou', 'viu'], ['pi', 'loto']] },
+      { t: 'escolher', modo: 'festa', intro: 'O Silêncio achou letras com roupa de festa. O som é o mesmo! Ache o par.', dica: 'É a mesma letra, só que grande. O som não muda. Façam o som juntos.', rodadas: [{ txt: 'A', som: 'a', ops: ['a', 'o', 'e'], certo: 0 }, { txt: 'L', som: 'l', ops: ['i', 't', 'l'], certo: 2 }, { txt: 'E', som: 'e', ops: ['a', 'e', 's'], certo: 1 }, { txt: 'O', som: 'o', ops: ['o', 'a', 'd'], certo: 0 }] },
+      { t: 'juntar', intro: 'O céu guardou mais umas palavras. Junte os pedaços e leia.', dica: 'Espere ele juntar sozinho.', rodadas: [['na', 've'], ['ou', 'viu'], ['pilo', 'to']] },
       { t: 'ler', intro: 'O Silêncio quer saber quem somos. Leia para o papai, e ele mostra a figura.', introSo: 'O Silêncio quer saber quem somos. Leia bem alto e mostre a figura.', dica: 'Escute o que ele lê e toque na figura certa.', rodadas: [
         { txt: 'O pai e o piloto.', ops: [f('👨👦', 'o pai e o piloto'), f('👦🐶', 'o piloto e o Ezio'), f('👨🐶', 'o pai e o Ezio')], certo: 0 }, { txt: 'A nave e a lua.', ops: [f('🚀☀️', 'a nave e o sol'), f('🚢🌙', 'o navio e a lua'), f('🚀🌙', 'a nave e a lua')], certo: 2 }] },
-      { t: 'texto', final: true, intro: 'Piloto, o Silêncio está ouvindo. Leia para ele a mensagem da Lume.', dica: 'A mensagem é só para ele. Fique em silêncio e escute: hoje é ele quem lê para você.', frases: ['Oi, piloto! Eu sou a Lume.', 'A lua viu a sua nave.', 'O pai leu. O piloto ouviu.', 'O piloto leu. O pai ouviu.', 'A nave é sua.'] },
-      filme('festa', [['narrador', 'O Silêncio ouviu tudo, até o fim. E sorriu.'], ['narrador', 'O Ezio roncou bem alto. O Silêncio adorou.'], ['lume', 'O Silêncio vai morar aqui pertinho. Toda noite eu conto uma história para ele.'], ['lume', 'Obrigada, piloto. Obrigada, papai. Eu vou estar sempre aqui, no mesmo lugar.'], ['narrador', 'E as estrelas voltaram a conversar.']]),
-      filme('casa', [['narrador', 'Tchau, Saturno! Tchau, Marte! Tchau, Lua! Olhem: a nossa casa!'], ['narrador', 'Dormimos tantas vezes lá longe, e no quintal ainda é a mesma noite.'], ['narrador', 'Digam bem alto, os dois: boa noite, estrela!'], ['lume', 'Boa noite, piloto!']]),
-      { t: 'texto', onde: 'quintal', dica: 'Um último recado, e é para você.', frases: ['Oi, pai! Eu te amo.'] },
+      { t: 'texto', final: true, intro: 'Piloto, o Silêncio está ouvindo. Leia para ele a mensagem da Lume.', dica: 'Só o piloto vê a mensagem. Escute junto com o Silêncio: hoje é ele quem lê.', frases: ['Oi, piloto! Eu sou a Lume.', 'A lua viu a sua nave.', 'O pai leu. O piloto ouviu.', 'O piloto leu. O pai ouviu.', 'A nave é sua.'] },
+      filme('festa', [['narrador', 'O Silêncio ouviu tudo, até o fim. E sorriu.'], ['narrador', 'O Ezio roncou bem alto. O Silêncio adorou.'], ['lume', 'O Silêncio vai morar aqui pertinho. Toda noite eu conto uma história para ele.'], ['lume', 'Obrigada, piloto. Obrigada, papai. Boa viagem!'], ['narrador', 'E as estrelas voltaram a conversar.']]),
+      filme('casa', [['narrador', 'Tchau, Saturno! Tchau, Marte! Tchau, Lua! Olhem: a nossa casa!'], ['narrador', 'Dormimos tantas vezes lá longe, e no quintal ainda é a mesma noite.'], ['narrador', 'Digam bem alto, os dois: boa noite, estrela!'], ['narrador', 'Será que ela ouviu?', 3200], ['lume', 'Boa noite, piloto!', 900]]),
+      { t: 'texto', onde: 'quintal', dica: 'Um último recado, e é para você. Se ele ler “té”, está quase: a gente fala “ti”.', frases: ['Oi, pai! Eu te amo.'] },
       { t: 'fim', ultimo: true, elixir: 'No começo, o papai lia e o piloto ouvia. Agora o piloto lê, e o papai ouve.', casa: 'O jogo acabou, mas a leitura não. A cada livro que vocês lerem juntos, acendam uma estrela no menu. Ele já lê com 14 sons. Os próximos: b, r, j e z; depois c e g; por fim ch, lh e nh.' },
     ],
   },
@@ -254,6 +255,7 @@ export function agir(e, quem, acao, v, so = false) {
     case 'encher:soprou': return pode('pai') && (so ? e.filho : e.pai) ? roda(e, n) : e;
     case 'historia:pagina': return pode('pai') && Number.isInteger(v) && v >= 0 && Math.abs(v - e.passo) === 1 ? (v >= n ? passa(e) : { ...e, passo: v }) : e;
     case 'conversa:segue': case 'dormir:segue': return pode('pai') ? passa(e) : e;
+    case 'danca:segue': return passa(e);
     case 'escolher:escolheu': case 'ler:escolheu': return pode(quemFaz(c)) && Number.isInteger(v) && v >= 0 && v < 3 ? (v === c.rodadas[e.passo].certo ? roda(e, n) : errou(e, v)) : e;
     case 'contar:contou': return pode('filho') && Number.isInteger(v) && v > 0 && v < 13 ? (v === c.rodadas[e.passo].partes.length ? roda(e, n) : errou(e, v)) : e;
     case 'tracar:tracou': return pode('filho') && v === c.letras[e.passo] ? roda(e, n) : e;
