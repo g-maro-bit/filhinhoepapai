@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>O Navegador das Estrelas Falantes</title>
+<meta name="claude:search" content="Jogo 3D de história para tablet, para uma criança jogar com o pai. Uma estrelinha perde a voz e cai no quintal; um polvo mecânico e uma nave levam os dois até a Lua. A criança escuta a história lida em voz alta e descobre onde está a faísca da voz. Visual realista de noite, espaço e Lua.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#060a18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css?v=1">
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="quente"></div><div id="clarao"></div>
+<div id="ouvido" hidden><svg viewBox="0 0 24 24"><path d="M7 9a5 5 0 0 1 10 0c0 3.6-3.4 4.3-3.4 7.4A2.7 2.7 0 0 1 11 19c-1.3 0-2.2-.8-2.5-1.9M9.8 9.2a2.2 2.2 0 0 1 4.4 0c0 1.5-1.6 1.7-1.6 3.2"/></svg></div>
+<div id="toques" hidden></div>
+<div id="anel" hidden></div>
+<div id="seta" hidden><svg viewBox="0 0 60 60"><path d="M12 30h32M32 16l14 14-14 14"/></svg></div>
+<div id="conta"></div>
+<p id="legenda" hidden></p>
+<section id="papel" hidden></section>
+<button id="segurar" hidden aria-label="Segurar para partir"><svg viewBox="0 0 24 24"><path d="M12 2c3.5 2.6 5 6 5 9.5L19.5 15v3l-4-1.6h-7L4.5 18v-3L7 11.500C7 8 8.500 4.600 12 2zM12 8.200a1.900 1.900 0 1 0 0 3.800 1.900 1.900 0 0 0 0-3.800zM10 18.500h4L12 22z"/></svg><span id="segurar-t"></span></button>
+<button id="b-pausa" hidden aria-label="Pausa"><i></i><i></i></button>
+
+<main id="menu" hidden>
+  <h1>O Navegador das Estrelas Falantes</h1>
+  <div class="caixa">
+    <div id="inicio">
+      <div class="fila"><button class="p" id="b-pai">Sou o papai</button><button class="p" id="b-filho">Sou o piloto</button><button class="p s" id="b-so">Jogar sozinho</button></div>
+      <p id="so-aqui" class="dica" hidden>Nesta prévia só dá para jogar sozinho. O jogo com dois tablets funciona no site.</p>
+    </div>
+    <div id="codigo" hidden><div id="cod" class="cod"></div><button class="p s volta">Voltar</button></div>
+    <div id="entrada" hidden><div id="postos"></div><div id="teclas"></div><div class="fila"><button class="p s" id="b-apaga" aria-label="Apagar">⌫</button><button class="p s volta">Voltar</button></div></div>
+    <p id="aviso" hidden></p>
+  </div>
+</main>
+<div id="espera" class="cobre" hidden><p id="espera-t"></p><div id="espera-c" class="cod"></div></div>
+<div id="pausa" class="cobre" hidden><h2>Pausa</h2><button class="p" id="p-volta">Continuar</button><button class="p s" id="p-pula">Pular esta parte</button><button class="p s" id="p-novo">Recomeçar o capítulo</button><button class="p s" id="p-som">Som: ligado</button><button class="p s" id="p-sair">Sair para o menu</button></div>
+<div id="carregando"><p>Acendendo as estrelas</p><div><i id="barra"></i></div></div>
+<div id="erro" hidden></div>
+<script>
+function erroJogo(m) { var d = document.getElementById('erro'); if (window.__estrelasOk || !d.hidden) return; d.hidden = false; d.textContent = 'O jogo não abriu neste aparelho. Tente atualizar o navegador ou abrir no Chrome. Detalhe: ' + m; }
+(function () { var g = null; try { g = document.createElement('canvas').getContext('webgl2'); } catch (e) {} if (!g) erroJogo('sem gráficos 3D (WebGL 2)'); addEventListener('error', function (e) { erroJogo(e.message || 'arquivo não carregou'); }); addEventListener('unhandledrejection', function (e) { erroJogo(e.reason && e.reason.message || 'arquivo não carregou'); }); })();
+</script>
+<script src="../vendor/peerjs.min.js"></script>
+<script type="module" src="jogo.js?v=1"></script>
+</body>
+</html>

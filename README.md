@@ -8,6 +8,8 @@ Jogo 3D de navegador para dois: papai, filhinho e o Ezio sobem uma montanha junt
 
 **Jogo novo — Mar do Polvo:** https://g-maro-bit.github.io/filhinhoepapai/polvo/ (para 1 ou 2 jogadores: nade pelo recife, capture peixes, use turbo, tinta e camuflagem, solte um braço ou se esprema numa pedra para escapar dos predadores).
 
+**Protótipo — O Navegador das Estrelas Falantes:** pasta `estrelas/` (jogo de alfabetização, só o capítulo 1, para 1 ou 2 jogadores: o papai lê a história, e o filho escuta para descobrir onde está a faísca da voz da Lume). Testes: `npm run e2e:estrelas`.
+
 **Super Heróis de Blocos:** https://g-maro-bit.github.io/super-herois/ (três heróis numa cidade de blocos: voar, planar, super pulo e resgatar pessoas). Fica no repositório próprio `g-maro-bit/super-herois`; o endereço antigo aqui (`filhinhoepapai/super-herois/`) só redireciona para a versão mais nova de lá.
 
 ## Como jogar juntos (dois tablets)

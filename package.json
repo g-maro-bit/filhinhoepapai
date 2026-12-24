@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "e2e": "node tests/e2e.mjs",
-    "e2e:polvo": "node tests/e2e-polvo.mjs"
+    "e2e:polvo": "node tests/e2e-polvo.mjs",
+    "e2e:estrelas": "node tests/e2e-estrelas.mjs"
   }
 }
