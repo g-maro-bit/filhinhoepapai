@@ -1,7 +1,7 @@
 // Esculpe o Ezio (pug) e grava em dados/ezio.bin. Uso: node estrelas/gerar/ezio.mjs
 // O corpo é uma soma de formas arredondadas; a pele é a superfície dessa soma, com pesos para os ossos de ezio.js.
 import { writeFileSync } from 'node:fs';
-const DIR = new URL('../dados/ezio.bin', import.meta.url), C = .0062, MIN = [-.17, -.005, -.36], TAM = [56, 104, 122];
+const LEVE = process.argv[2] === 'leve', DIR = new URL(LEVE ? '../dados/ezio-leve.bin' : '../dados/ezio.bin', import.meta.url), C = LEVE ? .0098 : .0062, MIN = [-.17, -.005, -.36], TAM = [56, 104, 122].map((n) => Math.ceil(n * .0062 / C)); // "node ezio.mjs leve" faz a malha dos tablets mais simples
 const lim = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = lim((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const eli = (c, r) => (p) => { const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2], k = Math.hypot(x, y, z), g = Math.hypot(x / r[0], y / r[1], z / r[2]); return g < 1e-6 ? -Math.min(...r) : k * (k - 1) / g; };
 const cap = (a, b, ra, rb) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2; return (p) => { const h = lim(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / l, 0, 1); return Math.hypot(p[0] - a[0] - d[0] * h, p[1] - a[1] - d[1] * h, p[2] - a[2] - d[2] * h) - ra - (rb - ra) * h; }; };

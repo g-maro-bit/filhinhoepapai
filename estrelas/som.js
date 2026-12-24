@@ -4,7 +4,7 @@ export function ligar() {
   try { if (!A) { A = new (window.AudioContext || window.webkitAudioContext)(); SAI = A.createGain(); SAI.gain.value = .8; const c = A.createDynamicsCompressor(); SAI.connect(c); c.connect(A.destination); RUI = A.createBuffer(1, A.sampleRate * 3, A.sampleRate); const d = RUI.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } if (A.state !== 'running') A.resume(); } catch { /* sem som */ }
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* sem voz */ } // o iPad só libera a voz depois de um toque
 }
-export function usar(v) { ligado = v; if (A) SAI.gain.setTargetAtTime(v ? .8 : 0, A.currentTime, .05); if (!v) calar(); }
+export function usar(v) { ligado = v; if (A) SAI.gain.setTargetAtTime(v ? .8 : 0, A.currentTime, .05); if (!v && atual) { atual.u = null; atual.max = atual.t + 1.6 + atual.texto.length * .085; try { speechSynthesis.cancel(); } catch { /* */ } } }
 const env = (v, at, d, t = A.currentTime) => { const g = A.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(.0001, t + at + d); g.connect(SAI); return g; };
 function nota(f, v, d, { t = 0, tipo = 'sine', at = .01, f2 = 0 } = {}) { const n = A.currentTime + t, o = A.createOscillator(); o.type = tipo; o.frequency.setValueAtTime(f, n); if (f2) o.frequency.exponentialRampToValueAtTime(f2, n + at + d); o.connect(env(v, at, d, n)); o.start(n); o.stop(n + at + d + .05); }
 function sopro(v, d, f1, f2, { t = 0, at = .02, q = .8, tipo = 'bandpass' } = {}) { const n = A.currentTime + t, s = A.createBufferSource(), f = A.createBiquadFilter(); s.buffer = RUI; s.loop = true; f.type = tipo; f.Q.value = q; f.frequency.setValueAtTime(f1, n); f.frequency.exponentialRampToValueAtTime(f2, n + at + d); s.connect(f); f.connect(env(v, at, d, n)); s.start(n, Math.random() * 2); s.stop(n + at + d + .05); }
@@ -44,7 +44,7 @@ export function ambiente(k) {
 }
 
 // ---- vozes
-const JEITO = { narrador: [1, .92], lume: [1.85, 1.0], sussurro: [1.7, .8] }; let vozes = [], fila = [], atual = null, legenda = () => {};
+const JEITO = { narrador: [1, .92], lume: [1.85, 1.0], sussurro: [1.7, .8] }; let vozes = [], fila = [], atual = null, parado = false, legenda = () => {};
 const escolhe = () => { try { const t = speechSynthesis.getVoices().filter((v) => /^pt/i.test(v.lang)), nota = (v) => (/br/i.test(v.lang) ? 4 : 0) + (/natural|enhanced|premium|google|luciana|francisca/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0); vozes = t.sort((a, b) => nota(b) - nota(a)); } catch { vozes = []; } };
 if (typeof speechSynthesis !== 'undefined') { escolhe(); speechSynthesis.addEventListener?.('voiceschanged', escolhe); }
 export const temVoz = () => vozes.length > 0;
@@ -52,10 +52,12 @@ export const aoLegendar = (f) => { legenda = f; };
 export function calar() { const f = fila; fila = []; if (atual) f.unshift(atual); atual = null; for (const x of f) x.fim(false); try { speechSynthesis.cancel(); } catch { /* */ } legenda(null); }
 // diz uma fala; a promessa vale true quando ela termina e false se foi interrompida
 export function dizer(texto, quem = 'narrador', { mudo = false, antes } = {}) { return new Promise((fim) => { fila.push({ texto, quem, mudo, antes, fim, t: 0, max: 1.6 + texto.length * .085 }); if (!atual) prox(); }); }
+// na pausa a voz para de verdade; ao continuar, a fala volta do começo
+export function pausa(v) { if (parado === v) return; parado = v; if (v) { if (atual) { const a = atual; a.u = null; a.t = 0; atual = null; fila.unshift(a); } try { speechSynthesis.cancel(); } catch { /* */ } } else if (!atual) prox(); }
 function prox() {
-  atual = fila.shift() || null; if (!atual) return legenda(null); const a = atual; a.antes?.(); legenda(a);
+  if (parado) return; atual = fila.shift() || null; if (!atual) return legenda(null); const a = atual; a.antes?.(); legenda(a);
   if (a.mudo || !ligado || !temVoz()) return; // sem voz: só a legenda, pelo tempo de ler
-  try { const u = new SpeechSynthesisUtterance(a.texto.replace(/—/g, ',')); [u.pitch, u.rate] = JEITO[a.quem]; u.volume = a.quem === 'sussurro' ? .45 : 1; u.voice = vozes[0]; u.lang = vozes[0].lang; a.max = 4 + a.texto.length * .16; u.onend = () => { if (atual === a) acaba(); }; u.onerror = () => { a.max = Math.min(a.max, a.t + 1.2 + a.texto.length * .075); }; a.u = u; speechSynthesis.speak(u); } catch { a.max = 1.2 + a.texto.length * .075; }
+  try { const u = new SpeechSynthesisUtterance(a.texto.replace(/—/g, ',')); [u.pitch, u.rate] = JEITO[a.quem]; u.volume = a.quem === 'sussurro' ? .45 : 1; u.voice = vozes[0]; u.lang = vozes[0].lang; a.max = 4 + a.texto.length * .16; u.onend = () => { if (atual === a && a.u === u) acaba(); }; u.onerror = () => { if (a.u === u) a.max = Math.min(a.max, a.t + 1.2 + a.texto.length * .075); }; a.u = u; speechSynthesis.speak(u); } catch { a.max = 1.2 + a.texto.length * .075; }
 }
 function acaba() { const a = atual; atual = null; a.fim(true); if (!atual) prox(); }
 export function passoVoz(dt) { if (atual) { atual.t += dt; if (atual.t > atual.max) acaba(); } return atual?.quem || null; }

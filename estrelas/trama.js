@@ -249,7 +249,7 @@ export function agir(e, quem, acao, v, so = false) {
     case 'filme:filme': return pode('pai') && v === c.qual ? passa(e) : e;
     case 'bordo:pousar': return passa(e);
     case 'seq:toca': { if (!pode('filho') || typeof v !== 'string') return e; const a = c.rodadas[e.passo].alvo; if (a[e.k] !== v) return errou(e, v); return e.k + 1 < a.length ? { ...e, k: e.k + 1, ult: v } : roda(e, n); }
-    case 'montar:montou': { if (!pode('filho')) return e; const p = c.grupos[e.passo].pares, j = p.indexOf(v); if (j < 0) return typeof v === 'string' ? errou(e) : e; if (e.k & (1 << j)) return e; const k = e.k | (1 << j); return k === (1 << p.length) - 1 ? roda(e, n) : { ...e, k }; }
+    case 'montar:montou': { if (!pode('filho')) return e; const p = c.grupos[e.passo].pares, j = p.indexOf(v); if (j < 0) return typeof v === 'string' ? { ...errou(e), k: e.k } : e; if (e.k & (1 << j)) return e; const k = e.k | (1 << j); return k === (1 << p.length) - 1 ? roda(e, n) : { ...e, k }; }
     case 'encher:segura': return quem === (so ? 'filho' : 'pai') ? { ...e, [quem]: v === true } : e;
     case 'encher:soprou': return pode('pai') && (so ? e.filho : e.pai) ? roda(e, n) : e;
     case 'historia:pagina': return pode('pai') && Number.isInteger(v) && v >= 0 && Math.abs(v - e.passo) === 1 ? (v >= n ? passa(e) : { ...e, passo: v }) : e;

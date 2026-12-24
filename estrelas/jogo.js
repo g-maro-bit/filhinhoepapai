@@ -19,7 +19,7 @@ const dono = () => so || papel === 'pai', ligados = () => so || (sala && sala.co
 // ---- abrir
 const aqui = (u) => new URL(u, import.meta.url).href;
 const barra = (f) => { $('barra').style.width = f * 100 + '%'; };
-const [buf, terra, lua] = await Promise.all([fetch(aqui('dados/ezio.bin')).then((r) => { if (!r.ok) throw Error('ezio.bin'); return r.arrayBuffer(); }), ...['terra', 'lua'].map((n) => new THREE.TextureLoader().loadAsync(aqui(`dados/${n}.jpg`)))]); barra(.4);
+const [buf, terra, lua] = await Promise.all([fetch(aqui(leve ? 'dados/ezio-leve.bin' : 'dados/ezio.bin')).then((r) => { if (!r.ok) throw Error('ezio.bin'); return r.arrayBuffer(); }), ...['terra', 'lua'].map((n) => new THREE.TextureLoader().loadAsync(aqui(`dados/${n}.jpg`)))]); barra(.4);
 const palco = new Palco($('view'), { buf, tex: { terra, lua }, leve, evento, manual });
 for (const [i, k] of ['q', 'n'].entries()) { await new Promise((r) => setTimeout(r, 0)); palco.c(k); barra(.6 + i * .2); }
 palco.mostrar({ cena: 'menu' }); mostra('carregando', false); mostra('menu', true); window.__estrelasOk = true;
@@ -44,7 +44,7 @@ function evento(k, v) { // o que acontece no palco
 async function reler(g) { await S.dizer('Vamos escutar de novo.'); if (g !== geracao) return; await S.dizer(L.RELER[e.reler]); if (g === geracao) setTimeout(() => g === geracao && pede('releu'), manual ? 0 : 700); }
 
 // ---- estado: o tablet do papai (ou o jogo sozinho) decide
-function pede(acao, valor, quem = papel) { if (!e) return; if (!dono()) return sala?.send({ t: 'a', a: acao, v: valor }); const n = (e.cap ? T : L).agir(e, quem, acao, valor, so); if (n !== e) { recebe(n); sala?.send({ t: 'e', e: n }); } }
+function pede(acao, valor, quem = papel) { if (!e) return; if (!dono()) return sala?.send({ t: 'a', a: acao, v: valor, ...(e.cap ? { p: [e.cap, e.i, e.passo] } : {}) }); const n = (e.cap ? T : L).agir(e, quem, acao, valor, so); if (n !== e) { recebe(n); sala?.send({ t: 'e', e: n }); } }
 function recebe(n) { const a = e; e = n; if (n.cap) { const v3 = a?.cap ? a : null; if (!v3 || v3.cap !== n.cap || v3.i !== n.i || v3.passo !== n.passo) { geracao++; S.calar(); limpa(); if (dono()) guarda(); aula.entra(n, v3); } else { if (n.erro !== v3.erro || (n.k !== v3.k && T.cenaDe(n).t !== 'montar')) { geracao++; S.calar(); } aula.atualiza(n); } return; } if (a?.cap) aula.sai(); if (!a || a.cap || a.cena !== n.cena || a.passo !== n.passo || a.reler !== n.reler) entra(a); else if (a.pai !== n.pai || a.filho !== n.filho) painel(); }
 const limpa = () => { anel(null); seta(null); $('conta').textContent = ''; $('papel').classList.remove('largo'); };
 const SOM_DE = { quintal: 'noite', queda: 'noite', folhas: 'noite', nave: 'noite', voo: 'espaco', pouso: 'espaco', montar: 'lua', encher: 'lua', dormir: 'lua', historia: 'lua', conversa: 'lua', escolha: 'lua', caverna: 'gruta', final: 'festa', fim: 'festa' };
@@ -96,11 +96,12 @@ function painel() {
 const LUGAR = 'estrelas-viagem'; function memoria() { try { const m = JSON.parse(localStorage.getItem(LUGAR)) || {}; return { e: L.estadoOk(m.e) || T.estadoOk(m.e) ? m.e : null, feitos: Array.isArray(m.feitos) ? m.feitos.filter((n) => n > 0 && n <= T.ULTIMO) : [], livros: Number.isInteger(m.livros) && m.livros > 0 ? m.livros : 0 }; } catch { return { e: null, feitos: [], livros: 0 }; } }
 function anota(f) { try { const m = memoria(); f(m); localStorage.setItem(LUGAR, JSON.stringify(m)); } catch { /* sem memória */ } }
 function guarda() { const n = e.cap || 1, fim = e.cap ? T.cenaDe(e).t === 'fim' : e.cena === 'fim'; anota((m) => { if (fim && !m.feitos.includes(n)) m.feitos.push(n); m.e = fim ? (n < T.ULTIMO ? T.inicio(n + 1) : null) : e.cena === 'quintal' ? m.e : { ...e, pai: false, filho: false }; }); }
-function capitulo(n) { const x = n > 1 ? T.inicio(n) : L.novoEstado(); recebe(x); sala?.send({ t: 'e', e: x }); }
+function zera() { for (const k of ['n', 'm']) { const c = palco.cenas[k]; if (c) c.modo = c.chave = null; } if (e?.cap) { aula.sai(); e = null; } } // entra na cena como se fosse a primeira vez
+function capitulo(n) { const x = n > 1 ? T.inicio(n) : L.novoEstado(); zera(); recebe(x); sala?.send({ t: 'e', e: x, z: 1 }); }
 function parar() { sala?.send({ t: 'tchau' }); setTimeout(() => { sala?.close(); location.reload(); }, 400); }
 let retomar = null; const comeca = () => { const x = retomar; retomar = null; if (!x) return novo(); recebe(x); sala?.send({ t: 'e', e: x }); };
 const novo = () => capitulo(e?.cap || 1);
-const aula = criarAula({ S, palco, el, bt, pede, diz, mostra, $, manual, parar, capitulo, sair: () => { sala?.send({ t: 'tchau' }); setTimeout(() => { sala?.close(); location.reload(); }, 300); }, so: () => so, papel: () => papel, dono, envia: (m) => sala?.send(m) });
+const aula = criarAula({ S, palco, el, bt, pede, diz, mostra, $, manual, parar, capitulo, sair: () => { sala?.send({ t: 'tchau' }); setTimeout(() => { sala?.close(); location.reload(); }, 300); }, so: () => so, papel: () => papel, dono, parou: () => parou, envia: (m) => sala?.send(m) });
 function anel(v) { mostra('anel', !!v); if (v) { const n = $('anel'); n.style.left = (v.x + 1) * 50 + '%'; n.style.top = (1 - v.y) * 50 + '%'; n.style.setProperty('--k', v.k); } }
 function seta(a) { mostra('seta', a !== null && a !== undefined); if (a != null) $('seta').style.transform = `rotate(${-a}rad)`; }
 
@@ -124,14 +125,14 @@ function criar() {
   sala = createRoom({ fake: Q.has('fakenet'), onOpen: () => { if (codigo === c) aviso('Diga os três desenhos para o piloto, nesta ordem.'); },
     onJoin: (pid) => { if (filho && filho !== pid) sala.tirar(filho); filho = pid; mostra('menu', false); mostra('espera', false); if (!e) comeca(); else sala.send({ t: 'e', e }); },
     onLeave: (pid) => { if (pid !== filho) return; filho = null; if (e) { if (!e.cap && e.filho && e.cena === 'nave') recebe({ ...e, filho: false }); espera('O tablet do piloto se desligou. Ele pode entrar de novo com:'); } },
-    onMessage: (pid, m) => { if (pid !== filho || !m || typeof m !== 'object') return; if (m.t === 'a' && typeof m.a === 'string') pede(m.a, m.v, 'filho'); if (e?.cap) aula.recebe(m); if (m.t === 'olha' && L.luzOk(m) && e?.cena === 'quintal' && !e.passo) { palco.cenas.q.yaw = m.x * 2; palco.cenas.q.pit = m.y * 2; } },
+    onMessage: (pid, m) => { if (pid !== filho || !m || typeof m !== 'object') return; if (m.t === 'a' && typeof m.a === 'string' && (!e?.cap || !Array.isArray(m.p) || (m.p[0] === e.cap && m.p[1] === e.i && m.p[2] === e.passo))) pede(m.a, m.v, 'filho'); if (e?.cap) aula.recebe(m); if (m.t === 'olha' && L.luzOk(m) && e?.cena === 'quintal' && !e.passo) { palco.cenas.q.yaw = m.x * 2; palco.cenas.q.pit = m.y * 2; } },
     onError: (k) => { if (k === 'codigo-em-uso') { sala.close(); criar(); } else aviso(ERROS[k] || ERROS['sem-rede'], true); } }); sala.host(L.salaDe(codigo));
 }
 function entrar(cod) {
-  papel = 'filho'; so = false; codigo = cod; const s = createRoom({ fake: Q.has('fakenet'), onOpen: () => { tentou = 0; }, onMessage: (_, m) => { if (sala !== s || !m || typeof m !== 'object') return; if (m.t === 'e' && (L.estadoOk(m.e) || T.estadoOk(m.e))) { mostra('menu', false); mostra('espera', false); recebe(m.e); } if (m.t === 'luz' && L.luzOk(m)) palco.cenas.g?.aponta(m.x, m.y); if (e?.cap) aula.recebe(m); if (m.t === 'tchau') { sala = null; s.close(); location.reload(); } },
+  papel = 'filho'; so = false; codigo = cod; const s = createRoom({ fake: Q.has('fakenet'), onOpen: () => { tentou = 0; }, onMessage: (_, m) => { if (sala !== s || !m || typeof m !== 'object') return; if (m.t === 'e' && (L.estadoOk(m.e) || T.estadoOk(m.e))) { mostra('menu', false); mostra('espera', false); if (m.z) zera(); else if (voltou && e?.cap) { aula.sai(); e = null; } voltou = false; recebe(m.e); } if (m.t === 'luz' && L.luzOk(m)) palco.cenas.g?.aponta(m.x, m.y); if (e?.cap) aula.recebe(m); if (m.t === 'tchau') { sala = null; s.close(); location.reload(); } },
     onClose: () => { if (sala === s) volta(); }, onError: (k) => { if (sala !== s) return; if (e) return volta(); sala = null; s.close(); escolhidos.length = 0; desenha(); aviso(ERROS[k] || ERROS['sem-rede'], true); } }); sala = s; s.join(L.salaDe(cod));
 }
-function volta() { const v = sala; v?.close(); if (++tentou > 40) return location.reload(); espera('Procurando a nave do papai…'); setTimeout(() => { if (sala === v) entrar(codigo); }, manual ? 200 : 2500); }
+let voltou = false; function volta() { voltou = true; const v = sala; v?.close(); if (++tentou > 40) return location.reload(); espera('Procurando a nave do papai…'); setTimeout(() => { if (sala === v) entrar(codigo); }, manual ? 200 : 2500); }
 const desenhos = (c) => c.map((i) => el('span', {}, el('b', { textContent: L.DESENHOS[i][0] }), papel === 'pai' ? el('small', { textContent: L.DESENHOS[i][1] }) : ''));
 function espera(t) { S.calar(); $('espera-t').textContent = t; $('espera-c').replaceChildren(...desenhos(codigo)); mostra('espera', true); }
 
@@ -152,7 +153,7 @@ const instalado = () => ['fullscreen', 'standalone', 'minimal-ui'].some((m) => m
 mostra('b-instala', !window.PREVIA && !instalado()); addEventListener('appinstalled', () => { window.__instala = null; mostra('b-instala', false); mostra('instala-t', false); });
 $('b-instala').onclick = async () => { const c = window.__instala; if (!c) return mostra('instala-t', $('instala-t').hidden); window.__instala = null; c.prompt(); const r = await c.userChoice.catch(() => null); if (r?.outcome === 'accepted') mostra('b-instala', false); };
 // ---- pausa
-$('b-pausa').onclick = () => { parou = so; mostra('pausa', true); if (so) try { speechSynthesis.pause(); } catch { /* */ } }; const segue = () => { parou = false; mostra('pausa', false); try { speechSynthesis.resume(); } catch { /* */ } }; $('p-volta').onclick = segue; $('p-novo').onclick = () => { segue(); novo(); };
+$('b-pausa').onclick = () => { parou = so; mostra('pausa', true); if (so) S.pausa(true); }; const segue = () => { parou = false; mostra('pausa', false); S.pausa(false); }; $('p-volta').onclick = segue; $('p-novo').onclick = () => { segue(); novo(); };
 $('p-pula').onclick = () => { segue(); if (e.cap) { const n = e.i + 1 < T.CAPS[e.cap].cenas.length ? T.inicio(e.cap, e.i + 1) : e.cap < T.ULTIMO ? T.inicio(e.cap + 1) : null; if (n) { recebe(n); sala?.send({ t: 'e', e: n }); } return; } const i = L.CENAS.indexOf(e.cena); if (i < L.CENAS.length - 1) { const n = { ...L.novoEstado(), cena: L.CENAS[i + 1] }; recebe(n); sala?.send({ t: 'e', e: n }); } }; $('p-sair').onclick = () => { sala?.close(); location.reload(); }; let somOn = true; $('p-som').onclick = () => { somOn = !somOn; S.usar(somOn); $('p-som').textContent = somOn ? 'Som: ligado' : 'Som: desligado'; };
 
 // ---- relógio
@@ -167,4 +168,4 @@ function passo(dt) {
 for (const l in L.LUGARES) { const b = el('button', { onclick: () => pede('lugar', l) }); b.dataset.l = l; b.ariaLabel = l; $('toques').append(b); }
 let ant = 0; function quadro(t) { const d = (t - ant) / 1000; ant = t; if (d > 0 && d < .5) { passo(Math.min(.05, d)); palco.ritmo(d); } palco.pintar(); requestAnimationFrame(quadro); }
 addEventListener('resize', () => palco.janela()); document.addEventListener('visibilitychange', () => { if (!document.hidden) { ant = performance.now(); sala?.acordar?.(); } });
-if (manual) window.__estrelas = { palco, L, T, aula, cap(n, i, p = 0, k = 0) { recebe({ ...T.inicio(n, i), passo: p, k }); }, get e() { return e; }, pede, avancar(n) { for (let i = 0; i < n; i++) passo(1 / 30); }, pintar: () => palco.pintar(), vai(c, p = 0, r = null) { recebe({ ...L.novoEstado(), cena: c, passo: p, reler: r }); }, ligados }; else requestAnimationFrame(quadro);
+if (manual || Q.has('espia')) window.__estrelas = { palco, L, T, aula, cap(n, i, p = 0, k = 0) { recebe({ ...T.inicio(n, i), passo: p, k }); }, get e() { return e; }, pede, avancar(n) { for (let i = 0; i < n; i++) passo(1 / 30); }, pintar: () => palco.pintar(), vai(c, p = 0, r = null) { recebe({ ...L.novoEstado(), cena: c, passo: p, reler: r }); }, ligados }; if (!manual) requestAnimationFrame(quadro);

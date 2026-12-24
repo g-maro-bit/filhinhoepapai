@@ -3,7 +3,7 @@ import { THREE, V, fbm, mix, passo, tela, brilho, texBrilho } from './pecas.js';
 const cor = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 // c: cores de um polo ao outro; faixa: quanto as cores seguem as faixas; luz: planeta que brilha sozinho
 export const PELE = {
-  mercurio: { c: [0x6d5f55, 0xa28c78, 0x8a7666, 0xc0a98f], faixa: .1 }, venus: { c: [0xd8a45a, 0xf3dca8, 0xc98a40, 0xf0cf8e], faixa: .5 }, sol: { c: [0xff7a10, 0xffc040, 0xff9a20, 0xfff0a0], faixa: 0, luz: 1 }, marte: { c: [0xd07a48, 0xb4512a, 0x7d3218, 0xc96a3a, 0xa8451f], faixa: .25 },
+  mercurio: { c: [0x6d5f55, 0xa28c78, 0x8a7666, 0xc0a98f], faixa: .1 }, venus: { c: [0xd8a45a, 0xf3dca8, 0xc98a40, 0xf0cf8e, 0xe2b060], faixa: .7 }, sol: { c: [0xff7a10, 0xffc040, 0xff9a20, 0xfff0a0], faixa: 0, luz: 1 }, marte: { c: [0xd07a48, 0xb4512a, 0x7d3218, 0xc96a3a, 0xa8451f], faixa: .25 },
   jupiter: { c: [0x8f7a66, 0xd9c2a0, 0xa8683e, 0xf0e2c8, 0xb9794a, 0xe8d4b0, 0x9a6a48, 0xcdb596], faixa: 1 }, saturno: { c: [0xb89a68, 0xe9d3a0, 0xd2b478, 0xf2e3b8, 0xc8a868], faixa: 1, anel: 1 }, estrelas: { c: [0xcfe0ff, 0xfff2d0, 0xffffff], faixa: 0, luz: 1 },
 };
 const _pele = {};
@@ -29,7 +29,7 @@ export function ceuDe({ baixo, alto, nuvem = 0, cn = 0xffffff, estrelas = 0, sol
      if(st>0.){float g=exp(-max(0.,dist-st)*7.)*.22+exp(-max(0.,dist-st)*30.)*.8;c+=cs*g*luz;float dentro=smoothstep(st,st*.96,dist);c=mix(c,cs*vec3(1.,.86,.62)*(1.1+1.5*f3(v*34.+t*.12))*(1.25-.5*dist/max(st,.001)),dentro);}
      if(uE>0.){float e=est(v,95.,.962)*.9+est(v,190.,.965)*.45+est(v,46.,.988)*1.8;c+=uE*e*mix(vec3(.75,.85,1.),vec3(1.,.86,.7),h3(floor(v*60.)));}
      if(n>0.){vec2 q=v.xz/(abs(v.y)+.22);float w=f3(vec3(q*1.4+t*.012,t*.02));w=smoothstep(1.-n,1.-n+.42,w+.18);c=mix(c,cn*(.45+.75*f3(vec3(q*3.,2.)))*luz,w*smoothstep(-.02,.16,v.y));}
-     gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })); m.frustumCulled = false; m.renderOrder = -10; m.u = u; return m;
+     gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })); m.frustumCulled = false; m.renderOrder = 10; m.u = u; return m;
 }
 // O Silêncio: enorme, macio e tímido. Não assusta: só apaga o que está atrás dele
 export class Silencio {

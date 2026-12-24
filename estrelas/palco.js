@@ -12,11 +12,11 @@ const FAZ = { q: Quintal, e: Espaco, l: Lua, g: Gruta, n: Interior };
 export class Palco {
   constructor(tela, { buf, tex, leve, evento, manual }) {
     this.evento = evento; this.leve = leve; this.tex = tex; const r = this.r = new THREE.WebGLRenderer({ canvas: tela, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!manual }); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = !leve; r.shadowMap.type = THREE.PCFShadowMap; this.dpr = leve ? 1 : Math.min(devicePixelRatio || 1, 1.6); for (const k in tex) { tex[k].colorSpace = THREE.SRGBColorSpace; tex[k].anisotropy = 4; tex[k].wrapS = THREE.RepeatWrapping; }
-    carregarEzio(buf); this.env = reflexos(r); this.dentro = true; this.pessoa = 'filho'; this.olha = { x: 0, y: 0, p: 0, ay: 0, ap: 0 }; this.cam = new THREE.PerspectiveCamera(50, 1, .05, 2000); this.pc = V(0, 1.5, 4); this.ac = V(0, 2, -5); this.corte = true; this.nave = new Nave(this.env); this.lume = new Lume(); this.ezio = new Ezio({ env: this.env, camadas: leve ? 5 : 11 }); this.cab = new Cabine(this.env); this.comandos = new THREE.Group(); this.sozinho = true; this.falando = false; this.cenas = {}; this.capa = new THREE.PointLight(0xffe6c4, 0, 12, 1.5); this.gas = 0; this.clarao = 0; this.quente = 0; this.exposicao = 1; this.lento = 0; this.janela();
+    carregarEzio(buf); this.env = reflexos(r); this.dentro = true; this.pessoa = 'filho'; this.olha = { x: 0, y: 0, p: 0, ay: 0, ap: 0 }; this.cam = new THREE.PerspectiveCamera(50, 1, .05, 2000); this.pc = V(0, 1.5, 4); this.ac = V(0, 2, -5); this.corte = true; this.nave = new Nave(this.env); this.lume = new Lume(); this.ezio = new Ezio({ env: this.env, camadas: leve ? 3 : 11 }); this.cab = new Cabine(this.env); this.comandos = new THREE.Group(); this.sozinho = true; this.falando = false; this.cenas = {}; this.capa = new THREE.PointLight(0xffe6c4, 0, 12, 1.5); this.gas = 0; this.clarao = 0; this.quente = 0; this.exposicao = 1; this.lento = 0; this.janela();
   }
   c(k) { return this.cenas[k] ||= new FAZ[k](this); }
   // capítulos 2 a 8: guarda só o planeta de agora, para não encher a memória do tablet
-  solta(k) { const n = this.cenas[k]; if (!n || this.at === n) return; const s = n.s; for (const o of [this.nave.g, this.lume.g, this.ezio.g, this.cab.g, this.capa]) s.remove(o); s.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); o.shadow?.map?.dispose(); }); delete this.cenas[k]; }
+  solta(k) { const n = this.cenas[k]; if (!n || this.at === n) return; const s = n.s; for (const o of [this.nave.g, this.lume.g, this.ezio.g, this.cab.g, this.capa, ...(this.reserva || [])]) s.remove(o); s.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); o.shadow?.map?.dispose(); }); delete this.cenas[k]; }
   mundo(nome) { if (this.cenas.m?.nome !== nome) { if (this.at === this.cenas.m) this.at = null; this.solta('m'); this.cenas.m = new Mundo(this, nome); } return this.cenas.m; }
   viagem(e) {
     const c = cenaDe(e), cap = CAPS[e.cap], n = quantas(c), chave = e.cap + '.' + e.i; this.cena = chave; this.sopra = false; const escuro = !!c.mudo, op = { e, c, chave, cap: e.cap, mundo: cap.mundo, prog: (e.i + (c.t === 'historia' ? 0 : e.passo / n)) / (cap.cenas.length - 1), escuro, qual: c.qual };
@@ -36,7 +36,7 @@ export class Palco {
   }
   // k = 0: vai direto; maior = segue mais rápido
   camera(p, a, k) { if (this.corte || !k) { this.pc.copy(p); this.ac.copy(a); this.corte = false; } else { const f = 1 - Math.exp(-this.dt * k); this.pc.lerp(p, f); this.ac.lerp(a, f); } this.cam.position.copy(this.pc); this.cam.lookAt(this.ac); this.cam.updateMatrixWorld(); }
-  ir(k, modo, op) { const n = this.c(k); n.s.add(this.capa); if (this.at !== n) { this.at = n; this.corte = true; } const E = this.ezio; E.oculos.visible = E.arfa = E.feliz = false; E.giro = E.tomba = E.olha = 0; E.solto = undefined; E.g.scale.setScalar(1.5); this.lume.g.scale.setScalar(1); this.lume.olho = null; this.lume.fala = 0; this.clarao = this.quente = 0; if (this.cena0 !== this.cena) { this.cena0 = this.cena; Object.assign(this.olha, { y: 0, p: 0, ay: 0, ap: 0 }); } n.entra(modo, op); }
+  ir(k, modo, op) { const n = this.c(k); n.s.add(this.capa); if (this.at !== n) { if (n === this.cenas.n || n === this.cenas.m) n.modo = n.chave = null; this.at = n; this.corte = true; } const E = this.ezio; E.oculos.visible = E.arfa = E.feliz = false; E.giro = E.tomba = E.olha = 0; E.solto = undefined; E.g.scale.setScalar(1.5); this.lume.g.scale.setScalar(1); this.lume.olho = null; this.lume.fala = 0; this.clarao = this.quente = 0; if (this.cena0 !== this.cena) { this.cena0 = this.cena; Object.assign(this.olha, { y: 0, p: 0, ay: 0, ap: 0 }); } n.entra(modo, op); }
   mostrar(e) { // estado do jogo -> cena
     if (e.cap) return this.viagem(e);
     const p = e.passo, op = { cena: e.cena, p }; this.cena = e.cena; this.armada = e.cena === 'encher' && p === 3;
@@ -54,7 +54,9 @@ export class Palco {
     this.dt = dt; if (!this.at) return; this.eus = false; this.at.passo(dt); this.capa.intensity = this.eus && !this.cab.g.visible ? 9 : 0; const mais = this.cab.g.visible ? 13 : this.eus ? 7 : 0; if (mais !== this.mais) { this.mais = mais; this.janela(); } if (this.at === this.cenas.q && this.at.modo === 'decola' && this.at.t > 4.2) this.ir('e', 'voo'); if (this.casa) { this.casaT += dt; if (this.casaT > 6 && !this.falando) { const q = this.casa; this.casa = null; this.evento('filme', q); } } if (this.fimAte && this.at === this.cenas.e && this.at.t > this.fimAte) { this.fimAte = 0; this.evento('filme', 'final'); }
     if (this.lume.g.visible) this.lume.passo(dt, this.cam); if (this.ezio.g.visible) this.ezio.passo(dt);
   }
-  pintar() { if (this.at) { this.r.toneMappingExposure = this.exposicao; this.r.render(this.at.s, this.cam); } }
+  // o número de luzes fica sempre igual: se mudasse, o tablet teria de refazer todos os materiais no meio da cena
+  luzes() { const n = this.at; if (n !== this.cenas.n && n !== this.cenas.m) return; this.reserva ||= Array.from({ length: 5 }, () => new THREE.PointLight(0x000000, 0, 1)); let k = 0; n.s.traverseVisible((o) => { if (o.isPointLight && !o.reserva) k++; }); this.reserva.forEach((l, i) => { l.reserva = true; if (l.parent !== n.s) n.s.add(l); l.visible = k + i < 5; }); }
+  pintar() { if (this.at) { this.luzes(); this.r.toneMappingExposure = this.exposicao; this.r.render(this.at.s, this.cam); } }
   ritmo(dt) { // tablet lento: desenha com menos pontos
     this.lento = dt > .038 ? this.lento + dt : Math.max(0, this.lento - dt * .5); if (this.lento > 4 && this.dpr > .75) { this.dpr = Math.max(.75, this.dpr - .25); this.lento = 0; this.janela(); }
   }
