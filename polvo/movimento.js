@@ -30,8 +30,8 @@ function passoVoo(c, dt, mundo) {
 }
 export function passoCorpo(c, quer, dt, mundo) {
   if (c.voo) return passoVoo(c, dt, mundo);
-  c.tempo += dt; const mag = Math.min(1, quer.length()), vmax = 4.0 + 1.6 * c.s, viz = c.viz = mundo.vizinhos(c.p.x, c.p.z), alto = c.d = mundo.campo(viz, c.p.x, c.p.y, c.p.z), pir = mundo.pirata ? mundo.pirata.dist(c.p.x, c.p.y, c.p.z) : 99, bordo = c.p.y > -.18 && pir < (c.bordo ? 1.3 : .9) * c.s, ar = bordo || c.p.y > -.18 && mundo.alt(c.p.x, c.p.z) > -.5;
-  if (c.bordo && !bordo && c.p.y > .3) { voar(c, _d.copy(c.v)); return passoVoo(c, dt, mundo); } c.ar = ar; c.bordo = bordo; // a bordo do navio pirata: fora d'água, mas as ventosas seguram até na parede
+  c.tempo += dt; const mag = Math.min(1, quer.length()), vmax = 4.0 + 1.6 * c.s, viz = c.viz = mundo.vizinhos(c.p.x, c.p.z), alto = c.d = mundo.campo(viz, c.p.x, c.p.y, c.p.z), noBarco = mundo.barco ? mundo.barco.dist(c.p.x, c.p.y, c.p.z) : 99, pir = Math.min(noBarco, mundo.pirata ? mundo.pirata.dist(c.p.x, c.p.y, c.p.z) : 99), bordo = c.p.y > -.18 && pir < (c.bordo ? 1.3 : .9) * c.s, ar = bordo || c.p.y > -.18 && mundo.alt(c.p.x, c.p.z) > -.5;
+  if (c.bordo && !bordo && c.p.y > .3) { voar(c, _d.copy(c.v)); return passoVoo(c, dt, mundo); } c.ar = ar; c.bordo = bordo; c.noBarco = bordo && noBarco <= pir; // a bordo do navio pirata: fora d'água, mas as ventosas seguram até na parede
   if (c.turbo >= 0) { // turbo: abre, contrai tudo de uma vez e dispara
     const a = c.turbo; c.turbo += dt; if (a < TURBO.prepara) c.v.addScaledVector(c.dirTurbo, -3 * dt); else if (a < TURBO.prepara + TURBO.fecha) c.v.addScaledVector(c.dirTurbo, (10.5 + 5 * c.s) / TURBO.fecha * dt);
     if (mag > .1 && a > .4) { const l = c.v.length(); _d.copy(quer).normalize(); c.v.addScaledVector(_d, 5 * dt).setLength(l); }

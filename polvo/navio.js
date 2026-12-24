@@ -12,13 +12,15 @@ export function meia(x, y) { const h = lim(y / 8.2, 0, 1); let b = BM; if (x > 1
 // rombos: x, y, z, raio
 const FUROS = [[11, 3.4, 6.2, 2.7], [24.5, 4.6, -5.2, 2.3], [33, 6.4, 3.8, 2.1], [-9, 5.6, 6.2, 2.3], [-12, 2.4, -6.2, 2.2], [2.5, 9.9, 4.4, 1.7], [1.2, 14.5, -1.6, 1.8], [-3, 12.6, 2.9, 1.5], [17.9, 6.6, -3.6, 1.6], [6.3, TW, 3.6, 1.5], [22.6, TW, 4.2, 1.3], [16.6, 8.5, 4.3, 1.4], [-8.5, 10.9, 1.9, 1.3], [35, 11.3, -1.4, 1.1], [29, 9.8, -3.2, 1.1], [2, 6.3, -6.2, 2.1], [14.5, 6.3, -6.2, 2.1]];
 const FUROS_POPA = [[-26, 6.6, 6.2, 2.3], [-31, 4.2, 5.0, 2.1], [-24, 8.3, 2.5, 1.6], [-32.5, 11.3, .8, 1.3]];
+export const popaTombada = () => new Matrix4().makeTranslation(-22.5, 5.9, 1.2).multiply(new Matrix4().makeRotationY(.20)).multiply(new Matrix4().makeRotationX(-1.32)).multiply(new Matrix4().makeTranslation(19, -5, 0));
 export class Navio {
-  constructor(chao, sem = 1940) {
-    this.r = rng(sem); this.T = new Matrix4(); this.furos = FUROS; this.corte = (x, y, z) => x - CX - 1.5 * vnoise(y * .55, z * .5, 3) - .6 * vnoise(y * 1.9, z * 1.7, 8);
+  // inteiro: consertado, sem rombos e com a popa no lugar
+  constructor(chao, sem = 1940, { inteiro = false } = {}) {
+    this.inteiro = inteiro; this.solto = false; this.r = rng(sem); this.T = new Matrix4(); this.furos = inteiro ? [] : FUROS; this.corte = inteiro ? () => 3 : (x, y, z) => x - CX - 1.5 * vnoise(y * .55, z * .5, 3) - .6 * vnoise(y * 1.9, z * 1.7, 8);
     this.pos = []; this.nor = []; this.cor = []; this.falta = []; this.idx = []; this.tri = []; this.pecas = []; this.sol = []; this.celas = [];
     this.o = V(ONDE.x, chao - 1.0, ONDE.z); this.q = new Quaternion().setFromEuler(new Euler(ONDE.inclina, ONDE.a, ONDE.proa, 'YXZ')); this.mat = new Matrix4().compose(this.o, this.q, V(ESC, ESC, ESC)); this.e = this.mat.elements;
-    this.passagens = []; this.#frente(); this.#marcar('frente'); this.furos = FUROS_POPA; this.corte = (x, y, z) => CP - x - 1.5 * vnoise(y * .55, z * .5, 5) - .6 * vnoise(y * 1.9, z * 1.7, 2);
-    this.T = new Matrix4().makeTranslation(-22.5, 5.9, 1.2).multiply(new Matrix4().makeRotationY(.20)).multiply(new Matrix4().makeRotationX(-1.32)).multiply(new Matrix4().makeTranslation(19, -5, 0)); this.#popa(); this.#marcar('popa'); this.T = new Matrix4(); this.#emVolta(); this.#campo(); this.#luzes();
+    this.passagens = []; this.#frente(); this.#marcar('frente'); this.meio = [this.pos.length / 3, this.idx.length, this.pecas.length]; this.furos = inteiro ? [] : FUROS_POPA; this.corte = inteiro ? () => 3 : (x, y, z) => CP - x - 1.5 * vnoise(y * .55, z * .5, 5) - .6 * vnoise(y * 1.9, z * 1.7, 2);
+    this.T = inteiro ? new Matrix4() : popaTombada(); this.#popa(); this.#marcar('popa'); this.T = new Matrix4(); if (!inteiro) this.#emVolta(); this.#campo(); this.#luzes();
   }
   // ---- peças de montar
   em(x, y, z, ry, f, rz = 0, rx = 0) { const a = this.T; this.T = a.clone().multiply(new Matrix4().compose(V(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, rz, 'YXZ')), V(1, 1, 1))); f(); this.T = a; }
@@ -39,7 +41,7 @@ export class Navio {
   #marcar(nome) { for (const [x, y, z, R] of this.furos) if (R >= 2) { const s = Math.sign(z), m = meia(x, y); this.passagens.push([nome + ' ' + x, ...[m + 2.6, Math.max(.8, m - 2.4)].map((w) => V(x, y, s * w).applyMatrix4(this.T).toArray())]); } }
   // ---- casco e conveses
   #casco(x0, x1, borda) {
-    for (const s of [1, -1]) this.chapa((u, v) => { const t = borda(u), y = v / 9 * t; return [u, y, s * meia(u, y)]; }, [x0, x1], [.36, 9], { cor: (p) => p.y < 4.2 && this.furos === FUROS ? FUNDO : TINTA, passo: .8 });
+    for (const s of [1, -1]) this.chapa((u, v) => { const t = borda(u), y = v / 9 * t; return [u, y, s * meia(u, y)]; }, [x0, x1], [.36, 9], { cor: (p) => p.y < 4.2 && (this.furos === FUROS || this.inteiro) ? FUNDO : TINTA, passo: .8 });
     for (let x = Math.ceil(x0 / 1.6) * 1.6; x < x1 - .8; x += 1.6) for (const s of [1, -1]) { let ant = null; for (let y = .6; y < conves(x) - .1; y += .85) { const z = s * (Math.min(meia(x - .8, Math.max(0, y - .3)), meia(x + .8, Math.max(0, y - .3))) - .20), fora = this.corte(x, y, z) < -.5 || this.furos.some((h) => Math.hypot(x - h[0], y - h[1], z - h[2]) < h[3] - .45), p = [x, y, z]; if (ant && !fora && Math.abs(z) > .5) this.cano(ant, p, .07, ACO, { lados: 4, sol: false }); ant = fora ? null : p; } } // cavernas: as costelas do casco
   }
   #piso(y, x0, x1, ab, cor = TINTA) { this.chapa((u, v) => { const h = typeof y === 'function' ? y(u) : y; return [u, h, lim(v, -meia(u, h), meia(u, h))]; }, [x0, x1], [-BM, BM], { ab, cor }); }
@@ -130,9 +132,9 @@ export class Navio {
     for (const s of [1, -1]) this.em(-11.5, A, s * 4.5, s * .25, () => { this.cano([0, 0, 0], [0, 1.5, 0], .22, TINTA, { lados: 10 }); this.cano([0, 1.5, 0], [.45, 1.95, 0], .22, TINTA, { r2: .5, oco: true, lados: 12, sol: false }); }); // respiros
   }
   #popa() {
-    const C = conves; this.#casco(-39, CP, (x) => C(x) + .85); this.#piso(C, -38.8, CP, [[-27, -21, -2.4, 2.4]]); this.#piso(TW, -33, CP, [[-27, -21, -2.4, 2.4]]); this.#antepara(-29, .5, C(-29), [[-1.2, 1.2, 5.0, 7.4], [1.2, 3.2, 1.6, 4]]);
+    const C = conves, CP = this.inteiro ? CX : -19; this.#casco(-39, CP, (x) => C(x) + .85); this.#piso(C, -38.8, CP, [[-27, -21, -2.4, 2.4]]); this.#piso(TW, -33, CP, [[-27, -21, -2.4, 2.4]]); this.#antepara(-29, .5, C(-29), [[-1.2, 1.2, 5.0, 7.4], [1.2, 3.2, 1.6, 4]]);
     this.#bracola(-27, -21, -2.4, 2.4, C(-24)); const A = C(-32); this.#sala(-36, -29.5, -2.9, 2.9, A, A + 2.6, { cor: BRANCO, proa: [[-2, 0, A + .1, A + 2.3]], bom: [[-34, -33, A + 1.2, A + 2]], bor: [[-32, -31, A + 1.2, A + 2]] });
-    this.em(-33.6, A + 2.65, 0, 2.9, () => { this.cano([0, 0, 0], [0, .9, 0], .5, ACO, { r2: .32, lados: 12 }); this.caixa(.1, 1.1, 0, .6, .26, .28); this.cano([.4, 1.2, 0], [3.2, 1.75, 0], .15, ACO, { r2: .10, lados: 10 }); this.chapa((u, v) => [.55, v, u], [-.8, .8], [.55, 1.9], { furos: false, ab: [[-.2, .2, 1.0, 1.5]] }); });
+    if (!this.inteiro) this.em(-33.6, A + 2.65, 0, 2.9, () => { this.cano([0, 0, 0], [0, .9, 0], .5, ACO, { r2: .32, lados: 12 }); this.caixa(.1, 1.1, 0, .6, .26, .28); this.cano([.4, 1.2, 0], [3.2, 1.75, 0], .15, ACO, { r2: .10, lados: 10 }); this.chapa((u, v) => [.55, v, u], [-.8, .8], [.55, 1.9], { furos: false, ab: [[-.2, .2, 1.0, 1.5]] }); });
     this.cano([-36, 2.4, 0], [-38.1, 2.4, 0], .24, ACO); this.bola(-38.15, 2.4, 0, .42, LATAO, { m: 1, sol: true }); for (let k = 0; k < 4; k++) { const a = k * 1.5708 + .4; this.em(-37.95, 2.4, 0, 0, () => { this.chapa((u, v) => { const w = .55 * Math.sin(Math.PI * Math.min(1, v * .9 + .1)) ** .6 * u, t = .7 - .35 * v, R = .35 + 1.75 * v; return [w * Math.sin(t) * 1, R, w * Math.cos(t)]; }, [-1, 1], [0, 1], { furos: false, cor: [.45, .30, .12], passo: .25 }); }, 0, a); } // hélice
     this.chapa((u, v) => [u, v, 0], [-40.2, -38.7], [.6, 6.2], { furos: false }); this.cano([-38.7, .5, 0], [-38.7, 8, 0], .13); this.#grade([[-38.4, C(-38), 1.6], [-36, C(-36), 3.4], [-30, C(-30), 5.4]]); this.#grade([[-38.4, C(-38), -1.6], [-36, C(-36), -3.4], [-30, C(-30), -5.4]]);
   }
@@ -160,13 +162,15 @@ export class Navio {
   // ponto no espaço do navio
   d(x, y, z) { const c = this.c, nz = this.nz, sx = this.ny * nz, u = (x - this.x0) / c, v = (y - this.y0) / c, w = (z - this.z0) / c; if (u < 0 || v < 0 || w < 0 || u >= this.nx - 1 || v >= this.ny - 1 || w >= nz - 1) return 9; const i = u | 0, j = v | 0, k = w | 0, a = u - i, b = v - j, e = w - k, g = this.g, q = i * sx + j * nz + k, f = (o) => (g[o] * (1 - b) + g[o + nz] * b) * (1 - e) + (g[o + 1] * (1 - b) + g[o + nz + 1] * b) * e; return (f(q) * (1 - a) + f(q + sx) * a) * .02; }
   dist(x, y, z) { const e = this.e, a = x - e[12], b = y - e[13], c = z - e[14]; if (a * a + c * c > 5100) return 9; const k = 1 / (ESC * ESC), d = this.d((a * e[0] + b * e[1] + c * e[2]) * k, (a * e[4] + b * e[5] + c * e[6]) * k, (a * e[8] + b * e[9] + c * e[10]) * k); return d > 8 ? 9 : d * ESC; }
-  topo(x, z) { const n = this.nt, a = Math.round(x - this.o.x + n / 2), b = Math.round(z - this.o.z + n / 2); return a < 0 || b < 0 || a >= n || b >= n ? -1e9 : this.t[b * n + a]; }
-  largo(x, z) { const n = this.nt, u = x - this.o.x + n / 2, v = z - this.o.z + n / 2, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return -1e9; const a = u - i, b = v - j, t = this.tl, q = j * n + i; return (t[q] * (1 - a) + t[q + 1] * a) * (1 - b) + (t[q + n] * (1 - a) + t[q + n + 1] * a) * b; }
+  // consertado e navegando: as paredes vão junto com o barco, e ele deixa de contar como fundo do mar
+  mover(m) { this.solto = true; this.mat.copy(m); this.o.setFromMatrixPosition(m); }
+  topo(x, z) { if (this.solto) return -1e9; const n = this.nt, a = Math.round(x - this.o.x + n / 2), b = Math.round(z - this.o.z + n / 2); return a < 0 || b < 0 || a >= n || b >= n ? -1e9 : this.t[b * n + a]; }
+  largo(x, z) { if (this.solto) return -1e9; const n = this.nt, u = x - this.o.x + n / 2, v = z - this.o.z + n / 2, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return -1e9; const a = u - i, b = v - j, t = this.tl, q = j * n + i; return (t[q] * (1 - a) + t[q + 1] * a) * (1 - b) + (t[q + n] * (1 - a) + t[q + n + 1] * a) * b; }
   colide(o, r, v) { for (let k = 0; k < 2; k++) { const d = this.dist(o.x, o.y, o.z); if (d >= r) return; const h = .16, x = this.dist(o.x + h, o.y, o.z) - this.dist(o.x - h, o.y, o.z), y = this.dist(o.x, o.y + h, o.z) - this.dist(o.x, o.y - h, o.z), z = this.dist(o.x, o.y, o.z + h) - this.dist(o.x, o.y, o.z - h), l = Math.hypot(x, y, z); if (l < 1e-4) return; const f = Math.min(r - d, .5) / l; o.x += x * f; o.y += y * f; o.z += z * f; if (v) { const n = (v.x * x + v.y * y + v.z * z) / l; if (n < 0) { v.x -= x / l * n; v.y -= y / l * n; v.z -= z / l * n; } } } }
   // quanto de céu se vê dali: 1 lá fora, perto de 0 nos porões
   luz(x, y, z, nx, ny, nz) { x += nx * .35; y += ny * .35; z += nz * .35; let s = 0; for (const [a, b, c, w] of CEU) { let t = .1, ok = 1; while (t < 13) { const d = this.d(x + a * t, y + b * t, z + c * t); if (d < .06) { ok = 0; break; } if (d > 8) break; t += Math.max(.35, d * .9); } s += ok * w; } return s; }
   #luzes() { const n = this.pos.length / 3, p = this.pos, m = this.nor, L = this.lum = new Float32Array(n); for (let i = 0; i < n; i++) L[i] = this.falta[i] < -.4 ? .5 : this.luz(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], m[i * 3], m[i * 3 + 1], m[i * 3 + 2]); }
-  dentro(x, z, fu = 0, fv = 0) { const c = Math.cos(ONDE.a), s = Math.sin(ONDE.a), dx = x - ONDE.x, dz = z - ONDE.z; return Math.abs(dx * c - dz * s + 3 * ESC) < 45 * ESC + fu && Math.abs(dx * s + dz * c) < 12 * ESC + fv; }
+  dentro(x, z, fu = 0, fv = 0) { if (this.solto) return false; const c = Math.cos(ONDE.a), s = Math.sin(ONDE.a), dx = x - ONDE.x, dz = z - ONDE.z; return Math.abs(dx * c - dz * s + 3 * ESC) < 45 * ESC + fu && Math.abs(dx * s + dz * c) < 12 * ESC + fv; }
   mundoDe(x, y, z, o = V()) { return o.set(x, y, z).applyMatrix4(this.mat); }
   // corais, esponjas e cracas presos nas chapas
   vida() {
