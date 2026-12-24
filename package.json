@@ -6,6 +6,8 @@
     "test": "node --test tests/*.test.js",
     "e2e": "node tests/e2e.mjs",
     "e2e:polvo": "node tests/e2e-polvo.mjs",
-    "e2e:estrelas": "node tests/e2e-estrelas.mjs"
+    "e2e:estrelas": "node tests/e2e-estrelas.mjs",
+    "e2e:estrelas:caps": "node tests/e2e-estrelas-caps.mjs",
+    "e2e:estrelas:tempo": "node tests/e2e-estrelas-tempo.mjs"
   }
 }
