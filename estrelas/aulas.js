@@ -25,7 +25,7 @@ export function rodadaBau(cap) { // o baú sorteia brincadeiras das etapas que e
 }
 
 export function criarAula(X) {
-  const { S, palco, el, bt, diz, $, manual } = X, TOQUES = ['escolheu', 'segue', 'pagina', 'contou', 'leu', 'denovo', 'toca'], pede = (a, v) => { if (!manual && TOQUES.includes(a) && performance.now() < trava) return; X.pede(a, v); }, NS = 'http://www.w3.org/2000/svg'; let trava = 0, avisou = false, e = null, g = 0, segT = 0, bombou = 0, bat = 0, falou = false, pi = null, bau = null, radT = 0, mandT = 0, livro = null, desenho = null, ultima = '';
+  const { S, palco, el, bt, diz, $, manual } = X, TOQUES = ['escolheu', 'segue', 'pagina', 'contou', 'leu', 'denovo', 'toca'], pede = (a, v) => { if (TOQUES.includes(a) && X.cedo()) return; X.pede(a, v); }, NS = 'http://www.w3.org/2000/svg'; let avisou = false, e = null, g = 0, segT = 0, bombou = 0, bat = 0, falou = false, pi = null, bau = null, radT = 0, mandT = 0, livro = null, desenho = null, ultima = '';
   const so = () => X.so(), pai = () => X.papel() === 'pai' && !X.so(), filho = () => X.papel() === 'filho', c = () => T.cenaDe(e), dorme = (ms) => new Promise((r) => setTimeout(r, ms)), espera = async (ms) => { await dorme(manual ? 0 : ms); while (X.parou()) await dorme(200); };
   const fala = async (t, quem = 'narrador') => { const q = g; return await diz(quem, t) && q === g; };
   const icone = (t, f, k = '', rot = '') => { const b = el('button', { className: 'ic ' + k, onclick: () => { S.som('toque'); f(); } }, t); b.ariaLabel = rot; return b; };
@@ -54,14 +54,14 @@ export function criarAula(X) {
 
   // ---- entrar numa cena ou num passo novo
   function entra(novo, antes) {
-    e = novo; g++; trava = performance.now() + 450; palco.pessoa = X.papel() || 'filho'; segT = bombou = bat = 0; falou = false; desenho = null; const k = c(), cenaNova = !antes || antes.cap !== e.cap || antes.i !== e.i; if (cenaNova) { avisou = false; bau = pi = livro = null; $('livro').hidden = true; } palco.sozinho = so(); palco.falando = k.t === 'filme'; palco.sopra = false; palco.cheia = k.t === 'encher' ? (k.objeto === 'barraca' ? e.passo / T.quantas(k) : 0) : 1;
+    e = novo; g++; X.toque.novo = true; palco.pessoa = X.papel() || 'filho'; segT = bombou = bat = 0; falou = false; desenho = null; const k = c(), cenaNova = !antes || antes.cap !== e.cap || antes.i !== e.i; if (cenaNova) { avisou = false; bau = pi = livro = null; $('livro').hidden = true; } palco.sozinho = so(); palco.falando = k.t === 'filme'; palco.sopra = false; palco.cheia = k.t === 'encher' ? (k.objeto === 'barraca' ? e.passo / T.quantas(k) : 0) : 1;
     if (antes && !cenaNova && e.passo > antes.passo && k.t !== 'historia') { S.som('certo'); palco.at?.acertou?.(); } if (cenaNova && antes && !['filme', 'bordo', 'historia', 'conversa', 'dormir', 'fim'].includes(T.cenaDe(antes)?.t || 'fim') && antes.cap === e.cap) S.som('certo'); if (antes && !cenaNova && e.erro > antes.erro && k.t !== 'montar') { S.som('quase'); palco.at?.errou?.(e.ult); }
     if (k.t === 'seq') { const a = k.rodadas[e.passo].alvo; if (e.ult && !e.erro) brilha(e.ult); if (e.erro > 1) setTimeout(() => { if (e && c() === k) brilha(a[0], true); }, 1200); }
     palco.mostrar(e); S.ambiente(k.t === 'bordo' || k.onde === 'cabine' ? 'nave' : k.onde === 'quintal' || k.qual === 'casa' ? 'noite' : k.mudo ? 'gruta' : k.qual === 'festa' || k.t === 'fim' ? 'festa' : T.CAPS[e.cap].mundo); document.body.className = `v3 ${X.papel()} ${so() ? 'so' : 'dupla'} t-${k.t}${k.mudo ? ' mudo' : ''}`; if (k.qual === 'casa') filmeFalas(); painel(); narra();
   }
   const SOM_COM = { alavanca: 'alavanca', sino: 'sinao', roda: 'roda', farol: 'farol', botao: 'botao' };
   function brilha(v, quieto) { const n = palco.at; if (n?.com?.[v]) { n.com[v].on = 1; if (!quieto) S.som(SOM_COM[v]); } else if (n?.pe?.[v]) { n.canta(v); if (!quieto) S.som(v); } }
-  async function filmeFalas() { const q = g; if (falou) return; falou = true; for (const [w, t, ms] of c().falas) { if (ms) await espera(ms); if (q !== g || (!await fala(t, w) && q !== g)) return; } if (q === g) palco.falando = false; }
+  async function filmeFalas() { const q = g; if (falou) return; falou = true; for (const [w, t, ms] of c().falas) { if (ms) await espera(ms); if (q !== g || (!await fala(t, w) && q !== g)) return; } if (!so() && X.dono()) await espera(2500); if (q === g) palco.falando = false; }
 
   const AJUDA = { comeco: 'Diga as duas palavras esticando o começo. A boca faz igual?', letra: 'Faça o som com o gesto. Depois passe o dedo no desenho com ele.', festa: 'Façam o som juntos e procurem a letra pequena que faz o mesmo som.', pedacos: 'Repita, encurtando a pausa entre os pedaços.', fonemas: 'Repita os sons, encurtando a pausa entre eles.', frase: 'Repita a frase inteira e depois só a pergunta.' };
   const baixa = (t) => (e.cap < 8 ? t.toLowerCase() : t); // as letras grandes só aparecem depois de apresentadas, no capítulo 8

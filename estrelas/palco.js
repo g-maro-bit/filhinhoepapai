@@ -51,12 +51,13 @@ export class Palco {
   toque(tipo, x, y, dx = 0, dy = 0) { this.at?.toque?.(tipo, x, y, dx, dy); }
   naTela(v) { const p = v.clone().project(this.cam); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, ok: p.z < 1 }; }
   passo(dt) {
-    this.dt = dt; if (!this.at) return; this.eus = false; this.at.passo(dt); this.capa.intensity = this.eus && !this.cab.g.visible ? 9 : 0; const mais = this.cab.g.visible ? 13 : this.eus ? 7 : 0; if (mais !== this.mais) { this.mais = mais; this.janela(); } if (this.at === this.cenas.q && this.at.modo === 'decola' && this.at.t > 4.2) this.ir('e', 'voo'); if (this.casa) { this.casaT += dt; if (this.casaT > 6 && !this.falando) { const q = this.casa; this.casa = null; this.evento('filme', q); } } if (this.fimAte && this.at === this.cenas.e && this.at.t > this.fimAte) { this.fimAte = 0; this.evento('filme', 'final'); }
+    this.dt = dt; if (!this.at) return; this.eus = false; this.at.passo(dt); this.capa.intensity = this.eus && !this.cab.g.visible ? 9 : 0; const mais = this.cab.g.visible ? 13 : this.eus ? 7 : 0; if (mais !== this.mais) { this.mais = mais; this.janela(); } if (this.at === this.cenas.q && this.at.modo === 'decola' && this.at.t > 4.2) this.ir('e', 'voo'); if (this.casa) { this.casaT += dt; if (this.casaT > 6 && !this.falando) { const q = this.casa; this.casa = null; this.evento('filme', q); } } if (this.fimAte && this.at === this.cenas.e && this.at.t > this.fimAte && (!this.falando || this.at.t > 40)) { this.fimAte = 0; this.evento('filme', 'final'); }
     if (this.lume.g.visible) this.lume.passo(dt, this.cam); if (this.ezio.g.visible) this.ezio.passo(dt);
   }
   // o número de luzes fica sempre igual: se mudasse, o tablet teria de refazer todos os materiais no meio da cena
   luzes() { const n = this.at; if (n !== this.cenas.n && n !== this.cenas.m) return; this.reserva ||= Array.from({ length: 5 }, () => new THREE.PointLight(0x000000, 0, 1)); let k = 0; n.s.traverseVisible((o) => { if (o.isPointLight && !o.reserva) k++; }); this.reserva.forEach((l, i) => { l.reserva = true; if (l.parent !== n.s) n.s.add(l); l.visible = k + i < 5; }); }
-  pintar() { if (this.at) { this.luzes(); this.r.toneMappingExposure = this.exposicao; this.r.render(this.at.s, this.cam); } }
+  // na primeira vez em cada lugar, os materiais são preparados antes de mostrar, sem travar o tablet
+  pintar() { if (this.at) { this.luzes(); if (this.prepara) { const k = Object.keys(this.cenas).find((x) => this.cenas[x] === this.at) + (this.cena || '').split('.')[0]; this.prontos ||= new Set(); if (!this.prontos.has(k)) { this.prontos.add(k); this.ocupado = true; const fim = () => { this.ocupado = false; }; this.r.compileAsync(this.at.s, this.cam).then(fim, fim); setTimeout(fim, 4000); return; } } this.r.toneMappingExposure = this.exposicao; this.r.render(this.at.s, this.cam); } }
   ritmo(dt) { // tablet lento: desenha com menos pontos
     this.lento = dt > .038 ? this.lento + dt : Math.max(0, this.lento - dt * .5); if (this.lento > 4 && this.dpr > .75) { this.dpr = Math.max(.75, this.dpr - .25); this.lento = 0; this.janela(); }
   }

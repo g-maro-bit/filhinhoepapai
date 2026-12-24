@@ -31,7 +31,7 @@ const FALAS = {
   ezio: [['narrador', 'Puxa, a Lua é tão longe! Dá até um friozinho na barriga.'], ['narrador', 'O Ezio também está com medo. Mas ele olhou para o papai, e a coragem chegou.'], ['narrador', 'Quando estamos juntos, dá para ir!']],
 };
 const diz = (quem, t, antes) => S.dizer(t, quem, { mudo: !so && papel === 'pai', antes });
-async function falas(k) { const g = geracao; let ok = true; for (const [q, t, a] of FALAS[k]) ok = await diz(q, t, a) && ok; return ok && g === geracao; }
+async function falas(k) { const g = geracao, final = k === 'mercurio'; let ok = true; if (final) palco.falando = true; for (const [q, t, a] of FALAS[k]) { ok = await diz(q, t, a) && ok; if (g !== geracao) return false; } if (final) { if (!so && !manual) await new Promise((r) => setTimeout(r, 2500)); if (g === geracao) palco.falando = false; } return ok && g === geracao; }
 S.aoLegendar((a) => { const v = a && (so || papel === 'pai' || !S.temVoz()) && !(!so && (e?.cena === 'historia' || (e?.cap && T.cenaDe(e).t === 'historia'))); mostra('legenda', !!v); if (v) { $('legenda').textContent = a.texto; $('legenda').dataset.quem = a.quem; } });
 
 function evento(k, v) { // o que acontece no palco
@@ -44,12 +44,14 @@ function evento(k, v) { // o que acontece no palco
 async function reler(g) { await S.dizer('Vamos escutar de novo.'); if (g !== geracao) return; await S.dizer(L.RELER[e.reler]); if (g === geracao) setTimeout(() => g === geracao && pede('releu'), manual ? 0 : 700); }
 
 // ---- estado: o tablet do papai (ou o jogo sozinho) decide
-function pede(acao, valor, quem = papel) { if (!e) return; if (!dono()) return sala?.send({ t: 'a', a: acao, v: valor, ...(e.cap ? { p: [e.cap, e.i, e.passo] } : {}) }); const n = (e.cap ? T : L).agir(e, quem, acao, valor, so); if (n !== e) { recebe(n); sala?.send({ t: 'e', e: n }); } }
+// depois de cada troca de tela, espera o primeiro desenho e mais um instante: um toque em dobro não pula nada
+const toque = { novo: false, ate: 0 }, cedo = () => !manual && (toque.novo || performance.now() < toque.ate), UM_TOQUE = ['pagina', 'conversou', 'acordou', 'releu', 'contou', 'boanoite'];
+function pede(acao, valor, quem = papel) { if (!e || (!e.cap && quem === papel && UM_TOQUE.includes(acao) && cedo())) return; if (!dono()) return sala?.send({ t: 'a', a: acao, v: valor, ...(e.cap ? { p: [e.cap, e.i, e.passo] } : {}) }); const n = (e.cap ? T : L).agir(e, quem, acao, valor, so); if (n !== e) { recebe(n); sala?.send({ t: 'e', e: n }); } }
 function recebe(n) { const a = e; e = n; if (n.cap) { const v3 = a?.cap ? a : null; if (!v3 || v3.cap !== n.cap || v3.i !== n.i || v3.passo !== n.passo) { geracao++; S.calar(); limpa(); if (dono()) guarda(); aula.entra(n, v3); } else { if (n.erro !== v3.erro || (n.k !== v3.k && T.cenaDe(n).t !== 'montar')) { geracao++; S.calar(); } aula.atualiza(n); } return; } if (a?.cap) aula.sai(); if (!a || a.cap || a.cena !== n.cena || a.passo !== n.passo || a.reler !== n.reler) entra(a); else if (a.pai !== n.pai || a.filho !== n.filho) painel(); }
 const limpa = () => { anel(null); seta(null); $('conta').textContent = ''; $('papel').classList.remove('largo'); };
 const SOM_DE = { quintal: 'noite', queda: 'noite', folhas: 'noite', nave: 'noite', voo: 'espaco', pouso: 'espaco', montar: 'lua', encher: 'lua', dormir: 'lua', historia: 'lua', conversa: 'lua', escolha: 'lua', caverna: 'gruta', final: 'festa', fim: 'festa' };
 function entra(antes) {
-  geracao++; S.calar(); segT = contou = bombou = 0; palco.pessoa = papel || 'filho'; palco.sopra = false; palco.cheia = e.cena === 'encher' ? e.passo / L.SOPROS : 1; if (dono()) guarda(); anel(null); seta(null); if (!(e.cena === 'fim' && antes?.cena === 'final')) palco.mostrar(e); S.ambiente(SOM_DE[e.cena]); if (antes && ((e.cena === 'quintal' && e.passo) || e.cena === 'caverna' || (e.cena === 'folhas' && e.passo) || (e.cena === 'montar' && e.passo))) S.som('certo');
+  geracao++; S.calar(); toque.novo = true; palco.falando = false; segT = contou = bombou = 0; palco.pessoa = papel || 'filho'; palco.sopra = false; palco.cheia = e.cena === 'encher' ? e.passo / L.SOPROS : 1; if (dono()) guarda(); anel(null); seta(null); if (!(e.cena === 'fim' && antes?.cena === 'final')) palco.mostrar(e); S.ambiente(SOM_DE[e.cena]); if (antes && ((e.cena === 'quintal' && e.passo) || e.cena === 'caverna' || (e.cena === 'folhas' && e.passo) || (e.cena === 'montar' && e.passo))) S.som('certo');
   document.body.className = `${papel} ${so ? 'so' : 'dupla'} c-${e.cena} p-${e.passo}`; painel(); narra(geracao);
 }
 async function narra(g) {
@@ -101,7 +103,7 @@ function capitulo(n) { const x = n > 1 ? T.inicio(n) : L.novoEstado(); zera(); r
 function parar() { sala?.send({ t: 'tchau' }); setTimeout(() => { sala?.close(); location.reload(); }, 400); }
 let retomar = null; const comeca = () => { const x = retomar; retomar = null; if (!x) return novo(); recebe(x); sala?.send({ t: 'e', e: x }); };
 const novo = () => capitulo(e?.cap || 1);
-const aula = criarAula({ S, palco, el, bt, pede, diz, mostra, $, manual, parar, capitulo, sair: () => { sala?.send({ t: 'tchau' }); setTimeout(() => { sala?.close(); location.reload(); }, 300); }, so: () => so, papel: () => papel, dono, parou: () => parou, envia: (m) => sala?.send(m) });
+const aula = criarAula({ S, palco, el, bt, pede, diz, mostra, $, manual, parar, capitulo, sair: () => { sala?.send({ t: 'tchau' }); setTimeout(() => { sala?.close(); location.reload(); }, 300); }, so: () => so, papel: () => papel, dono, cedo, toque, parou: () => parou, envia: (m) => sala?.send(m) });
 function anel(v) { mostra('anel', !!v); if (v) { const n = $('anel'); n.style.left = (v.x + 1) * 50 + '%'; n.style.top = (1 - v.y) * 50 + '%'; n.style.setProperty('--k', v.k); } }
 function seta(a) { mostra('seta', a !== null && a !== undefined); if (a != null) $('seta').style.transform = `rotate(${-a}rad)`; }
 
@@ -166,6 +168,6 @@ function passo(dt) {
   if (e?.cena === 'escolha' && !e.passo && papel === 'filho') for (const b of $('toques').children) { const v = palco.naTela(palco.cenas.l.alvos[b.dataset.l]); b.style.left = v.x + 'px'; b.style.top = v.y + 'px'; }
 }
 for (const l in L.LUGARES) { const b = el('button', { onclick: () => pede('lugar', l) }); b.dataset.l = l; b.ariaLabel = l; $('toques').append(b); }
-let ant = 0; function quadro(t) { const d = (t - ant) / 1000; ant = t; if (d > 0 && d < .5) { passo(Math.min(.05, d)); palco.ritmo(d); } palco.pintar(); requestAnimationFrame(quadro); }
+let ant = 0; function quadro(t) { const d = (t - ant) / 1000; ant = t; if (!palco.ocupado) { if (d > 0 && d < .5) { passo(Math.min(.05, d)); palco.ritmo(d); } palco.pintar(); if (toque.novo && !palco.ocupado) { toque.novo = false; toque.ate = performance.now() + 450; } } requestAnimationFrame(quadro); }
 addEventListener('resize', () => palco.janela()); document.addEventListener('visibilitychange', () => { if (!document.hidden) { ant = performance.now(); sala?.acordar?.(); } });
-if (manual || Q.has('espia')) window.__estrelas = { palco, L, T, aula, cap(n, i, p = 0, k = 0) { recebe({ ...T.inicio(n, i), passo: p, k }); }, get e() { return e; }, pede, avancar(n) { for (let i = 0; i < n; i++) passo(1 / 30); }, pintar: () => palco.pintar(), vai(c, p = 0, r = null) { recebe({ ...L.novoEstado(), cena: c, passo: p, reler: r }); }, ligados }; if (!manual) requestAnimationFrame(quadro);
+if (manual || Q.has('espia')) window.__estrelas = { palco, L, T, aula, cap(n, i, p = 0, k = 0) { recebe({ ...T.inicio(n, i), passo: p, k }); }, get e() { return e; }, pede, avancar(n) { for (let i = 0; i < n; i++) passo(1 / 30); }, pintar: () => palco.pintar(), vai(c, p = 0, r = null) { recebe({ ...L.novoEstado(), cena: c, passo: p, reler: r }); }, ligados }; palco.prepara = !manual; if (!manual) requestAnimationFrame(quadro);

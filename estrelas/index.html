@@ -12,7 +12,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__instala=e;});</script>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
 </head>
 <body>
@@ -56,6 +56,6 @@ function erroJogo(m) { var d = document.getElementById('erro'); if (window.__est
 (function () { var g = null; try { g = document.createElement('canvas').getContext('webgl2'); } catch (e) {} if (!g) erroJogo('sem gráficos 3D (WebGL 2)'); addEventListener('error', function (e) { erroJogo(e.message || 'arquivo não carregou'); }); addEventListener('unhandledrejection', function (e) { erroJogo(e.reason && e.reason.message || 'arquivo não carregou'); }); })();
 </script>
 <script src="../vendor/peerjs.min.js"></script>
-<script type="module" src="jogo.js?v=6"></script>
+<script type="module" src="jogo.js?v=7"></script>
 </body>
 </html>
