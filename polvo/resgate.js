@@ -7,7 +7,7 @@ const lim = (x, a, b) => Math.min(b, Math.max(a, x)), volta = (d) => d - Math.ro
 
 // ---------- lugares do barco ----------
 const A = conves(1), B = A + 3.2; // convés e piso da sala do leme
-export const POSTOS = { leme: { nome: 'leme', p: [2.35, B + .62, 0] }, proa: { nome: 'canhão da proa', p: [28, conves(28) + .75, 0], giro: 0 }, popa: { nome: 'canhão da popa', p: [-33.6, conves(-32) + 3.55, 0], giro: Math.PI } };
+export const POSTOS = { leme: { nome: 'leme', p: [1.7, B + 1.2, 0] }, proa: { nome: 'canhão da proa', p: [30.7, conves(30.7) + 3.5, 0], giro: 0 }, popa: { nome: 'canhão da popa', p: [-33.6, conves(-32) + 3.55, 0], giro: Math.PI } };
 export const RODA = [3.2, B + 1.1, 0], AQUARIO = { x0: -3, x1: 5, z: 4.3, y0: B, y1: B + 2.75 };
 export const noAquario = (x, y, z) => x > AQUARIO.x0 && x < AQUARIO.x1 && Math.abs(z) < AQUARIO.z && y > AQUARIO.y0 - .2 && y < AQUARIO.y1 + .1;
 
@@ -94,6 +94,6 @@ export function passoCombate(c, b, pir, tripulado, t, dt, sorte = Math.random) {
   if (c.volta && c.volta <= t) { c.volta = 0; c.vida = COMBATE.vida; } const d = Math.hypot(b.x - pir.x, b.z - pir.z);
   if (rendido(c, t) || !tripulado) { c.luta = false; c.aviso = 0; c.prox = 4; return null; } if (!c.luta) { if (d < COMBATE.longe) { c.luta = true; c.prox = 4; } return null; } if (d > COMBATE.perto) { c.luta = false; return null; }
   if ((c.prox -= dt) > 0) { c.aviso = c.prox < COMBATE.avisa ? 1 : 0; return null; } c.aviso = 0; c.prox = COMBATE.cada * mix(.85, 1.25, sorte());
-  const l = -4 - sorte() * 34, e = (sorte() - .5) * 10, c0 = Math.cos(b.a), s0 = Math.sin(b.a), q = { x: b.x + c0 * l * ESC + s0 * e, y: 3, z: b.z - s0 * l * ESC + c0 * e }, p = { x: pir.x, y: 4.5, z: pir.z }; return { t0: t, p: [p.x, p.y, p.z], v: miraEm(p, q, 24), mau: true };
+  const l = -2 - sorte() * 38, e = (sorte() - .5) * 10, c0 = Math.cos(b.a), s0 = Math.sin(b.a), q = { x: b.x + c0 * l * ESC + s0 * e, y: 3, z: b.z - s0 * l * ESC + c0 * e }, p = { x: pir.x, y: 4.5, z: pir.z }; return { t0: t, p: [p.x, p.y, p.z], v: miraEm(p, q, 20), mau: true };
 }
 export function bate(c, t) { if (rendido(c, t)) return false; c.vida--; c.luta = true; if (c.vida > 0) return false; c.vida = 0; c.volta = t + COMBATE.volta; c.luta = false; c.aviso = 0; return true; } // verdadeiro: venceram

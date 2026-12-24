@@ -20,9 +20,9 @@
 5. Tablet sem o progresso entra na sala de quem já navega: recebe o barco pronto.
 
 ## Tarefas
-- [ ] **1. Regras** (`polvo/resgate.js`, `tests/resgate.test.js`): `PECAS`, `lugaresPecas(mundo, predadores)`, `novoResgate()`, `junta(a, b)`, `pega/larga/poe`, `forca`, `novoBarco()`, `passoBarco(b, leme, motor, dt, fundo)`, `posTiro`, `miraEm`, `passoCombate`, `criarCombate`. Testes: peças alcançáveis e espalhadas; barco vai, vira, encosta e sai; tiro mirado acerta; vencer e voltar.
-- [ ] **2. Navio inteiro** (`polvo/navio.js`, `mundo.js`): `new Navio(chao, sem, { inteiro: true })`, `mover(m)`. Teste: sem rombos, popa no lugar, paredes acompanham o barco, polvo anda no convés.
-- [ ] **3. Desenho** (`polvo/resgateTela.js`): peças, casco que renasce, canhões, aquário, balas, espuma, fumaça.
-- [ ] **4. Cenas** (`polvo/resgateCena.js`, `som.js`): juntar as metades; saída da água, ~28 s, tomadas, entardecer, trilha.
-- [ ] **5. Jogo** (`polvo/resgateJogo.js`, `game.js`, `index.html`, `style.css`): lista e mapa, marcadores, botões, postos, câmera, rede, combate.
-- [ ] **6. Prova** (`tests/e2e-polvo.mjs resgate`): sozinho do começo ao fim e em dupla, com imagens. Versão nova nos arquivos.
+- [x] **1. Regras** (`polvo/resgate.js`, `tests/resgate.test.js`): `PECAS`, `lugaresPecas(mundo, predadores)`, `novoResgate()`, `junta(a, b)`, `pega/larga/poe`, `forca`, `novoBarco()`, `passoBarco(b, leme, motor, dt, fundo)`, `posTiro`, `miraEm`, `passoCombate`, `criarCombate`. Testes: peças alcançáveis e espalhadas; barco vai, vira, encosta e sai; tiro mirado acerta; vencer e voltar.
+- [x] **2. Navio inteiro** (`polvo/navio.js`, `mundo.js`): `new Navio(chao, sem, { inteiro: true })`, `mover(m)`. Teste: sem rombos, popa no lugar, paredes acompanham o barco, polvo anda no convés.
+- [x] **3. Desenho** (`polvo/resgateTela.js`): peças, casco que renasce, canhões, aquário, balas, espuma, fumaça.
+- [x] **4. Cenas** (`polvo/resgateCena.js`, `som.js`): juntar as metades; saída da água, ~28 s, tomadas, entardecer, trilha.
+- [x] **5. Jogo** (`polvo/resgateJogo.js`, `game.js`, `index.html`, `style.css`): lista e mapa, marcadores, botões, postos, câmera, rede, combate.
+- [x] **6. Prova** (`tests/e2e-polvo.mjs resgate`): sozinho do começo ao fim e em dupla, com imagens. Versão nova nos arquivos.

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from './utils.js';
 import { molhar } from './material.js';
 const V3 = THREE.Vector3, Y = new V3(0, 1, 0);
-const VC = 'attribute vec3 aP;varying vec3 vP;', FC = 'varying vec3 vP;'; // aP: luz do céu, distância até a beira do rombo, tipo (0 ferro, 1 latão, 2 madeira)
+export const VC = 'attribute vec3 aP;varying vec3 vP;', FC = 'varying vec3 vP;'; // aP: luz do céu, distância até a beira do rombo, tipo (0 ferro, 1 latão, 2 madeira)
 const COR = `vec3 q=vMundo;vec4 a=tri(tRuido,q*.055,tw),b=tri(tRuido,q*.31+.3,tw);vec4 t=tri(tRocha,q*.42,tw);float luz=vP.x,parede=1.-abs(nw.y);
  #ifdef BURACO
  float f=vP.y+(b.g-.5)*.9+(b.a-.5)*.35;if(f<0.)discard;
@@ -27,7 +27,7 @@ const COR = `vec3 q=vMundo;vec4 a=tri(tRuido,q*.055,tw),b=tri(tRuido,q*.31+.3,tw
  diffuseColor.rgb=c*(vP.z<.5?1.7:vP.x>.95?1.25:2.1)*(.55+.55*luz);rug=vP.z>.5&&vP.z<1.5?.42:.88;`;
 const NOR = 'nw=triN(tRochaN,vMundo*.42,nw,tw,vP.z<.5?.50:.25);';
 const FINAL = 'gl_FragColor.rgb*=.62+.38*smoothstep(0.,.6,vP.x);gl_FragColor.rgb+=diffuseColor.rgb*vec3(.10,.135,.15)*(1.35-vP.x);';
-function geo(p, luz) {
+export function geo(p, luz) {
   let g; if (p.f === 'caixa') g = new THREE.BoxGeometry(p.h[0] * 2, p.h[1] * 2, p.h[2] * 2); else if (p.f === 'bola') { g = new THREE.SphereGeometry(p.r, 12, 9); g.scale(1, p.ey, 1); } else if (p.f === 'aro') g = new THREE.TorusGeometry(p.R, p.r, 6, p.seg, p.arco);
   else { const d = p.b.clone().sub(p.a), l = d.length(); g = new THREE.CylinderGeometry(p.r2, p.r, l, p.lados, 1, p.oco); if (p.oco) { const h = g.clone(), I = h.index.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } const n = h.attributes.normal.array; for (let i = 0; i < n.length; i++) n[i] = -n[i]; h.scale(.94, 1, .94); g = mergeGeometries([g, h]); } g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.normalize())); g.translate((p.a.x + p.b.x) / 2, (p.a.y + p.b.y) / 2, (p.a.z + p.b.z) / 2); }
   if (p.T) g.applyMatrix4(p.T); g.deleteAttribute('uv'); const P = g.attributes.position, N = g.attributes.normal, n = P.count, c = new Float32Array(n * 3), a = new Float32Array(n * 3), grande = p.f === 'caixa' && Math.max(...p.h) > .7 || p.f === 'cano' && p.r > .5; let u = 0;
@@ -42,5 +42,5 @@ export class NavioTela {
     const malha = (geometria, m, sombra) => { const o = new THREE.Mesh(geometria, m); o.castShadow = sombra; o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); return o; }, mp = mat('naviop', '');
     malha(casco, mat('navioc', '\n#define BURACO\n'), true); malha(mergeGeometries(mudas), mp, true); this.miudas = malha(mergeGeometries(miudas), mp, false); nav.pos = nav.nor = nav.cor = nav.falta = nav.idx = nav.lum = nav.pecas = null; cena.add(g); g.updateMatrixWorld(true);
   }
-  atualizar(cam) { const d = Math.hypot(cam.x - this.nav.o.x, cam.z - this.nav.o.z); this.g.visible = d < 160; this.miudas.visible = d < 78; }
+  atualizar(cam) { if (this.fora) { this.g.visible = false; return; } const d = Math.hypot(cam.x - this.nav.o.x, cam.z - this.nav.o.z); this.g.visible = d < 160; this.miudas.visible = d < 78; }
 }

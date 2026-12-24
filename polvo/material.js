@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mar } from './corrente.js';
 export const U = {
   tempo: { value: 0 }, uOnda: { value: mar.ondas.map(() => new THREE.Vector4()) }, uMar: { value: new THREE.Vector4() }, deriva: { value: new THREE.Vector3() }, sol: { value: new THREE.Vector3(.35, .88, .3).normalize() }, raso: { value: new THREE.Color(.040, .30, .55) }, fundo: { value: new THREE.Color(.003, .055, .14) },
-  ar: { value: 0 }, uJan: { value: new THREE.Vector4() }, tCaus: { value: null }, tRuido: { value: null }, tRocha: { value: null }, tRochaN: { value: null }, tAreia: { value: null }, tAreiaN: { value: null }, tPele: { value: null }, tPeleN: { value: null }, tMeandro: { value: null },
+  ar: { value: 0 }, uTarde: { value: 0 }, uJan: { value: new THREE.Vector4() }, tCaus: { value: null }, tRuido: { value: null }, tRocha: { value: null }, tRochaN: { value: null }, tAreia: { value: null }, tAreiaN: { value: null }, tPele: { value: null }, tPeleN: { value: null }, tMeandro: { value: null },
 };
 const PER = /* glsl */`
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -33,10 +33,10 @@ export function prepararTexturas(r, tam = 512) {
 }
 export const OP = { leve: false }; // modo leve: menos leituras de textura por ponto da tela
 export const COMUM = /* glsl */`
-uniform float tempo,ar;uniform vec4 uJan;uniform vec3 sol,raso,fundo;uniform sampler2D tCaus,tRuido,tRocha,tRochaN,tAreia,tAreiaN;
+uniform float tempo,ar,uTarde;uniform vec4 uJan;uniform vec3 sol,raso,fundo;uniform sampler2D tCaus,tRuido,tRocha,tRochaN,tAreia,tAreiaN;
 vec3 corAgua(vec3 d){float u=d.y*.5+.5;vec3 c=mix(fundo,raso,smoothstep(.30,.95,u)*.85+.10);float s=max(dot(d,normalize(sol+vec3(0,.25,0))),0.);float s2=s*s;return c+raso*(s2*s2*s*.55+pow(s,26.)*.8);}
 vec3 absorve(float d){return exp(-d*vec3(.046,.024,.021));}
-vec3 neblina(vec3 c,vec3 v,float d){vec3 T=absorve(d);vec3 a=c*T+corAgua(v)*(1.-T);a=max(mix(vec3(dot(a,vec3(.25,.6,.15))),a,1.18),0.);return mix(a,mix(c,vec3(.50,.68,.86),1.-exp(-d*.0002)),ar);}
+vec3 neblina(vec3 c,vec3 v,float d){vec3 T=absorve(d);vec3 a=c*T+corAgua(v)*(1.-T);a=max(mix(vec3(dot(a,vec3(.25,.6,.15))),a,1.18),0.);return mix(a,mix(c,mix(vec3(.50,.68,.86),vec3(.72,.36,.17),uTarde),1.-exp(-d*.0002)),ar);}
 vec4 tri(sampler2D t,vec3 p,vec3 w){return texture2D(t,p.zy)*w.x+texture2D(t,p.xz)*w.y+texture2D(t,p.xy)*w.z;}
 #ifdef LEVE
 #define tri(t,p,w) triL(t,p,w)

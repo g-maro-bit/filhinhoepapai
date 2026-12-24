@@ -175,10 +175,16 @@ export class Bracos {
         for (let j = N - 2; j > 1; j--) n[j].lerp(_v.copy(n[j - 1]).add(n[j + 1]).multiplyScalar(.5), .22);
         for (let v = 0; v < 2; v++) for (let j = 1; j < N; j++) { _v.copy(n[j]).sub(n[j - 1]); const l = _v.length() || 1; n[j].copy(n[j - 1]).addScaledVector(_v, seg / l); if (!v && j > 2 && c.esp < .05 && !c.abraco && mundo) mundo.colide(n[j], raio(j / (N - 1) * LR) * c.s * 1.05, null, true); }
       }
+      if (c.segura?.[i]) this.#segurar(n, c.segura[i], seg);
       if (q && q.i === i) { this.#laco(c, L); for (let j = 0; j < N; j++) { L[j].multiplyScalar(c.s).applyQuaternion(c.q).add(c.p); n[j].lerp(L[j], q.peso); } }
       this.#quadro(i, c);
     }
     this.novo = false;
+  }
+  // braço que segura alguma coisa (roda do leme): curva da raiz até o ponto, com o que sobra enrolado nele
+  #segurar(n, alvo, seg) {
+    const K = 17, quer = seg * (K - 1), d = n[0].distanceTo(alvo); let h = .3; for (let v = 0; v < 6; v++) { let l = 0; for (let j = 1; j <= K; j++) { const t = (j - 1) / (K - 1), m = 1 - t; _w.copy(n[0]).multiplyScalar(m * m).addScaledVector(_p1.copy(n[0]).add(alvo).multiplyScalar(.5).setY((n[0].y + alvo.y) / 2 + h), 2 * m * t).addScaledVector(alvo, t * t); if (j > 1) { l += _w.distanceTo(_u); n[j - 1].copy(_w); } _u.copy(_w); } h *= lim(quer / Math.max(.01, l), .6, 1.7); if (d > quer) h = .1; }
+    for (let j = K; j < N; j++) { const a = (j - K + 1) * .75; n[j].set(alvo.x + Math.cos(a) * .2 - .2, alvo.y + Math.sin(a) * .2, alvo.z + (j - K) * .05); }
   }
   // passa os nós para o desenho: posições suaves e eixos sem torção
   #quadro(i, c) {

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-v="27">
+<html lang="pt-BR" data-v="28">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -26,6 +26,10 @@
   <div id="chefe" hidden><b id="chefe-n"></b><div class="bar"><i id="forca"></i></div></div><div id="golpe" hidden></div>
   <div id="dica" hidden></div><div id="sala" hidden></div><div id="msg" hidden></div>
   <div id="amigo" hidden><i></i><b><svg viewBox="0 0 40 40"><path d="M20 5c-7 0-11 5-11 11 0 4 2 6 2 9 0 3-5 2-5 6 0 2 3 3 5 1 1 3 4 4 6 1 1 2 5 2 6 0 2 3 5 2 6-1 2 2 5 1 5-1 0-4-5-3-5-6 0-3 2-5 2-9 0-6-4-11-11-11z" fill="#fff"/><g fill="#0b2436"><circle cx="16" cy="19" r="2.4"/><circle cx="24" cy="19" r="2.4"/></g></svg></b><span></span></div>
+  <div id="rumo" hidden><i></i><b><svg viewBox="0 0 24 24"><path d="M3 14h18l-3 6H6zM12 3v11M12 4l6 7h-6"/></svg></b><span></span></div>
+  <div id="forca-n" hidden><b id="fn-t"></b><div class="bar"><i id="fn-b"></i></div></div>
+  <button id="b-missao" hidden>MISSÃO</button>
+  <div id="naus"><button id="b-navio" hidden></button><button id="b-navio2" hidden></button><button id="b-navio3" hidden></button></div>
   <div id="stick"><div id="knob"></div></div>
   <button class="b" id="b-cap" data-acao="capturar"><svg viewBox="0 0 24 24"><path d="M3 20c7 1 6-7 10-9s8 0 7 4-6 3-5 0"/><path d="M5 6c3-3 7-3 9 0-2 3-6 3-9 0zM5 6 2.5 4v4z"/></svg><span id="t-cap">CAPTURAR</span></button>
   <button class="b" id="b-turbo" data-acao="turbo"><svg viewBox="0 0 24 24"><path d="M12 3c4 0 6 3 6 6 0 2-1 3-2 4H8c-1-1-2-2-2-4 0-3 2-6 6-6zM8 13l1 8M12 13v8M16 13l-1 8"/></svg>TURBO</button>
@@ -34,6 +38,8 @@
   <button class="b" id="b-braco" data-acao="braco"><svg viewBox="0 0 24 24"><path d="M4 4c1 6 3 7 5 8M13 14c4 2 2 7 6 6s2-6-1-5M9 15l-2 2M13 10l2-2"/></svg><span>SOLTAR<br>BRAÇO</span></button>
   <button class="b" id="b-toca" data-acao="toca" hidden><svg viewBox="0 0 24 24"><path d="M2 20c0-9 4-15 10-15s10 6 10 15zM9 20c0-5 1-8 3-8s3 3 3 8"/></svg><span id="t-toca">ENTRAR</span></button>
 </div>
+<div id="cine"><i></i><i></i><h2 id="titulo"></h2><button id="b-pula" hidden>PULAR ›</button></div>
+<div id="resgate" hidden><div><section><h2 id="r-t"></h2><p id="r-s"></p><ul id="r-lista"></ul></section><section><canvas id="r-mapa" width="440" height="440"></canvas><button class="p" id="r-fecha">Vamos lá!</button></section></div></div>
 <div id="menu">
   <div><h1>Mar do Polvo</h1><small id="ver"></small><small id="cred">Som das ondas: <a href="https://freesound.org/people/Luftrum/sounds/48412/" target="_blank" rel="noopener">Luftrum</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY 4.0</a>), editado</small></div>
   <div class="baixo">
@@ -43,7 +49,7 @@
     <div id="aviso" hidden></div>
   </div>
 </div>
-<div id="pausa" hidden><h2>Pausa</h2><button class="p" id="p-volta">Continuar</button><div class="par"><button class="p s" id="p-casa">Voltar para casa</button><button class="p s" id="p-mar"></button></div><div class="par"><button class="p s" id="p-som"></button><button class="p s" id="p-visual"></button></div><button class="p s" id="p-sair">Sair para o menu</button><button class="p fraco" id="p-zero">Recomeçar como filhote</button></div>
+<div id="pausa" hidden><h2>Pausa</h2><button class="p" id="p-volta">Continuar</button><div class="par"><button class="p s" id="p-casa">Voltar para casa</button><button class="p s" id="p-mar"></button></div><div class="par"><button class="p s" id="p-som"></button><button class="p s" id="p-visual"></button></div><button class="p s" id="p-navio" hidden>Refazer o resgate do navio</button><button class="p s" id="p-sair">Sair para o menu</button><button class="p fraco" id="p-zero">Recomeçar como filhote</button></div>
 
 <div id="erro" style="display:none;position:fixed;inset:0;z-index:99;background:#021c31;color:#fff;font:18px/1.5 sans-serif;padding:32px;overflow:auto"></div>
 <script>
@@ -70,7 +76,7 @@ function polvoErro(msg) {
 // de arquivo novo com antigo trava o jogo (sem prévia, sem criar sala). Se mudou, busca tudo de novo.
 (async function () {
   var mine = document.documentElement.dataset.v, latest = mine;
-  var FILES = ['index.html', 'style.css', 'game.js', 'logica.js', 'luta.js', 'carcaca.js', 'movimento.js', 'corrente.js', 'mundo.js', 'material.js', 'polvo.js', 'boca.js', 'navio.js', 'navioTela.js', 'pirata.js', 'pirataTela.js', 'recife.js', 'peixes.js', 'baleia.js', 'ilha.js', 'efeitos.js', 'controles.js', 'som.js', 'ruido.js', 'utils.js', 'rede.js', '../js/protocol.js'];
+  var FILES = ['index.html', 'style.css', 'game.js', 'logica.js', 'luta.js', 'carcaca.js', 'movimento.js', 'corrente.js', 'mundo.js', 'material.js', 'polvo.js', 'boca.js', 'navio.js', 'navioTela.js', 'pirata.js', 'pirataTela.js', 'resgate.js', 'resgateTela.js', 'resgateCena.js', 'resgateJogo.js', 'recife.js', 'peixes.js', 'baleia.js', 'ilha.js', 'efeitos.js', 'controles.js', 'som.js', 'ruido.js', 'utils.js', 'rede.js', '../js/protocol.js'];
   try {
     var res = await fetch('version.json', { cache: 'no-store' });
     latest = String((await res.json()).v);
